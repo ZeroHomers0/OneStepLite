@@ -203,6 +203,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
                 checked -> persist(WorkspaceSettingsStore.read(activity).withKeepOnLock(checked)));
         add(lock, 0, 12);
 
+        section("其他");
         LinearLayout information = card();
         releaseMenu(information, "关于", () -> show(ABOUT, true));
         add(information, 0, 0);
