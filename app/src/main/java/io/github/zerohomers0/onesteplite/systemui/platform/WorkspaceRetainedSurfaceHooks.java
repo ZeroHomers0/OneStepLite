@@ -100,8 +100,8 @@ final class WorkspaceRetainedSurfaceHooks {
         TopTaskTransition bridge=host.topTransition;
         if(bridge==null)return;
         Slot upper=host.slots[WorkspaceHost.SLOT_TOP];
-        Object parent=WorkspaceNativeHooks.getSurfaceField(upper.controller,"mSurfaceControl");
-        Object leash=WorkspaceNativeHooks.getSurfaceField(upper.controller,"mTaskLeash");
+        Object parent=WorkspaceNativeHooks.taskViewSurface(upper.controller);
+        Object leash=WorkspaceNativeHooks.taskViewLeash(upper.controller);
         try {bridge.appendDestination(transaction,parent,leash);}
         catch(Throwable error) {WorkspaceHost.log("upper transition opacity guard: "+error);}
     }
@@ -180,8 +180,8 @@ final class WorkspaceRetainedSurfaceHooks {
             if (!host.slotRegistry.canRender(slot) || !slot.occupied || slot.promoting || slot.launching || slot.frozen
                     || !host.scales.mayWriteSideSurface(slot)
                     || !host.slotRegistry.controllerOwns(slot, slot.taskId, slot.taskToken)) continue;
-            Object leash = WorkspaceNativeHooks.getSurfaceField(slot.controller, "mTaskLeash");
-            Object parent = WorkspaceNativeHooks.getSurfaceField(slot.controller, "mSurfaceControl");
+            Object leash = WorkspaceNativeHooks.taskViewLeash(slot.controller);
+            Object parent = WorkspaceNativeHooks.taskViewSurface(slot.controller);
             if (leash != null && parent != null && leash != parent)
                 frames.add(new RenderBinding(slot, host.sceneEpoch, leash, parent));
         }
@@ -243,8 +243,8 @@ final class WorkspaceRetainedSurfaceHooks {
                     || slot.parked || slot.promoting || slot.launching || slot.frozen
                     || !host.scales.mayWriteSideSurface(slot)
                     || !host.slotRegistry.controllerOwns(slot, slot.taskId, slot.taskToken)) continue;
-            Object leash = WorkspaceNativeHooks.getSurfaceField(slot.controller, "mTaskLeash");
-            Object parent = WorkspaceNativeHooks.getSurfaceField(slot.controller, "mSurfaceControl");
+            Object leash = WorkspaceNativeHooks.taskViewLeash(slot.controller);
+            Object parent = WorkspaceNativeHooks.taskViewSurface(slot.controller);
             if (leash != null && parent != null && leash != parent)
                 frames.add(new RenderBinding(slot, host.sceneEpoch, leash, parent));
         }
@@ -259,20 +259,17 @@ final class WorkspaceRetainedSurfaceHooks {
             if (restored.contains(slot) || !host.slotRegistry.canRender(slot) || slot.promoting || slot.launching || slot.frozen
                     || LiveSwap64.isBorrowingPeer(slot.controller, frame.id, frame.token)
                     || !host.scales.mayWriteSideSurface(slot)
-                    || frame.scene != host.sceneEpoch || frame.binding != slot.taskEpoch
-                    || frame.id != slot.taskId || !frame.token.equals(slot.taskToken)
+                    || !frame.matches(host.sceneEpoch)
                     || !host.slotRegistry.controllerOwns(slot, frame.id, frame.token)
-                    || frame.leash != WorkspaceNativeHooks.getSurfaceField(slot.controller, "mTaskLeash")
-                    || frame.parent != WorkspaceNativeHooks.getSurfaceField(slot.controller, "mSurfaceControl")) continue;
+                    || frame.leash != WorkspaceNativeHooks.taskViewLeash(slot.controller)
+                    || frame.parent != WorkspaceNativeHooks.taskViewSurface(slot.controller)) continue;
             try {
                 // Same parent/crop/position/show contract as target TaskViewTransitions.updateSurface.
-                XposedHelpers.callMethod(tx, "reparent", frame.leash, frame.parent);
-                XposedHelpers.callMethod(tx, "setLayer", frame.leash, 0);
-                XposedHelpers.callMethod(tx, "setPosition", frame.leash, 0f, 0f);
-                XposedHelpers.callMethod(tx, "setWindowCrop", frame.leash, host.slotRegistry.logicalBounds(slot));
+                TaskSurfaceGeometry.appendSideParent(tx, frame.leash, frame.parent,
+                        host.slotRegistry.logicalBounds(slot));
                 host.scales.appendSlotViewport(tx, slot);
                 float scale = host.scales.scaleFor(slot);
-                XposedHelpers.callMethod(tx, "setMatrix", frame.leash, scale, 0f, 0f, scale);
+                TaskSurfaceGeometry.appendUniformScale(tx, frame.leash, scale);
                 // A late native TaskView finish must not reveal the first retained
                 // task before the whole group has passed the entry frame gate.
                 XposedHelpers.callMethod(tx, "setAlpha", frame.leash, host.workspaceAlpha > 0f ? 1f : 0f);
@@ -341,7 +338,7 @@ final class WorkspaceRetainedSurfaceHooks {
                             if ((host.cellSurfaces.presentsSlot(side) || (warming && side == slot))
                                     && host.slotRegistry.canRender(side) && side.occupied && !side.promoting && !side.frozen
                                     && host.slotRegistry.controllerOwns(side, side.taskId, side.taskToken))
-                                XposedHelpers.callMethod(host.transitions, "setTaskViewVisible", side.controller, true);
+                                WorkspaceNativeHooks.requestTaskViewVisibility(host.transitions, side.controller, true);
                         }
                     }
                     WorkspaceHost.log("side order repair kept live tasks=" + count + " foreground=" + foreground
@@ -366,9 +363,9 @@ final class WorkspaceRetainedSurfaceHooks {
                         || side.controller == null
                         || !host.slotRegistry.controllerOwns(side, side.taskId, side.taskToken)) continue;
                 try {
-                    XposedHelpers.callMethod(host.transitions, "setTaskViewVisible", side.controller, true);
-                    Object leash = WorkspaceNativeHooks.getSurfaceField(side.controller, "mTaskLeash");
-                    Object parent = WorkspaceNativeHooks.getSurfaceField(side.controller, "mSurfaceControl");
+                    WorkspaceNativeHooks.requestTaskViewVisibility(host.transitions, side.controller, true);
+                    Object leash = WorkspaceNativeHooks.taskViewLeash(side.controller);
+                    Object parent = WorkspaceNativeHooks.taskViewSurface(side.controller);
                     if (leash != null && parent != null && leash != parent)
                         frames.add(new RenderBinding(side, epoch, leash, parent));
                     count++;

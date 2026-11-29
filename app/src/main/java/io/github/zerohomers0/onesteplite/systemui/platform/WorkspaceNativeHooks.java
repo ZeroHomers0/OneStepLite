@@ -355,6 +355,18 @@ final class WorkspaceNativeHooks {
         return false;
     }
 
+    static Object taskViewLeash(Object controller) {
+        return getSurfaceField(controller, "mTaskLeash");
+    }
+
+    static Object taskViewSurface(Object controller) {
+        return getSurfaceField(controller, "mSurfaceControl");
+    }
+
+    static void requestTaskViewVisibility(Object transitions, Object controller, boolean visible) {
+        XposedHelpers.callMethod(transitions, "setTaskViewVisible", controller, visible);
+    }
+
     static Object getSurfaceField(Object target, String name) {
         if (target == null) {
             return null;

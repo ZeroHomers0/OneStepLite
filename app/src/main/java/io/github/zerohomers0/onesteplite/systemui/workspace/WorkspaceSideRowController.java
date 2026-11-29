@@ -551,8 +551,7 @@ final class WorkspaceSideRowController {
         expanded[owner.index] = owner;
         workspace.slots = expanded;
         try {
-            ShellCompat.createTaskView(workspace.factory, workspace.ctx, workspace.executor, taskView ->
-                    workspace.main.post(() -> workspace.slotLifecycle.onTaskViewCreated(owner, taskView, false)));
+            workspace.slotLifecycle.requestTaskView(owner, false, null);
         } catch (Throwable error) {
             creatingView = false;
             WorkspaceHost.log("add side row TaskView: " + error);
@@ -600,7 +599,7 @@ final class WorkspaceSideRowController {
             ((ViewGroup) view.getParent()).removeView(view);
         if (view != null) {
             WorkspaceRuntimeCounters.EMPTY_ROW_TASK_VIEWS_RELEASED.incrementAndGet();
-            try { ShellCompat.call(view, "release"); }
+            try { ShellCompat.releaseTaskView(view); }
             catch (Throwable ignored) { /* The native controller may already be released. */ }
         }
     }

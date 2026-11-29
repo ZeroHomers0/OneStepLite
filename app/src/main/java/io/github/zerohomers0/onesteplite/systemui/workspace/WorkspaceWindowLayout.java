@@ -305,16 +305,14 @@ final class WorkspaceWindowLayout {
         WorkspaceHost h = WorkspaceHost.sInstance;
         if (h == null || !hostSceneActive() || h.layout == null
                 || h.promotion != null || h.transferBusy || h.keyguardLocked) return null;
-        WorkspaceLayout current = h.layout;
-        return new float[]{current.mainScale, current.mainOffsetY, current.mainOffsetX};
+        return h.layout.legacyMainTransform();
     }
 
     static float[] activeStatusBarTransform() {
         WorkspaceHost h = WorkspaceHost.sInstance;
         if (h == null || !h.zoomed || !h.screenOn || h.keyguardLocked || h.layout == null
                 || h.root == null || h.root.getVisibility() != View.VISIBLE) return null;
-        WorkspaceLayout current = h.layout;
-        return new float[]{current.mainScale, current.mainOffsetY, current.mainOffsetX};
+        return h.layout.legacyMainTransform();
     }
 
     static float[] activeIslandMonitorTransform() {

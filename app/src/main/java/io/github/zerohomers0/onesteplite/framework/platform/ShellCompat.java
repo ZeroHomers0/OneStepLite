@@ -258,6 +258,29 @@ final class ShellCompat {
         return XposedHelpers.getObjectField(taskView, "mTaskViewTaskController");
     }
 
+    static Object taskViewTaskInfo(Object controller) {
+        return XposedHelpers.getObjectField(controller, "mTaskInfo");
+    }
+
+    static Object taskViewTaskToken(Object controller) {
+        return XposedHelpers.getObjectField(controller, "mTaskToken");
+    }
+
+    static boolean matchesTask(Object info, int id, Object token) {
+        return info != null && XposedHelpers.getIntField(info, "taskId") == id
+                && token != null && token.equals(XposedHelpers.getObjectField(info, "token"));
+    }
+
+    static boolean matchesTask(Object info, int id, Object token, int userId, int displayId) {
+        return matchesTask(info, id, token)
+                && XposedHelpers.getIntField(info, "userId") == userId
+                && XposedHelpers.getIntField(info, "displayId") == displayId;
+    }
+
+    static void releaseTaskView(Object taskView) {
+        call(taskView, "release");
+    }
+
     /** Canonical initial state for TaskView listeners predating onTaskInfoChanged. */
     static Object currentTaskInfo(Object controller, int taskId) {
         Object organizer = XposedHelpers.getObjectField(controller, "mTaskOrganizer");

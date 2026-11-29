@@ -64,7 +64,7 @@ final class SideClose {
 
     private void paint(Object tx, Object surface, float scale, float f) {
         float remaining = Math.max(.001f, 1f - f);
-        XposedHelpers.callMethod(tx, "setMatrix", surface, scale * remaining, 0f, 0f, scale * remaining);
+        TaskSurfaceGeometry.appendUniformScale(tx, surface, scale * remaining);
         XposedHelpers.callMethod(tx, "setPosition", surface, width * f / 2, height * f / 2);
         XposedHelpers.callMethod(tx, "setAlpha", surface, Math.max(0f, 1f - f));
         XposedHelpers.callMethod(tx, "show", surface);

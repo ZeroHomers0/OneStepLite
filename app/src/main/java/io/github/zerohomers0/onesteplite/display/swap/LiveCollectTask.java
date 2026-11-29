@@ -40,10 +40,7 @@ final class LiveCollectTask {
         return task;
     }
     private void check(Object task, int mode) {
-        if (XposedHelpers.getIntField(task, "taskId") != id
-                || !token.equals(XposedHelpers.getObjectField(task, "token"))
-                || XposedHelpers.getIntField(task, "userId") != userId
-                || XposedHelpers.getIntField(task, "displayId") != 0
+        if (!ShellCompat.matchesTask(task, id, token, userId, 0)
                 || !Integer.valueOf(1).equals(XposedHelpers.callMethod(task, "getActivityType"))
                 || Boolean.TRUE.equals(XposedHelpers.callMethod(task, "hasParentTask"))
                 || (mode >= 0 && !Integer.valueOf(mode).equals(XposedHelpers.callMethod(task, "getWindowingMode"))))
@@ -78,7 +75,7 @@ final class LiveCollectTask {
                 if (fallback == null) return refuse("fullscreen fallback absent");
                 if (owner(task) != fallback) return refuse("fullscreen owner differs from fallback");
                 if (XposedHelpers.callMethod(listeners(), "get", id) != null) return refuse("explicit listener exists");
-                if (XposedHelpers.getObjectField(controller, "mTaskToken") != null) return refuse("controller occupied");
+                if (ShellCompat.taskViewTaskToken(controller) != null) return refuse("controller occupied");
                 Object created = XposedHelpers.getObjectField(controller, "mSurfaceCreated");
                 if (!Boolean.TRUE.equals(created)) return refuse("surfaceCreated=" + created);
                 List<?> pending = (List<?>) XposedHelpers.getObjectField(taskViews, "mPending");
@@ -180,7 +177,7 @@ final class LiveCollectTask {
         synchronized (lock) {
             Object task = info(-1);
             if (owner(task) == lease) {
-                if (XposedHelpers.getObjectField(controller, "mTaskToken") != null)
+                if (ShellCompat.taskViewTaskToken(controller) != null)
                     throw new IllegalStateException("collect controller became occupied");
                 XposedHelpers.callMethod(listeners(), "put", id, controller);
                 ShellCompat.call(organizer, "updateTaskListenerIfNeeded", task, canonical(), lease, controller);
@@ -201,7 +198,7 @@ final class LiveCollectTask {
     }
     boolean sideOwned() {
         synchronized (lock) {
-            try { return owner(info(6)) == controller && token.equals(XposedHelpers.getObjectField(controller, "mTaskToken")); }
+            try { return owner(info(6)) == controller && token.equals(ShellCompat.taskViewTaskToken(controller)); }
             catch (Throwable ignored) { return false; }
         }
     }
@@ -209,7 +206,7 @@ final class LiveCollectTask {
         synchronized (lock) {
             try {
                 return originalRoles() && owner(info(1)) == XposedHelpers.callMethod(listeners(), "get", -2)
-                        && XposedHelpers.getObjectField(controller, "mTaskToken") == null && repositoryRegistered;
+                        && ShellCompat.taskViewTaskToken(controller) == null && repositoryRegistered;
             } catch (Throwable ignored) { return false; }
         }
     }
@@ -232,7 +229,7 @@ final class LiveCollectTask {
                 ShellCompat.call(taskViews, "updateVisibilityState", controller, true);
             } else {
                 if (!originalRoles()) throw new IllegalStateException("collect inverse not confirmed");
-                if (token.equals(XposedHelpers.getObjectField(controller, "mTaskToken"))) {
+                if (token.equals(ShellCompat.taskViewTaskToken(controller))) {
                     repositoryRegistered = false;
                     try {
                         ShellCompat.call(taskViews, "unregisterTaskView", controller);
@@ -252,9 +249,8 @@ final class LiveCollectTask {
             }
             Object surface = canonical();
             XposedHelpers.callMethod(tx, "reparent", surface, side ? sideParent : displayParent);
-            XposedHelpers.callMethod(tx, "setMatrix", surface, side ? scale : 1f, 0f, 0f, side ? scale : 1f);
-            XposedHelpers.callMethod(tx, "setPosition", surface, 0f, 0f);
-            XposedHelpers.callMethod(tx, "setWindowCrop", surface, side ? new Rect(logical) : null);
+            TaskSurfaceGeometry.appendOriginGeometry(tx, surface, side ? scale : 1f,
+                    side ? new Rect(logical) : null);
             XposedHelpers.callMethod(tx, "setAlpha", surface, 1f);
             XposedHelpers.callMethod(tx, side ? "show" : "hide", sideParent);
             XposedHelpers.callMethod(tx, "show", surface);

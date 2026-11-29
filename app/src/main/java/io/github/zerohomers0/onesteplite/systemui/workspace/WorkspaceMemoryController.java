@@ -35,7 +35,9 @@ final class WorkspaceMemoryController {
                 || tasks.promotion() != null || tasks.transferBusy()) return;
         if (scenes.scene() == WorkspaceHost.ACTIVE || scenes.scene() == WorkspaceHost.RESUMING) return;
         if (presentation.wallpaperBackdropRequested() && level < TRIM_MEMORY_RUNNING_CRITICAL) return;
-        if (top.topBar() != null) top.topBar().trimDormantMemory();
+        // UI_HIDDEN also drives the regular five-minute trim.
+        boolean releaseQuickApps = level != TRIM_MEMORY_UI_HIDDEN;
+        if (top.topBar() != null) top.topBar().trimDormantMemory(releaseQuickApps);
         releaseDormantBackdrops();
         Warmup.onTrimMemory(TRIM_MEMORY_UI_HIDDEN);
         WorkspaceHost.log("dormant memory trimmed level=" + level);

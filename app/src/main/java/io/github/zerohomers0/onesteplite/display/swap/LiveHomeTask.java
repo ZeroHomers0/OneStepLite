@@ -20,10 +20,7 @@ final class LiveHomeTask {
         Object entry = XposedHelpers.callMethod(XposedHelpers.getObjectField(organizer, "mTasks"), "get", id);
         if (entry == null) throw new IllegalStateException("Home/app canonical absent");
         Object task = XposedHelpers.callMethod(entry, "getTaskInfo");
-        if (XposedHelpers.getIntField(task, "taskId") != id
-                || !token.equals(XposedHelpers.getObjectField(task, "token"))
-                || XposedHelpers.getIntField(task, "displayId") != 0
-                || XposedHelpers.getIntField(task, "userId") != expectedUser
+        if (!ShellCompat.matchesTask(task, id, token, expectedUser, 0)
                 || (mode >= 0 && !Integer.valueOf(mode).equals(XposedHelpers.callMethod(task, "getWindowingMode")))
                 || !Integer.valueOf(activityType).equals(XposedHelpers.callMethod(task, "getActivityType"))
                 || Boolean.TRUE.equals(XposedHelpers.callMethod(task, "hasParentTask")))
@@ -41,7 +38,7 @@ final class LiveHomeTask {
         synchronized (lock) {
             try {
                 home();
-                if (owner(app(6)) != controller || !request.app.token.equals(XposedHelpers.getObjectField(controller, "mTaskToken"))
+                if (owner(app(6)) != controller || !request.app.token.equals(ShellCompat.taskViewTaskToken(controller))
                         || !Boolean.TRUE.equals(XposedHelpers.getObjectField(controller, "mSurfaceCreated"))) return false;
                 List<?> pending = (List<?>) XposedHelpers.getObjectField(taskViews, "mPending");
                 if (!pending.isEmpty()) return false;
@@ -86,15 +83,12 @@ final class LiveHomeTask {
                         XposedHelpers.getObjectField(organizer, "mTasks"), "get", side.id);
                 if (entry == null) continue;
                 Object task = XposedHelpers.callMethod(entry, "getTaskInfo");
-                if (XposedHelpers.getIntField(task, "taskId") != side.id
-                        || !side.token.equals(XposedHelpers.getObjectField(task, "token"))
-                        || XposedHelpers.getIntField(task, "displayId") != 0
-                        || side.userId != XposedHelpers.getIntField(task, "userId")
+                if (!ShellCompat.matchesTask(task, side.id, side.token, side.userId, 0)
                         || !Integer.valueOf(6).equals(XposedHelpers.callMethod(task, "getWindowingMode"))
                         || !Integer.valueOf(1).equals(XposedHelpers.callMethod(task, "getActivityType"))
                         || Boolean.TRUE.equals(XposedHelpers.callMethod(task, "hasParentTask"))
                         || owner(task) != side.controller
-                        || !side.token.equals(XposedHelpers.getObjectField(side.controller, "mTaskToken"))) continue;
+                        || !side.token.equals(ShellCompat.taskViewTaskToken(side.controller))) continue;
                 ShellCompat.transaction(organizer, wct, "setHidden", side.token, false);
                 ShellCompat.transaction(organizer, wct, "setForceTranslucent", side.token, true);
                 ShellCompat.transaction(organizer, wct, "setAlwaysOnTop", side.token, true);
@@ -127,10 +121,7 @@ final class LiveHomeTask {
         }
     }
     private void checkTransitionTask(Object task, int id, Object token, int expectedUser, int mode, int type) {
-        if (XposedHelpers.getIntField(task, "taskId") != id
-                || !token.equals(XposedHelpers.getObjectField(task, "token"))
-                || XposedHelpers.getIntField(task, "displayId") != 0
-                || XposedHelpers.getIntField(task, "userId") != expectedUser
+        if (!ShellCompat.matchesTask(task, id, token, expectedUser, 0)
                 || !Integer.valueOf(mode).equals(XposedHelpers.callMethod(task, "getWindowingMode"))
                 || !Integer.valueOf(type).equals(XposedHelpers.callMethod(task, "getActivityType"))
                 || Boolean.TRUE.equals(XposedHelpers.callMethod(task, "hasParentTask")))
@@ -147,7 +138,7 @@ final class LiveHomeTask {
                 if (owner(b) != controller) throw new IllegalStateException("Home app owner changed");
                 ShellCompat.call(organizer, "removeListener", controller);
                 try { XposedHelpers.callMethod(controller, "onTaskVanished", transitionApp); }
-                finally { retired = !request.app.token.equals(XposedHelpers.getObjectField(controller, "mTaskToken")); }
+                finally { retired = !request.app.token.equals(ShellCompat.taskViewTaskToken(controller)); }
             } finally { ShellCompat.call(taskViews, "registerTaskView", controller); }
         }
     }
@@ -161,7 +152,7 @@ final class LiveHomeTask {
         synchronized (lock) {
             Object b = app(original ? 6 : 1); home();
             if (original) {
-                Object occupied = XposedHelpers.getObjectField(controller, "mTaskToken");
+                Object occupied = ShellCompat.taskViewTaskToken(controller);
                 if (!request.app.token.equals(occupied)) {
                     if (occupied != null) throw new IllegalStateException("Home rollback controller occupied");
                     Object listeners = XposedHelpers.getObjectField(organizer, "mTaskListeners");
@@ -185,9 +176,8 @@ final class LiveHomeTask {
             Object current = canonical();
             XposedHelpers.callMethod(tx, "reparent", current, original ? sideParent : displayParent);
             float scale = original ? sideScale : 1f;
-            XposedHelpers.callMethod(tx, "setMatrix", current, scale, 0f, 0f, scale);
-            XposedHelpers.callMethod(tx, "setPosition", current, 0f, 0f);
-            XposedHelpers.callMethod(tx, "setWindowCrop", current, original ? new Rect(request.sideBounds) : null);
+            TaskSurfaceGeometry.appendOriginGeometry(tx, current, scale,
+                    original ? new Rect(request.sideBounds) : null);
             XposedHelpers.callMethod(tx, "setAlpha", current, 1f);
             XposedHelpers.callMethod(tx, "show", current);
             stageContainer(tx, original);
@@ -199,7 +189,7 @@ final class LiveHomeTask {
     Object finishWindowTransaction() { return finishWct; }
     boolean sideOwned() {
         synchronized (lock) {
-            try { return owner(app(6)) == controller && request.app.token.equals(XposedHelpers.getObjectField(controller, "mTaskToken")); }
+            try { return owner(app(6)) == controller && request.app.token.equals(ShellCompat.taskViewTaskToken(controller)); }
             catch (Throwable ignored) { return false; }
         }
     }

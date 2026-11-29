@@ -104,14 +104,14 @@ final class PortalSource implements AutoCloseable {
         if(action==MotionEvent.ACTION_DOWN || action==MotionEvent.ACTION_UP
                 || action==MotionEvent.ACTION_CANCEL || event.getPointerCount()!=1)clearLiftCandidate();
         if(fallbackJob!=null && (event.getPointerCount()!=2 || event.getActionMasked()==MotionEvent.ACTION_UP
-                || event.getActionMasked()==MotionEvent.ACTION_POINTER_UP || event.getActionMasked()==MotionEvent.ACTION_CANCEL || Math.hypot(event.getRawX()-fallbackX,event.getRawY()-fallbackY)>
+                || event.getActionMasked()==MotionEvent.ACTION_POINTER_UP || event.getActionMasked()==MotionEvent.ACTION_CANCEL || PortalGesturePolicy.distance(event.getRawX(),event.getRawY(),fallbackX,fallbackY)>
                 android.view.ViewConfiguration.get(anchor.getContext()).getScaledTouchSlop())){
             main.removeCallbacks(fallbackJob);fallbackJob=null;
         }
         if(pendingWords!=null && (event.getActionMasked()==MotionEvent.ACTION_UP
                 || event.getActionMasked()==MotionEvent.ACTION_CANCEL || event.getPointerCount()!=2
                 || event.getActionMasked()==MotionEvent.ACTION_POINTER_UP
-                || Math.hypot(event.getRawX()-wordX,event.getRawY()-wordY)>
+                || PortalGesturePolicy.distance(event.getRawX(),event.getRawY(),wordX,wordY)>
                         android.view.ViewConfiguration.get(anchor.getContext()).getScaledTouchSlop())) {
             main.removeCallbacks(pendingWords);pendingWords=null;
         }
@@ -140,7 +140,7 @@ final class PortalSource implements AutoCloseable {
         int slop=android.view.ViewConfiguration.get(anchor.getContext()).getScaledTouchSlop();
         long held=android.os.SystemClock.uptimeMillis()-event.getDownTime();
         int longPress=android.view.ViewConfiguration.getLongPressTimeout();
-        double distance=Math.hypot(event.getRawX()-downX,event.getRawY()-downY);
+        double distance=PortalGesturePolicy.distance(event.getRawX(),event.getRawY(),downX,downY);
         if(held<longPress && distance>slop)
             liftEligible=false;
         if(liftCandidate==null)return;

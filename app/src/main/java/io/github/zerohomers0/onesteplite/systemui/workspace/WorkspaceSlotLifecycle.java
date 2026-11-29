@@ -28,14 +28,42 @@ final class WorkspaceSlotLifecycle {
             host.cells.requestCompaction();
             return;
         }
-        Slot owner = host.slots[index];
-        Object prepared = TaskViewWarmup.take(host.ctx, host.factory);
-        if (prepared != null) {
-            host.main.post(() -> onTaskViewCreated(owner, prepared, true));
-            return;
-        }
-        ShellCompat.createTaskView(host.factory, host.ctx, host.executor, taskView ->
-                host.main.post(() -> onTaskViewCreated(owner, taskView, true)));
+        requestTaskView(host.slots[index], true, TaskViewWarmup.take(host.ctx, host.factory));
+    }
+
+    void requestTaskView(Slot slot, boolean next, Object prepared) {
+        View root = host.root;
+        Object factory = host.factory;
+        int user = host.slotRegistry.currentUserId();
+        android.content.res.Configuration configuration = new android.content.res.Configuration(
+                host.ctx.getResources().getConfiguration());
+        java.util.function.Consumer<Object> created = taskView -> host.main.post(() -> {
+            if (taskView != null && slot.view == taskView) return;
+            if (root != host.root || !host.slotRegistry.isActive(slot) || slot.view != null) {
+                releaseDetachedTaskView(taskView);
+                return;
+            }
+            if (factory != host.factory || user != host.slotRegistry.currentUserId()
+                    || !configuration.equals(host.ctx.getResources().getConfiguration())) {
+                releaseDetachedTaskView(taskView);
+                try { requestTaskView(slot, next, null); }
+                catch (Throwable error) {
+                    WorkspaceHost.log("TaskView recreation failed: " + error);
+                    if (next) createNext(slot.index + 1);
+                    else host.sideRows.taskViewCreated();
+                }
+                return;
+            }
+            onTaskViewCreated(slot, taskView, next);
+        });
+        if (prepared != null) created.accept(prepared);
+        else ShellCompat.createTaskView(factory, host.ctx, host.executor, created);
+    }
+
+    private void releaseDetachedTaskView(Object taskView) {
+        if (taskView == null) return;
+        try { ShellCompat.releaseTaskView(taskView); }
+        catch (Throwable error) { WorkspaceHost.log("detached TaskView release: " + error); }
     }
 
     void onTaskViewCreated(Slot slot, Object taskViewObj, boolean next) {

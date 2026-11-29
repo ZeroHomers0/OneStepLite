@@ -81,15 +81,15 @@ final class WorkspaceCarrierCoordinator {
      */
     boolean applyDirectCarrier(Object leash, Rect dest, boolean logSuccess) {
         try {
-            final float ratio = host.layout.mainScale;
+            final WorkspaceLayout layout = host.layout;
+            final float ratio = layout.mainScale;
             final float sx = dest.width() / (ratio * host.screenW);
             final float sy = dest.height() / (ratio * host.screenH);
-            final float px = (dest.left - host.layout.mainOffsetX) / ratio;
-            final float py = (dest.top - host.layout.mainOffsetY) / ratio;
+            final float px = layout.screenToMainX(dest.left);
+            final float py = layout.screenToMainY(dest.top);
             Object tx = TransactionCompat.newSurfaceTransaction();
             try {
-                XposedHelpers.callMethod(tx, "setPosition", leash, px, py);
-                XposedHelpers.callMethod(tx, "setMatrix", leash, sx, 0f, 0f, sy);
+                TaskSurfaceGeometry.appendPositionAndScale(tx, leash, px, py, sx, sy);
                 XposedHelpers.callMethod(tx, "apply");
             } finally {
                 try { XposedHelpers.callMethod(tx, "close"); } catch (Throwable ignored) { /* best effort: the platform may already have released this */ }
@@ -109,8 +109,7 @@ final class WorkspaceCarrierCoordinator {
         try {
             Object tx = TransactionCompat.newSurfaceTransaction();
             try {
-                XposedHelpers.callMethod(tx, "setPosition", leash, 0f, 0f);
-                XposedHelpers.callMethod(tx, "setMatrix", leash, 1f, 0f, 0f, 1f);
+                TaskSurfaceGeometry.appendPositionAndScale(tx, leash, 0f, 0f, 1f, 1f);
                 XposedHelpers.callMethod(tx, "apply");
             } finally {
                 try { XposedHelpers.callMethod(tx, "close"); } catch (Throwable ignored) { /* best effort: the platform may already have released this */ }
@@ -318,11 +317,12 @@ final class WorkspaceCarrierCoordinator {
 
     void animateLeashPoc(Object leash,int[] rect,int slotIndex,int taskId,long durationMs) {
         final Rect dest=new Rect(rect[0],rect[1],rect[2],rect[3]);
-        final float ratio=host.layout.mainScale;
+        final WorkspaceLayout layout=host.layout;
+        final float ratio=layout.mainScale;
         if(leashExperiment==null)leashExperiment=new LeashExperiment(host.main,this::applyLeashTransform,
                 this::hideSlotChromeForPoc,WorkspaceHost::log);
         leashExperiment.start(leash,slotIndex,taskId,
-                (dest.left-host.layout.mainOffsetX)/ratio,(dest.top-host.layout.mainOffsetY)/ratio,
+                layout.screenToMainX(dest.left),layout.screenToMainY(dest.top),
                 dest.width()/(ratio*host.screenW),dest.height()/(ratio*host.screenH),durationMs);
     }
 
@@ -361,8 +361,7 @@ final class WorkspaceCarrierCoordinator {
         try {
             Object tx = newSurfaceTransaction();
             try {
-                XposedHelpers.callMethod(tx, "setPosition", leash, x, y);
-                XposedHelpers.callMethod(tx, "setMatrix", leash, sx, 0f, 0f, sy);
+                TaskSurfaceGeometry.appendPositionAndScale(tx, leash, x, y, sx, sy);
                 XposedHelpers.callMethod(tx, "apply");
             } finally {
                 try { XposedHelpers.callMethod(tx, "close"); } catch (Throwable ignored) { /* best effort: the platform may already have released this */ }

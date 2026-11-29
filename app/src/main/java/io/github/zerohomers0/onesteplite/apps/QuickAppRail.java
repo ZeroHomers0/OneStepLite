@@ -97,11 +97,20 @@ final class QuickAppRail extends View {
     }
 
     void setApps(List<QuickApp> next) {
+        apps = next == null ? Collections.emptyList()
+                : Collections.unmodifiableList(new java.util.ArrayList<>(next));
+        resetRail();
+    }
+
+    void trimDormantMemory(boolean releaseApps) {
+        if (releaseApps) apps = Collections.emptyList();
+        resetRail();
+    }
+
+    private void resetRail() {
         ++stackGeneration;
         if (stackAnimator != null) stackAnimator.cancel();
         resetTouch();
-        apps = next == null ? Collections.emptyList()
-                : Collections.unmodifiableList(new java.util.ArrayList<>(next));
         selectedIndex = stackFromIndex = stackToIndex = -1;
         stackProgress = 1f;
         scroller.forceFinished(true);

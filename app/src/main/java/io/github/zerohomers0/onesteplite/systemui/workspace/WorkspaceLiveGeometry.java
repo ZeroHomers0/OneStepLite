@@ -28,13 +28,15 @@ final class WorkspaceLiveGeometry {
             host.promotionController.failPromotion(ticket, "live Host draw cannot commit");
             return;
         }
-        try {
-            drawingRoot.getViewTreeObserver().registerFrameCommitCallback(() -> host.main.post(() -> {
-                if (host.root == drawingRoot && host.promotionController.externalPromotionCurrent(ticket)) action.run();
-                else host.promotionController.failPromotion(ticket, "live Host frame scene changed");
-            }));
-            drawingRoot.invalidate();
-        } catch (Throwable error) { host.promotionController.failPromotion(ticket, "live Host frame registration: " + error); }
+        HostFrameWait.await(drawingRoot, host.main, LiveSwapZoomProtocol.REQUEST_TIMEOUT_MS,
+                drawingRoot::invalidate, () -> {
+            if (host.root == drawingRoot && host.promotionController.externalPromotionCurrent(ticket)) action.run();
+            else if (host.promotion == ticket)
+                host.promotionController.failPromotion(ticket, "live Host frame scene changed");
+        }, () -> {
+            if (host.promotion == ticket)
+                host.promotionController.failPromotion(ticket, "live Host draw timed out");
+        }, error -> host.promotionController.failPromotion(ticket, "live Host frame registration: " + error));
     }
 
     boolean holdsLiveFlipZoom() {
@@ -50,18 +52,18 @@ final class WorkspaceLiveGeometry {
             @Override public void onReceive(Context context, Intent intent) {
                 LiveZoomRequest pending = pendingLiveZoom;
                 if (intent == null || !LiveSwapZoomProtocol.ACK.equals(intent.getAction())) return;
+                boolean matches = pending != null
+                        && intent.getLongExtra(LiveSwapZoomProtocol.GENERATION, -1L)
+                                == pending.expected.generation;
                 Object replay;
                 try {
                     replay = intent.getParcelableExtra(LiveSwapZoomProtocol.FINISH_REPLAY,
                             android.view.SurfaceControl.Transaction.class);
                 } catch (RuntimeException unreadable) {
-                    if (pending != null) pending.failed("WMS finish replay parcel unreadable");
+                    if (matches) pending.failed("WMS finish replay parcel unreadable");
                     return;
                 }
-                if (pending == null || intent == null
-                        || !LiveSwapZoomProtocol.ACK.equals(intent.getAction())
-                        || intent.getLongExtra(LiveSwapZoomProtocol.GENERATION, -1L)
-                                != pending.expected.generation) {
+                if (!matches) {
                     LiveSwapZoom.closeReplay(replay); return;
                 }
                 if (!pending.isBound()) {
@@ -127,11 +129,8 @@ final class WorkspaceLiveGeometry {
         host.main.post(() -> {
             WorkspaceLayout target = restoring ? ticket.previousLayout : ticket.targetLayout;
             View drawingRoot = host.root;
-            java.util.concurrent.atomic.AtomicBoolean delivered = new java.util.concurrent.atomic.AtomicBoolean();
-            java.util.function.Consumer<String> fail = error -> {
-                if (delivered.compareAndSet(false, true))
+            Consumer<String> fail = error ->
                     completed.accept(new LiveSwapZoom.FrameAck(zoom.generation, false, error));
-            };
             if (!host.liveHandoff.livePromotionBound(ticket) || !ticket.nativeFlip || target == null
                     || !zoom.sameTuple(target.mainScale, target.mainOffsetX, target.mainOffsetY)
                     || drawingRoot == null || !drawingRoot.isAttachedToWindow()
@@ -139,22 +138,15 @@ final class WorkspaceLiveGeometry {
                 fail.accept("live Host layout generation/scene unavailable");
                 return;
             }
-            Runnable timeout = () -> fail.accept("live Host layout frame timed out");
-            try {
-                drawingRoot.getViewTreeObserver().registerFrameCommitCallback(() -> host.main.post(() -> {
+            HostFrameWait.await(drawingRoot, host.main, LiveSwapZoomProtocol.REQUEST_TIMEOUT_MS,
+                    () -> host.mainSide.applyMainLayout(target), () -> {
                     if (!host.liveHandoff.livePromotionBound(ticket) || host.root != drawingRoot || host.layout != target) {
                         fail.accept("live Host layout changed before frame commit");
-                    } else if (delivered.compareAndSet(false, true)) {
-                        host.main.removeCallbacks(timeout);
+                    } else {
                         completed.accept(new LiveSwapZoom.FrameAck(zoom.generation, true, null));
                     }
-                }));
-                host.main.postDelayed(timeout, LiveSwapZoomProtocol.REQUEST_TIMEOUT_MS);
-                host.mainSide.applyMainLayout(target);
-            } catch (Throwable error) {
-                host.main.removeCallbacks(timeout);
-                fail.accept("live Host layout failed: " + error);
-            }
+            }, () -> fail.accept("live Host layout frame timed out"),
+                    error -> fail.accept("live Host layout failed: " + error));
         });
     }
 
@@ -327,10 +319,7 @@ final class WorkspaceLiveGeometry {
                 // stay at identity or the window would be scaled twice and shrink.
                 // Prepare every surface operation before changing listener ownership.
                 XposedHelpers.callMethod(area, "reparentToDisplayArea", 0, canonical, tx);
-                XposedHelpers.callMethod(tx, "setMatrix", canonical,
-                        1f, 0f, 0f, 1f);
-                XposedHelpers.callMethod(tx, "setPosition", canonical, 0f, 0f);
-                XposedHelpers.callMethod(tx, "setWindowCrop", canonical,
+                TaskSurfaceGeometry.appendOriginGeometry(tx, canonical, 1f,
                         new Rect(0, 0, host.screenW, host.screenH));
                 XposedHelpers.callMethod(tx, "setAlpha", canonical,
                         liveCenterReveal ? 0f : 1f);

@@ -171,6 +171,23 @@ public final class WorkspaceLayout {
         return new int[]{left, topStrip, left + gap, height};
     }
 
+    float screenToMainX(float screenX) {
+        return (screenX - mainOffsetX) / mainScale;
+    }
+
+    float screenToMainY(float screenY) {
+        return (screenY - mainOffsetY) / mainScale;
+    }
+
+    // Existing consumers and zoom protocol use scale, Y, X.
+    float[] legacyMainTransform() {
+        return new float[]{mainScale, mainOffsetY, mainOffsetX};
+    }
+
+    String mainZoomCommand() {
+        return mainScale + " " + mainOffsetY + " " + mainOffsetX;
+    }
+
     public int[] mainBounds() {
         return new int[]{mainX, mainY, mainX + mainWidth, mainY + mainHeight};
     }

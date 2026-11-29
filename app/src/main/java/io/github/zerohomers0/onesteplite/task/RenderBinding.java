@@ -16,4 +16,9 @@ final class RenderBinding {
         this.leash = leash;
         this.parent = parent;
     }
+
+    boolean matches(long currentScene) {
+        return scene == currentScene && binding == slot.taskEpoch && id == slot.taskId
+                && token != null && token.equals(slot.taskToken);
+    }
 }

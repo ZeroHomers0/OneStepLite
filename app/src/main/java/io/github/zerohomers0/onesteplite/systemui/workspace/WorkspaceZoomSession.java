@@ -33,7 +33,7 @@ final class WorkspaceZoomSession {
     }
 
     private String zoomOnCommand() {
-        return host.layout.mainScale + " " + host.layout.mainOffsetY + " " + host.layout.mainOffsetX;
+        return host.layout.mainZoomCommand();
     }
 
     void writeZoomAnimated(boolean on) {

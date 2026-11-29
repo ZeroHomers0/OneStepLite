@@ -50,6 +50,13 @@ while render_depth:
     render_end+=1
 actual=actual.replace('WorkspaceNativeHooks.getSurfaceField','getSurfaceField').replace('WorkspaceNativeHooks.applyWct','applyWct').replace('liveGeometry.','').replace('slotRegistry.','').replace('WorkspaceHost.','').replace('cellSurfaces.','').replace('taskStates.','').replace('scales.','')
 actual += '\n' + render_source[render_start:render_end].replace('final class RenderBinding','static final class RenderBinding',1)
+native_source = (src / 'WorkspaceNativeHooks.java').read_text(encoding='utf8')
+for signature in ('    static Object taskViewLeash(', '    static Object taskViewSurface(',
+                  '    static void requestTaskViewVisibility('):
+    actual += '\n' + extract_from(native_source, signature)
+actual = actual.replace('WorkspaceNativeHooks.taskViewLeash', 'taskViewLeash').replace(
+    'WorkspaceNativeHooks.taskViewSurface', 'taskViewSurface').replace(
+    'WorkspaceNativeHooks.requestTaskViewVisibility', 'requestTaskViewVisibility')
 focus_stub = r'''package android.window;
 public class WindowContainerTransaction {
  public final java.util.Map<Object,Boolean> focusable=new java.util.HashMap<>();
@@ -96,7 +103,7 @@ public class SideParentRegression {
   }
  }
  static class View {int width=300,height=640;Rect clip;int getWidth(){return width;}int getHeight(){return height;}Rect getClipBounds(){return clip;}}
- static class Slot {int index,taskId,sideRow=-1,windowMode=6,currentMode=6;long taskEpoch=3;Object taskToken=new Object(),crop=new Object();Controller controller=new Controller();View view=new View();boolean occupied=true,promoting,launching,closing,frozen,parked,sideShown,render=true,writable=true;float scale=.247f;Slot(int i){index=i;taskId=100+i;controller.task=taskId;controller.token=taskToken;controller.mTaskLeash=new Leash();controller.mSurfaceControl=new Leash();}}
+ static class Slot {int index,taskId,sideRow=-1,windowMode=6,currentMode=6;long taskEpoch=3;Object taskToken=new Object();Rect crop=new Rect(0,0,1080,2460);Controller controller=new Controller();View view=new View();boolean occupied=true,promoting,launching,closing,frozen,parked,sideShown,render=true,writable=true;float scale=.247f;Slot(int i){index=i;taskId=100+i;controller.task=taskId;controller.token=taskToken;controller.mTaskLeash=new Leash();controller.mSurfaceControl=new Leash();}}
  final Slot[] slots={new Slot(0),new Slot(1),new Slot(2),new Slot(3),new Slot(4)};
  boolean presentsSlot(Slot s){return true;}
  final Queue<Runnable> shell=new ArrayDeque<>();static class Main {Queue<Runnable> q=new ArrayDeque<>();void post(Runnable r){q.add(r);}}final Main main=new Main();int scales;boolean queueAvailable=true;
@@ -117,8 +124,8 @@ public class SideParentRegression {
  boolean controllerOwns(Slot s,int id,Object token){return s.controller!=null&&s.controller.task==id&&Objects.equals(s.controller.token,token);}
  Object currentOrganizedTaskInfo(Slot slot,int id,Object token){return controllerOwns(slot,id,token)?slot.currentMode:null;}
  int windowModeOf(Object info){return info instanceof Integer value?value:-1;}
- Object getSurfaceField(Controller c,String n){return n.equals("mTaskLeash")?c.mTaskLeash:c.mSurfaceControl;}
- Object logicalBounds(Slot s){return s.crop;}float scaleFor(Slot s){return s.scale;}void reapplyScale(Slot s){scales++;}void log(String s){}
+ static Object getSurfaceField(Object controller,String n){Controller c=(Controller)controller;return n.equals("mTaskLeash")?c.mTaskLeash:c.mSurfaceControl;}
+ Rect logicalBounds(Slot s){return s.crop;}float scaleFor(Slot s){return s.scale;}void reapplyScale(Slot s){scales++;}void log(String s){}
  static void closeSurfaceObject(Object o,String m){if(o!=null)XposedHelpers.callMethod(o,m);}
  static class XposedHelpers {static Object getObjectField(Object o,String n){try{var f=o.getClass().getDeclaredField(n);f.setAccessible(true);return f.get(o);}catch(Exception e){throw new RuntimeException(e);}}static Object callMethod(Object o,String n,Object...args){for(var m:o.getClass().getDeclaredMethods())if(m.getName().equals(n)&&m.getParameterCount()==args.length)try{m.setAccessible(true);return m.invoke(o,args);}catch(ReflectiveOperationException e){throw new RuntimeException(e);}throw new IllegalStateException(n);}}
  ACTUAL
@@ -245,5 +252,6 @@ public class SideParentRegression {
 (out/'WindowContainerTransaction.java').write_text(focus_stub, encoding='utf8')
 (out/'SideParentRegression.java').write_text(body, encoding='utf8')
 jdk = Path(os.environ['ONESTEPLITE_JAVA_BIN'])
-subprocess.run([str(jdk/'javac.exe'), '-encoding', 'UTF-8', '--release', '17', '-d', str(out), str(out/'SurfaceControl.java'), str(out/'WindowContainerTransaction.java'), str(out/'SideParentRegression.java'), str(root/'tools/test-stubs/android/graphics/Rect.java'), str(src/'FinishTransactions.java'), str(src/'framework/platform/TransactionCompat.java')], check=True)
+subprocess.run([str(jdk/'javac.exe'), '-encoding', 'UTF-8', '--release', '17', '-d', str(out), str(out/'SurfaceControl.java'), str(out/'WindowContainerTransaction.java'), str(out/'SideParentRegression.java'), str(root/'tools/test-stubs/android/graphics/Rect.java'), str(src/'FinishTransactions.java'), str(src/'framework/platform/TransactionCompat.java'),
+                str(src/'TaskSurfaceGeometry.java'), str(root/'tools/rotation-jvm/XposedHelpers.java')], check=True)
 subprocess.run([str(jdk/'java.exe'), '-cp', str(out), 'io.github.zerohomers0.onesteplite.SideParentRegression'], check=True)

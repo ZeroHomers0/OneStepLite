@@ -49,7 +49,7 @@ final class WorkspaceBackdrop {
                             Bundle result=getResultExtras(false);
                             if(getResultCode()==-1 && result!=null && result.getBoolean("settled",false))release.run();
                             else handler.postDelayed(()->pollExit(context,handler,host,current,release,log,sequence,attempt+1),
-                                    Math.min(64L,16L<<Math.min(attempt,2)));
+                                    FrameRetryDelay.millis(attempt));
                         }
                     },handler,0,null,null);
         } catch(Throwable failure) {log.accept("workspace exit frame unavailable; wallpaper retained: "+failure);}

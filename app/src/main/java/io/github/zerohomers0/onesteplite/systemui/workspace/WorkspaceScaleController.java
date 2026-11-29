@@ -229,7 +229,7 @@ final class WorkspaceScaleController {
                     // 裁剪失败也继续，位置+矩阵仍是主体
                 }
             }
-            XposedHelpers.callMethod(tx, "setMatrix", sc, k, 0f, 0f, k);
+            TaskSurfaceGeometry.appendUniformScale(tx, sc, k);
             appendSlotViewport(tx, slot);
             applyFrameRateHint(tx, slot, sc);
             XposedHelpers.callMethod(tx, "apply");

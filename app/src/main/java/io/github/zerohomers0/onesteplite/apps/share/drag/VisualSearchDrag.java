@@ -63,7 +63,7 @@ final class VisualSearchDrag implements AutoCloseable {
             cancelPress();
         }else if(pressed && action==MotionEvent.ACTION_MOVE){
             rawX=event.getRawX();rawY=event.getRawY();
-            if(Math.hypot(event.getX()-downX,event.getY()-downY)>slop){
+            if(PortalGesturePolicy.distance(event.getX(),event.getY(),downX,downY)>slop){
                 if(!held)cancelPress();
                 else {moved=true;beginIfReady();}
             }

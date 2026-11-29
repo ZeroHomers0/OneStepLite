@@ -42,10 +42,9 @@ final class WorkspaceContentDragController {
                 scenes.sceneEpoch(),dragHoverDropUser,slots.slotRegistry().currentUserId());
     }
 
-    private boolean overDragHoverTarget(android.view.DragEvent event) {
+    private boolean overDragHoverTarget(float x, float y) {
         int[] rect=dragHoverDropTarget;
-        return rect!=null && event.getX()>=rect[0] && event.getX()<rect[2]
-                && event.getY()>=rect[1] && event.getY()<rect[3];
+        return rect!=null && x>=rect[0] && x<rect[2] && y>=rect[1] && y<rect[3];
     }
 
     private int[] dragHoverTargetBounds(boolean hadMain) {
@@ -139,7 +138,7 @@ final class WorkspaceContentDragController {
         // The side cell is gone after hover promotion. If the host still owns the DROP,
         // keep the task the user aimed at instead of silently cancelling the session.
         boolean promoted=DragHoverDropPolicy.usePromotedTarget(hoverDrop,hit!=null,
-                overDragHoverTarget(event),sameSource);
+                overDragHoverTarget(event.getX(),event.getY()),sameSource);
         contentDropSlot=null;contentDropIdentity=null;contentDropHighlight.close();presentation.sideInteraction().showQuickDrop(presentation.root(),null);
         if(promoted)return top.topBar().onPromotedContentDrop(event,dragHoverDropPackage,
                 DragHoverDropPolicy.deferUntilReady(tasks.promotion()!=null));
@@ -151,14 +150,20 @@ final class WorkspaceContentDragController {
         contentDropHighlight.close();
     }
 
-    boolean onTransitionDrop(android.view.DragEvent event) {
+    boolean onTransitionDrop(android.view.View receiver, android.view.DragEvent event) {
         if (top.topBar() == null || scenes.scene() != WorkspaceHost.ACTIVE || !scenes.screenOn()
                 || scenes.keyguardLocked() || !presentation.options().dragShareEnabled || !dragHoverDropCurrent()
                 || dragHoverDropPackage.equals(dragHoverDropSource)) return false;
         android.content.ClipDescription clip = event.getClipDescription();
         if (clip == null || !clip.hasMimeType("image/*")) return false;
         if (event.getAction() == android.view.DragEvent.ACTION_DRAG_STARTED) return true;
-        if (event.getAction() != android.view.DragEvent.ACTION_DROP || !overDragHoverTarget(event)) return false;
+        if (event.getAction() != android.view.DragEvent.ACTION_DROP || presentation.root() == null) return false;
+        // DragEvent coordinates belong to the sibling input window, while the target is Host-local.
+        int[] receiverOrigin = new int[2], hostOrigin = new int[2];
+        receiver.getLocationOnScreen(receiverOrigin);
+        presentation.root().getLocationOnScreen(hostOrigin);
+        if (!overDragHoverTarget(WindowCoordinates.translate(event.getX(), receiverOrigin[0], hostOrigin[0]),
+                WindowCoordinates.translate(event.getY(), receiverOrigin[1], hostOrigin[1]))) return false;
         return top.topBar().onPromotedContentDrop(event, dragHoverDropPackage, tasks.promotion() != null);
     }
 

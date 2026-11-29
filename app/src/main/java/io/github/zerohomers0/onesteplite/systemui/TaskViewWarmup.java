@@ -97,7 +97,7 @@ final class TaskViewWarmup {
         prepared = true;claimed = true;
     }
     private static void release(Object view) {
-        try { ShellCompat.call(view, "release"); }
+        try { ShellCompat.releaseTaskView(view); }
         catch (Throwable ignored) { /* A never-attached, never-launched view owns no application task. */ }
     }
 }

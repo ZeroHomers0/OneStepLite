@@ -57,7 +57,7 @@ final class TopTaskFrame {
     }
 
     private void retry() {
-        int delay=Math.min(64,16<<Math.min(pollAttempt++,2));
+        int delay=FrameRetryDelay.millis(pollAttempt++);
         ui.postDelayed(pollFrame,delay);
     }
 

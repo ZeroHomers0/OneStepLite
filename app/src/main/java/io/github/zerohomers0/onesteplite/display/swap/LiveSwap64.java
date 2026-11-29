@@ -136,15 +136,12 @@ final class LiveSwap64 {
             Object entry = XposedHelpers.callMethod(XposedHelpers.getObjectField(organizer, "mTasks"), "get", peer.task.id);
             if (entry == null) throw new IllegalStateException("peer disappeared");
             Object info = XposedHelpers.callMethod(entry, "getTaskInfo");
-            if (!peer.task.token.equals(XposedHelpers.getObjectField(info, "token"))
-                    || XposedHelpers.getIntField(info, "taskId") != peer.task.id
-                    || XposedHelpers.getIntField(info, "userId") != peer.userId
-                    || XposedHelpers.getIntField(info, "displayId") != 0
+            if (!ShellCompat.matchesTask(info, peer.task.id, peer.task.token, peer.userId, 0)
                     || !Integer.valueOf(6).equals(XposedHelpers.callMethod(info, "getWindowingMode"))
                     || !Integer.valueOf(1).equals(XposedHelpers.callMethod(info, "getActivityType"))
                     || Boolean.TRUE.equals(XposedHelpers.callMethod(info, "hasParentTask"))
                     || XposedHelpers.callMethod(organizer, "getTaskListener", info, false) != peer.controller
-                    || !peer.task.token.equals(XposedHelpers.getObjectField(peer.controller, "mTaskToken")))
+                    || !peer.task.token.equals(ShellCompat.taskViewTaskToken(peer.controller)))
                 throw new IllegalStateException("peer identity/owner changed");
             Object leash = XposedHelpers.callMethod(entry, "getLeash");
             Object parent = XposedHelpers.getObjectField(peer.controller, "mSurfaceControl");
@@ -293,9 +290,7 @@ final class LiveSwap64 {
                 float scale = uniform(original ? task.start : task.end, task);
                 XposedHelpers.callMethod(tx, "reparent", leash, peerParents[i]);
                 XposedHelpers.callMethod(tx, "setLayer", leash, 0);
-                XposedHelpers.callMethod(tx, "setMatrix", leash, scale, 0f, 0f, scale);
-                XposedHelpers.callMethod(tx, "setPosition", leash, 0f, 0f);
-                XposedHelpers.callMethod(tx, "setWindowCrop", leash, new Rect(flip.sideBounds));
+                TaskSurfaceGeometry.appendOriginGeometry(tx, leash, scale, new Rect(flip.sideBounds));
                 XposedHelpers.callMethod(tx, "setAlpha", leash, 1f); XposedHelpers.callMethod(tx, "show", leash);
             }
         }

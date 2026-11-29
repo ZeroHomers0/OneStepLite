@@ -33,8 +33,8 @@ public final class VisualSearchActivity extends Activity {
         Bitmap bitmap=null;
         try{
             bitmap=ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(),image),(decoder,info,input)->{
-                int width=info.getSize().getWidth(),height=info.getSize().getHeight();float scale=Math.min(1f,800f/Math.max(width,height));
-                decoder.setTargetSize(Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale)));decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                int[] size=ContentCapturePolicy.decodeSize(info.getSize().getWidth(),info.getSize().getHeight(),800);
+                decoder.setTargetSize(size[0],size[1]);decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
             });
             ByteArrayOutputStream bytes=new ByteArrayOutputStream();
             if(!bitmap.compress(Bitmap.CompressFormat.JPEG,90,bytes))throw new IllegalStateException("JPEG encoding failed");

@@ -55,7 +55,7 @@ final class WorkspaceTransitionWindow {
     }
 
     private boolean onTransitionContentDrag(View blocker, android.view.DragEvent event) {
-        return blocker == transitionInputWindow && host.contentDrag.onTransitionDrop(event);
+        return blocker == transitionInputWindow && host.contentDrag.onTransitionDrop(blocker, event);
     }
 
     private void acquireTransitionInputWindow() {

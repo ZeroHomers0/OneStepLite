@@ -145,8 +145,8 @@ final class WorkspaceSlotRegistry {
     /** Reject late callbacks from a task the native controller has already relinquished. */
     boolean controllerOwns(Slot slot, int taskId, Object token) {
         try {
-            Object info = XposedHelpers.getObjectField(slot.controller, "mTaskInfo");
-            Object current = XposedHelpers.getObjectField(slot.controller, "mTaskToken");
+            Object info = ShellCompat.taskViewTaskInfo(slot.controller);
+            Object current = ShellCompat.taskViewTaskToken(slot.controller);
             if (info != null) {
                 ComponentName base = (ComponentName) XposedHelpers.getObjectField(info, "baseActivity");
                 if (base != null && Packages.LAUNCHER.equals(base.getPackageName())) return false;

@@ -36,7 +36,7 @@ final class TopBar extends FrameLayout {
     private final WorkspaceClock clock;
     private final QuickAppRail quickRail;
     private ShareWorkspace shareWorkspace;
-    private List<QuickApp> availableApps;
+    private int quickAppsUser;
     private Bitmap glassWallpaper;
     private int glassWidth, glassHeight, statusBarInset, tabletHeaderHeight;
     private boolean mainOnRight, tabletToolsExpanded;
@@ -73,6 +73,9 @@ final class TopBar extends FrameLayout {
     }
     void setWorkspaceActive(boolean active) {
         workspaceActive = active;
+        if (active && (quickAppsUser < 0 || quickAppsUser != QuickAppPins.user())) {
+            quickRail.setApps(java.util.Collections.emptyList());
+        }
         if(shareWorkspace!=null)shareWorkspace.setActive(active && dragShareEnabled);
         requestOpenedAppsRefresh();
     }
@@ -90,8 +93,8 @@ final class TopBar extends FrameLayout {
         header = new Header(context, null);
         header.setSendMainToTopEnabled(false);
         addView(header, new LayoutParams(-1, 1));
-        availableApps = new java.util.ArrayList<>(apps);
-        quickRail=new QuickAppRail(context,QuickAppPins.arrange(context,availableApps),
+        quickAppsUser = QuickAppPins.user();
+        quickRail=new QuickAppRail(context,QuickAppPins.arrange(context,apps),
                 app->this.listener.onLaunch(app));
         addView(quickRail, new LayoutParams(-1, 1));
         shareWorkspace = new ShareWorkspace(context, quickRail,
@@ -165,14 +168,13 @@ final class TopBar extends FrameLayout {
         return alpha>0 && super.drawChild(canvas,child,time);
     }
     void setQuickApps(List<QuickApp> apps) {
-        availableApps = new java.util.ArrayList<>(apps);
-        quickRail.setApps(QuickAppPins.arrange(getContext(), availableApps));
+        quickAppsUser = QuickAppPins.user();
+        quickRail.setApps(QuickAppPins.arrange(getContext(), apps));
     }
     void closeContentUi() { if (shareWorkspace != null) shareWorkspace.close(); }
-    void trimDormantMemory() {
+    void trimDormantMemory(boolean releaseQuickApps) {
         closeContentUi();
-        availableApps=java.util.Collections.emptyList();
-        quickRail.setApps(java.util.Collections.emptyList());
+        quickRail.trimDormantMemory(releaseQuickApps);
         glassWallpaper=null;glassWidth=0;glassHeight=0;setBackground(null);
         if(clock!=null)clock.setWallpaper(null,0,0);
         invalidate();

@@ -60,10 +60,7 @@ final class LiveTaskPair {
         Object appeared = XposedHelpers.callMethod(XposedHelpers.getObjectField(organizer, "mTasks"), "get", id);
         if (appeared == null) throw new IllegalStateException("canonical task absent " + id);
         Object info = XposedHelpers.callMethod(appeared, "getTaskInfo");
-        if (XposedHelpers.getIntField(info, "taskId") != id
-                || !token.equals(XposedHelpers.getObjectField(info, "token"))
-                || XposedHelpers.getIntField(info, "userId") != expectedUser
-                || XposedHelpers.getIntField(info, "displayId") != 0
+        if (!ShellCompat.matchesTask(info, id, token, expectedUser, 0)
                 || !Integer.valueOf(1).equals(XposedHelpers.callMethod(info, "getActivityType"))
                 || Boolean.TRUE.equals(XposedHelpers.callMethod(info, "hasParentTask"))
                 || (mode >= 0 && !Integer.valueOf(mode).equals(XposedHelpers.callMethod(info, "getWindowingMode"))))
@@ -110,7 +107,7 @@ final class LiveTaskPair {
                 Object secondListener = XposedHelpers.callMethod(listeners(), "get", secondId);
                 if (secondListener != controller) return refuse("second explicit listener=" + identity(secondListener)
                         + " controller=" + identity(controller));
-                if (!secondToken.equals(XposedHelpers.getObjectField(controller, "mTaskToken")))
+                if (!secondToken.equals(ShellCompat.taskViewTaskToken(controller)))
                     return refuse("controller token differs");
                 List<?> pending = (List<?>) XposedHelpers.getObjectField(taskViews, "mPending");
                 if (!pending.isEmpty()) return refuse("taskView pending=" + pending.size());
@@ -285,7 +282,7 @@ final class LiveTaskPair {
     void restoreOriginal(Object tx, float sideScale) {
         synchronized (lock) {
             Object a = info(firstId, firstToken, firstUserId, 1), b = info(secondId, secondToken, secondUserId, 6);
-            Object token = XposedHelpers.getObjectField(controller, "mTaskToken");
+            Object token = ShellCompat.taskViewTaskToken(controller);
             if (firstToken.equals(token)) {
                 repositoryRegistered = false;
                 ShellCompat.call(taskViews, "unregisterTaskView", controller);
@@ -299,7 +296,7 @@ final class LiveTaskPair {
                 }
             }
             if (owner(a) == temporaryFirstOwner) ShellCompat.call(organizer, "removeListener", temporaryFirstOwner);
-            token = XposedHelpers.getObjectField(controller, "mTaskToken");
+            token = ShellCompat.taskViewTaskToken(controller);
             if (!secondToken.equals(token)) {
                 if (token != null || XposedHelpers.callMethod(listeners(), "get", secondId) != null)
                     throw new IllegalStateException("rollback B owner occupied");
@@ -406,7 +403,7 @@ final class LiveTaskPair {
                     }
                     // Native removeListener never retires the old copied task handle.
                     try { XposedHelpers.callMethod(controller, "onTaskVanished", b); }
-                    finally { retiredSecond = !secondToken.equals(XposedHelpers.getObjectField(controller, "mTaskToken")); }
+                    finally { retiredSecond = !secondToken.equals(ShellCompat.taskViewTaskToken(controller)); }
                 } finally {
                     // Even partially failed native retirement must not strand the repository entry.
                     ShellCompat.call(taskViews, "registerTaskView", controller);
@@ -414,7 +411,7 @@ final class LiveTaskPair {
                 }
             }
             if (!transferred) {
-                if (XposedHelpers.getObjectField(controller, "mTaskToken") != null)
+                if (ShellCompat.taskViewTaskToken(controller) != null)
                     throw new IllegalStateException("retired controller still occupied");
                 // Atomic per-task transfer avoids a mode6 fallback gap between remove/add calls.
                 if (XposedHelpers.callMethod(listeners(), "get", firstId) != temporaryFirstOwner)
@@ -441,7 +438,7 @@ final class LiveTaskPair {
             try {
                 return owner(info(firstId, firstToken, firstUserId, 6)) == controller
                         && owner(info(secondId, secondToken, secondUserId, 1)) != controller
-                        && firstToken.equals(XposedHelpers.getObjectField(controller, "mTaskToken"));
+                        && firstToken.equals(ShellCompat.taskViewTaskToken(controller));
             } catch (Throwable ignored) { return false; }
         }
     }
@@ -465,8 +462,7 @@ final class LiveTaskPair {
     private void finalSurface(Object tx, Object leash, Object parent, float scale, boolean side) {
         valid(leash); valid(parent);
         XposedHelpers.callMethod(tx, "reparent", leash, parent);
-        XposedHelpers.callMethod(tx, "setMatrix", leash, scale, 0f, 0f, scale);
-        XposedHelpers.callMethod(tx, "setPosition", leash, 0f, 0f);
+        TaskSurfaceGeometry.appendOriginScale(tx, leash, scale);
         XposedHelpers.callMethod(tx, "setAlpha", leash, 1f);
         XposedHelpers.callMethod(tx, "setWindowCrop", leash, side ? new Rect(sideBounds) : null);
         XposedHelpers.callMethod(tx, "show", leash);
@@ -479,7 +475,7 @@ final class LiveTaskPair {
             int modeA = (Integer) XposedHelpers.callMethod(a, "getWindowingMode");
             int modeB = (Integer) XposedHelpers.callMethod(b, "getWindowingMode");
             if (modeA == 6 && modeB == 1) {
-                if (!transferred || !firstToken.equals(XposedHelpers.getObjectField(controller, "mTaskToken"))) {
+                if (!transferred || !firstToken.equals(ShellCompat.taskViewTaskToken(controller))) {
                     try { prepare(tx, tx); }
                     catch (Exception error) { throw new IllegalStateException("pair abort claim failed", error); }
                 }

@@ -42,9 +42,8 @@ final class WorkspaceBackground {
         Bitmap image = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.getContentResolver(), uri),
                 (decoder, info, source) -> {
                     int width = info.getSize().getWidth(), height = info.getSize().getHeight();
-                    float scale = Math.min(1f, MAX_EDGE / (float) Math.max(width, height));
-                    decoder.setTargetSize(Math.max(1, Math.round(width * scale)),
-                            Math.max(1, Math.round(height * scale)));
+                    int[] size = ContentCapturePolicy.decodeSize(width, height, MAX_EDGE);
+                    decoder.setTargetSize(size[0], size[1]);
                     decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
                 });
         AtomicFile file = file(context);

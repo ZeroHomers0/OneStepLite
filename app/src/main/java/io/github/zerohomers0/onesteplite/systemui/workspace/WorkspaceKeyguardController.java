@@ -22,16 +22,13 @@ final class WorkspaceKeyguardController {
             if (slot == null || slot.index <= WorkspaceHost.SLOT_MAIN || !host.slotRegistry.isActive(slot) || !slot.occupied
                     || slot.parked || slot.promoting || slot.launching || slot.frozen
                     || !host.scales.mayWriteSideSurface(slot) || !host.slotRegistry.controllerOwns(slot, slot.taskId, slot.taskToken)) continue;
-            Object leash = WorkspaceNativeHooks.getSurfaceField(slot.controller, "mTaskLeash");
-            Object parent = WorkspaceNativeHooks.getSurfaceField(slot.controller, "mSurfaceControl");
+            Object leash = WorkspaceNativeHooks.taskViewLeash(slot.controller);
+            Object parent = WorkspaceNativeHooks.taskViewSurface(slot.controller);
             if (leash == null || parent == null || leash == parent) continue;
             try {
-                XposedHelpers.callMethod(tx, "reparent", leash, parent);
-                XposedHelpers.callMethod(tx, "setLayer", leash, 0);
-                XposedHelpers.callMethod(tx, "setPosition", leash, 0f, 0f);
-                XposedHelpers.callMethod(tx, "setWindowCrop", leash, host.slotRegistry.logicalBounds(slot));
+                TaskSurfaceGeometry.appendSideParent(tx, leash, parent, host.slotRegistry.logicalBounds(slot));
                 float scale = host.scales.scaleFor(slot);
-                XposedHelpers.callMethod(tx, "setMatrix", leash, scale, 0f, 0f, scale);
+                TaskSurfaceGeometry.appendUniformScale(tx, leash, scale);
                 XposedHelpers.callMethod(tx, "setAlpha", leash, 1f);
                 XposedHelpers.callMethod(tx, "show", leash);
                 count++;

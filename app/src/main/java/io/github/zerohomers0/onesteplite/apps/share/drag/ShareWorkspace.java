@@ -272,7 +272,8 @@ final class ShareWorkspace extends FrameLayout {
         View origin=plate!=null?plate:this;
         if(!origin.isAttachedToWindow()){locate(event.getX(),event.getY()-tipOffset);return;}
         origin.getLocationOnScreen(plateOrigin);getLocationOnScreen(railOrigin);
-        locate(event.getX()+plateOrigin[0]-railOrigin[0],event.getY()+plateOrigin[1]-railOrigin[1]-tipOffset);
+        locate(WindowCoordinates.translate(event.getX(),plateOrigin[0],railOrigin[0]),
+                WindowCoordinates.translate(event.getY(),plateOrigin[1],railOrigin[1])-tipOffset);
     }
 
     private void refreshTip(DragEvent event){

@@ -56,7 +56,7 @@ final class ViewImageSource {
     private void touch(Activity activity,MotionEvent event) {
         int action=event.getActionMasked();
         if(action==MotionEvent.ACTION_MOVE && hold!=null && event.getPointerCount()==1) {
-            if(Math.hypot(event.getRawX()-x,event.getRawY()-y)<=ViewConfiguration.get(activity).getScaledTouchSlop())
+            if(PortalGesturePolicy.distance(event.getRawX(),event.getRawY(),x,y)<=ViewConfiguration.get(activity).getScaledTouchSlop())
                 return;
             if(event.getEventTime()-event.getDownTime()>=ViewConfiguration.getLongPressTimeout()) {
                 Runnable pending=hold;

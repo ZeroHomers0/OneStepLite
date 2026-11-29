@@ -22,4 +22,9 @@ final class ContentCapturePolicy {
         double scale=Math.min(1,MAX_SIDE/(double)Math.max(width,height));
         return new int[]{Math.max(1,(int)Math.round(width*scale)),Math.max(1,(int)Math.round(height*scale))};
     }
+
+    static int[] decodeSize(int width,int height,int maxSide) {
+        float scale=Math.min(1f,maxSide/(float)Math.max(width,height));
+        return new int[]{Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale))};
+    }
 }

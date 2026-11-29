@@ -241,6 +241,7 @@ systemui/video -> icons
 systemui/video -> safety
 systemui/video -> systemui/top
 systemui/video -> workspace
+systemui/wallpaper -> core
 systemui/wallpaper -> display/swap
 systemui/wallpaper -> workspace
 systemui/workspace -> apps

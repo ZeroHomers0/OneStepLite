@@ -30,7 +30,7 @@ public class SideRowTrimRegression {
   int index;View view,hint;Object controller;int taskId=-1;Object taskToken;
   boolean occupied,parked,promoting,launching,frozen,closing,nativeReleasePending,carrier;
  }
- static int releases;static final class ShellCompat {static Object call(Object o,String n,Object...a){if("release".equals(n))releases++;return null;}}
+ static int releases;static final class ShellCompat {static void releaseTaskView(Object view){releases++;}}
  View root=new View();int scene=ACTIVE;static final int ACTIVE=1,SLOT_COUNT=6;
  boolean sideScrolling,sideCompacting,sideDesktopRevealing,creatingSideView,transferBusy,sideCaptured;Object promotion;
  float sideOffset,savedSideOffset;Slot[] slots=new Slot[8];

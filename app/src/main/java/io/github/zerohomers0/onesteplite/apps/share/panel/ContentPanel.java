@@ -707,8 +707,8 @@ final class ContentPanel {
                 Bitmap bitmap=android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(
                         context.getContentResolver(),entry.uri),(decoder,info,input)->{
                     int width=info.getSize().getWidth(),height=info.getSize().getHeight();
-                    float scale=Math.min(1f,2048f/Math.max(width,height));
-                    decoder.setTargetSize(Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale)));
+                    int[] size=ContentCapturePolicy.decodeSize(width,height,2048);
+                    decoder.setTargetSize(size[0],size[1]);
                     decoder.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE);
                 });
                 anchor.post(()->{

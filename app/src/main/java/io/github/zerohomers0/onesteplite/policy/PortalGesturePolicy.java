@@ -17,6 +17,9 @@ final class PortalGesturePolicy {
         return incoming>current || incoming==current && incoming>=PORTAL_TEXT && incoming<=SYSTEM_TEXT && !duplicateText;
     }
     static boolean sameTouch(float[] touch,float x,float y,int tolerance) {
-        return touch!=null && touch.length==2 && Math.hypot(touch[0]-x,touch[1]-y)<=tolerance;
+        return touch!=null && touch.length==2 && distance(touch[0],touch[1],x,y)<=tolerance;
+    }
+    static double distance(float x,float y,float originX,float originY) {
+        return Math.hypot(x-originX,y-originY);
     }
 }

@@ -22,7 +22,7 @@ files={
  static int creates,releases;static boolean defer,fail;static java.util.ArrayList<Runnable> callbacks=new java.util.ArrayList<>();
  static class NativeView {boolean released;}
  static void createTaskView(Object f,Object c,java.util.concurrent.Executor e,java.util.function.Consumer<Object> done){creates++;if(fail)throw new IllegalStateException();Runnable callback=()->e.execute(()->done.accept(new NativeView()));if(defer)callbacks.add(callback);else callback.run();}
- static Object call(Object view,String name){if(!name.equals("release"))throw new AssertionError("unexpected native operation");((NativeView)view).released=true;releases++;return null;}
+ static void releaseTaskView(Object view){((NativeView)view).released=true;releases++;}
 }''',
 'io/github/zerohomers0/onesteplite/TaskViewWarmupRegression.java':'''package io.github.zerohomers0.onesteplite;
 import android.content.Context;import android.os.Handler;

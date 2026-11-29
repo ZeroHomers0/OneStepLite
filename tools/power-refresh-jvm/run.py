@@ -58,6 +58,7 @@ for signature in ['    void requestOpenedAppsRefresh(', '    void setWorkspaceAc
                   '    @Override protected void onVisibilityChanged(',
                   '    @Override protected void onWindowVisibilityChanged(']:
     rail += member('TopBar.java', signature) + '\n'
+rail_trim = member('QuickAppRail.java', '    void trimDormantMemory(')
 host = member('WorkspaceZoomSession.java', '    void startWorkspaceHeartbeat(')
 host += member('WorkspaceZoomSession.java', '    void setZoomState(')
 host = host.replace('!WorkspaceHost.isCurrentInstance(host)', 'sInstance != Host.this').replace('host.', '').replace('slotRegistry.','').replace('sideRows.','').replace('windowPresentation.','').replace('liveGeometry.','').replace('liveHandoff.','').replace('promotionController.','').replace('topPresentationHost.','').replace('topAdmission.','').replace('taskTransfer.','').replace('keyguard.','').replace('resumes.','').replace('leashPocSlot()','leashPocSlot').replace('carriers.','').replace('retainedSurfaces.','').replace('chrome.','').replace('mainTaskActions.','').replace('taskStates.','').replace('slotLifecycle.','').replace('sideInteraction.','').replace('displays.','').replace('wallpapers.','').replace('memory.','').replace('debug.','').replace('scales.','').replace('cells.','').replace('exits.','').replace('mainLaunch.','').replace('transitionWindow.','').replace('contentDrag.','').replace('sideCloses.','').replace('WorkspaceHost.', '')
@@ -81,10 +82,18 @@ public class PowerRefreshRegression {
   protected void onVisibilityChanged(View v,int value){shown=value==0;}
   protected void onWindowVisibilityChanged(int value){windowVisibility=value;}
  }
+ static class QuickAppPins {static int current=1;static int user(){return current;}}
  static class Rail extends View {
+  int quickAppsUser=1;
   boolean workspaceActive=true,dragShareEnabled=true,openedAppsRefreshQueued;long openedAppsRefreshedAt;int reads,updates,closes;
   class Listener {Set<String> openedAppPackages(){reads++;return Set.of("main");}}
-  class QuickRail {void setOpenedPackages(Set<String> p){updates++;}}
+  class QuickRail {
+   List<String> apps=List.of("app");int resets;
+   void setOpenedPackages(Set<String> p){updates++;}
+   void setApps(List<String> next){apps=next;}
+   void resetRail(){resets++;}
+   __RAIL_TRIM__
+  }
   class Picker {void close(){closes++;}}
   class ShareSurface {boolean active;void setActive(boolean value){active=value;}}
   ShareSurface shareWorkspace=new ShareSurface();
@@ -119,6 +128,15 @@ __WATCH__
 __HOST__
  }
  public static void main(String[] args)throws Exception{
+  Rail retained=new Rail();retained.setWorkspaceActive(false);
+  retained.quickRail.trimDormantMemory(false);
+  check(retained.quickRail.apps.equals(List.of("app"))&&retained.quickRail.resets==1
+        &&retained.pending.isEmpty(),"dormant trim keeps prepared icons without scheduling work");
+  retained.quickRail.trimDormantMemory(true);
+  check(retained.quickRail.apps.isEmpty(),"memory pressure can release prepared icons");
+  Rail otherUser=new Rail();QuickAppPins.current=2;otherUser.setWorkspaceActive(true);
+  check(otherUser.quickRail.apps.isEmpty(),"resume clears the previous user's icons");
+  QuickAppPins.current=1;
   Rail r=new Rail();for(int i=0;i<20;i++)r.requestOpenedAppsRefresh();
   check(r.posts==1&&r.pending.size()==1&&r.pending.values().iterator().next()==100L,"task bursts share one queued Binder refresh");
   r.run();check(r.reads==1&&r.updates==1&&r.pending.isEmpty(),"visible rail refresh is event-driven");
@@ -190,7 +208,7 @@ __HOST__
  }
 }'''.replace('__RAIL__', rail).replace('__HOST__', host.replace('WorkspaceHost.this', 'thisHost()').replace('cellSurfaces.','').replace('scales.','').replace('cellSurfaces.','')).replace('__WATCH__',watch)
 # The production inner Runnable captures its enclosing Host, just as the Android host does.
-body = body.replace('static Host sInstance;', 'Host thisHost(){return this;}static Host sInstance;')
+body = body.replace('__RAIL_TRIM__', rail_trim).replace('static Host sInstance;', 'Host thisHost(){return this;}static Host sInstance;')
 p = out/'PowerRefreshRegression.java'; p.write_text(body, encoding='utf-8')
 jdk=Path(os.environ['ONESTEPLITE_JAVA_BIN'])
 anim=out/'android/animation/ValueAnimator.java';anim.parent.mkdir(parents=True,exist_ok=True);anim.write_text('package android.animation;public class ValueAnimator{public void cancel(){}}',encoding='utf-8')

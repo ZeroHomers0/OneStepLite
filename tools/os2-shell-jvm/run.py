@@ -14,6 +14,7 @@ files = {
     'de/robv/android/xposed/XposedHelpers.java': '''package de.robv.android.xposed;
 public class XposedHelpers {
  public static Object getObjectField(Object o,String n){try{return o.getClass().getField(n).get(o);}catch(NoSuchFieldException e){throw new NoSuchFieldError(n);}catch(Exception e){throw new RuntimeException(e);}}
+ public static int getIntField(Object o,String n){return (Integer)getObjectField(o,n);}
  public static Object callMethod(Object o,String n,Object...a){try{for(var m:o.getClass().getMethods())if(m.getName().equals(n)&&m.getParameterCount()==a.length)return m.invoke(o,a);throw new NoSuchMethodException(n);}catch(Exception e){throw new RuntimeException(e);}}
  public static Object newInstance(Class<?> c,Object...a){try{for(var x:c.getDeclaredConstructors())if(x.getParameterCount()==a.length){x.setAccessible(true);return x.newInstance(a);}throw new NoSuchMethodException(c.getName());}catch(Exception e){throw new RuntimeException(e);}}
  public static void setBooleanField(Object o,String n,boolean v){try{o.getClass().getField(n).setBoolean(o,v);}catch(Exception e){throw new RuntimeException(e);}}
