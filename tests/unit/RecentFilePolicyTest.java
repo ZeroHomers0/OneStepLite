@@ -13,6 +13,10 @@ public final class RecentFilePolicyTest {
         check(RecentFilePolicy.type("file.verylongsuffix",null).equals("文件"),"bounded suffix");
         check(RecentFilePolicy.visible("report.pdf","application/pdf",1),"document included");
         check(RecentFilePolicy.visible("voice.m4a","audio/mp4",1),"audio included");
+        check(RecentFilePolicy.visible("项目.7Z","application/octet-stream",1),"archive with generic MIME included");
+        check(RecentFilePolicy.visible("合同","APPLICATION/PDF",1),"extensionless known MIME included");
+        check(!RecentFilePolicy.visible("system.log","text/plain",1),"log excluded even with generic text MIME");
+        check(!RecentFilePolicy.visible("cache.dat","application/octet-stream",1),"unknown binary excluded");
         check(!RecentFilePolicy.visible(".secret","application/pdf",1),"hidden file excluded");
         check(!RecentFilePolicy.visible("photo.jpg","image/jpeg",1),"photo belongs to image page");
         check(!RecentFilePolicy.visible("photo.HEIC","application/octet-stream",1),"image extension handles generic MIME");

@@ -26,7 +26,32 @@ final class RecentFilePolicy {
     }
     static boolean visible(String name,String mime,long added) {
         return name!=null && !name.isBlank() && !name.startsWith(".") && added>0
-                && !image(name,mime);
+                && !image(name,mime) && commonFormat(name,mime);
+    }
+    private static boolean commonFormat(String name,String mime) {
+        if(name.indexOf('.')>=0) {
+            return switch(type(name,mime)){
+                case "PDF","DOC","DOCX","XLS","XLSX","PPT","PPTX","WPS","ET","DPS",
+                        "ODT","ODS","ODP","RTF","TXT","MD","CSV","TSV","EPUB",
+                        "ZIP","RAR","7Z","TAR","GZ","APK",
+                        "MP3","M4A","AAC","WAV","FLAC","OGG","OPUS","AMR",
+                        "MP4","MOV","MKV","AVI","WEBM","M4V","3GP","WMV"->true;
+                default->false;
+            };
+        }
+        if(mime==null)return false;
+        return switch(mime.toLowerCase(Locale.ROOT)){
+            case "application/pdf","application/msword","application/rtf","application/epub+zip",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                    "application/vnd.ms-excel","application/vnd.ms-powerpoint",
+                    "application/zip","application/vnd.rar","application/x-7z-compressed",
+                    "application/vnd.android.package-archive","text/plain","text/markdown","text/csv",
+                    "audio/mpeg","audio/mp4","audio/aac","audio/wav","audio/flac","audio/ogg",
+                    "video/mp4","video/quicktime","video/webm","video/x-matroska"->true;
+            default->false;
+        };
     }
     static boolean image(String name,String mime) {
         if(mime!=null && mime.toLowerCase(Locale.ROOT).startsWith("image/"))return true;

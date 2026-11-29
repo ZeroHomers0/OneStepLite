@@ -24,9 +24,17 @@ public final class SettingsActivity extends Activity {
     private TextView pageTitle;
     private Resources systemSettingsResources;
     private boolean updatingBackground;
+    private boolean checkingRelease;
+    private String installedVersion = "";
+    private String latestRelease = "";
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        try {
+            String version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            if (version != null) installedVersion = version;
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) { }
+        latestRelease = getPreferences(MODE_PRIVATE).getString("latest_release", "");
         try {
             systemSettingsResources = createPackageContext(Packages.SETTINGS, 0)
                     .createConfigurationContext(getResources().getConfiguration()).getResources();
@@ -61,6 +69,8 @@ public final class SettingsActivity extends Activity {
 
         settings = new WorkspaceSettingsPage(this, savedInstanceState);
         page.addView(settings, new LinearLayout.LayoutParams(-1, 0, 1f));
+        long age = System.currentTimeMillis() - getPreferences(MODE_PRIVATE).getLong("release_checked_at", 0L);
+        if (age < 0L || age >= 30 * 60_000L) checkRelease(false);
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::navigateBack);
 
@@ -90,6 +100,58 @@ public final class SettingsActivity extends Activity {
 
     void setPageTitle(String title) {
         pageTitle.setText(title);
+    }
+
+    String installedVersion() { return installedVersion; }
+
+    boolean hasReleaseUpdate() { return ReleaseUpdates.newer(latestRelease, installedVersion); }
+
+    void openAboutLink(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (android.content.ActivityNotFoundException unavailable) {
+            releaseMessage("无法打开链接");
+        }
+    }
+
+    void checkForUpdate() {
+        if (hasReleaseUpdate()) openAboutLink(ReleaseUpdates.page(latestRelease));
+        else checkRelease(true);
+    }
+
+    private void checkRelease(boolean interactive) {
+        if (checkingRelease) {
+            if (interactive) releaseMessage("正在检查更新");
+            return;
+        }
+        checkingRelease = true;
+        BackgroundExecutor.execute(() -> {
+            String tag;
+            try { tag = ReleaseUpdates.fetchTag(); }
+            catch (Exception unavailable) { tag = null; }
+            String result = tag;
+            runOnUiThread(() -> completeReleaseCheck(result, interactive));
+        });
+    }
+
+    private void completeReleaseCheck(String tag, boolean interactive) {
+        checkingRelease = false;
+        if (isFinishing() || isDestroyed()) return;
+        if (tag == null) {
+            if (interactive) releaseMessage("检查更新失败，请稍后重试");
+            return;
+        }
+        latestRelease = tag;
+        getPreferences(MODE_PRIVATE).edit().putString("latest_release", tag)
+                .putLong("release_checked_at", System.currentTimeMillis()).apply();
+        settings.refreshReleaseBadge();
+        if (!interactive || !settings.isAboutPage()) return;
+        if (hasReleaseUpdate()) openAboutLink(ReleaseUpdates.page(tag));
+        else releaseMessage("已是最新正式版");
+    }
+
+    private void releaseMessage(String message) {
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show();
     }
 
     void pickWorkspaceBackground() {

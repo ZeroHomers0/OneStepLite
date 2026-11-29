@@ -325,7 +325,7 @@ final class WorkspacePromotionController {
         host.debug.traceSwapEvent("Home-cover-and-focus-confirmed");
         ticket.cancelled = true;
         host.promotion = null;
-        if(ticket.keepTopBarAppearance)host.chrome.updateTopBarState();
+        host.chrome.updateTopBarState();
         resumeNotificationLaunch(ticket);
         host.coveredHome = new HomeTaskReturn(ticket.taskId, ticket.token,
                 ticket.homeBeforeCover.id, ticket.homeBeforeCover.token);
@@ -442,7 +442,7 @@ final class WorkspacePromotionController {
                 && host.mainOnRight != ticket.previousMainOnRight) {
             host.mainSide.setMainSide(ticket.previousMainOnRight);
         }
-        if(ticket.keepTopBarAppearance)host.chrome.updateTopBarState();
+        host.chrome.updateTopBarState();
         host.liveHandoff.closeSwapPreview(ticket);
         Slot slot = ticket.slot;
         resumeNotificationLaunch(ticket);

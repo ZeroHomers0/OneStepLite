@@ -201,7 +201,9 @@ final class WorkspaceWindowLayout {
                 return host.topFace || host.videoPane!=null && host.videoPane.embedded();
             }
             @Override public java.util.Set<String> openedAppPackages() { return host.chrome.openedQuickAppPackages(); }
-            @Override public void onSendMainToTop() { host.topPresentationHost.sendMainToTop(); }
+            @Override public void onSendMainToTop() {
+                if (host.promotion == null && !host.transferBusy) host.topPresentationHost.sendMainToTop();
+            }
             @Override public void onTaskCellsCovered(boolean covered) { host.topPresentationHost.setTaskCellsCovered(covered); }
         },()->host.layout!=null && !host.layout.tabletLandscape && host.workspaceAlpha<1f && host.mainSideAnimator!=null
                 ?host.windowPresentation.workspaceTopHole():null);

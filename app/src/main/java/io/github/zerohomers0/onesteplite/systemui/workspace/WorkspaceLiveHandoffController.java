@@ -442,7 +442,7 @@ final class WorkspaceLiveHandoffController {
         // The draw also restores backing/hints and removes the wallpaper lease.
         // A gesture begun while the real tasks were borrowed remains consumed to UP.
         host.transitionWindow.setLiveSwapInputBlocked(false,ticket.dragHover);
-        if(ticket.keepTopBarAppearance && host.promotion==null)host.chrome.updateTopBarState();
+        if(host.promotion==null)host.chrome.updateTopBarState();
         host.promotionController.resumeNotificationLaunch(ticket);
     }
 

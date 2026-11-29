@@ -214,7 +214,7 @@ public class TopDirectionRegression {
  TopTaskState topTaskState=new TopTaskState();boolean topAuto=true,topFace=true;
  static class TopCandidate {TopTaskState.Key key;boolean landscape,tryLandscape,navigation;}TopCandidate current;int opened,claimed;
  static final int ACTIVE=1,SLOT_TOP=4;int scene=ACTIVE;boolean screenOn=true,keyguardLocked,transferBusy;
- static class Promotion {boolean keepTopBarAppearance;}Promotion promotion;
+ static class Promotion {}Promotion promotion;
  Object workspaceAnimator,mainSideAnimator,cellMotion;float workspaceAlpha=1f; final class Cells { Object motion(){return cellMotion;} } Cells cells=new Cells();
  static class VideoPane {boolean embedded(){return false;}void refresh(){}}VideoPane videoPane;
  static class TopPresentationController {void refreshVideo(){}}TopPresentationController topPresentation;
@@ -235,9 +235,12 @@ public class TopDirectionRegression {
   h.mainSideAnimator=new Object();h.transferBusy=true;h.updateTopBarState();
   if(!h.topBar.enabled||h.topBar.alpha!=1f)throw new AssertionError("switching sides changed the bar appearance");
   h.mainSideAnimator=null;h.transferBusy=false;
-  h.promotion=new Promotion();h.promotion.keepTopBarAppearance=true;h.updateTopBarState();
-  if(!h.topBar.enabled||h.topBar.alpha!=1f)throw new AssertionError("follow-app swap changed the bar appearance");
+  h.promotion=new Promotion();h.updateTopBarState();
+  if(!h.topBar.enabled||h.topBar.alpha!=1f)throw new AssertionError("promotion changed the bar appearance");
   h.promotion=null;
+  h.transferBusy=true;h.updateTopBarState();
+  if(!h.topBar.enabled||h.topBar.alpha!=1f)throw new AssertionError("task transfer changed the bar appearance");
+  h.transferBusy=false;
   h.topTaskDirection(a,false);if(h.topBar.enabled)throw new AssertionError("return to portrait did not disable action");
   h.current.navigation=true;h.topTaskDirection(a,false);
   if(!h.topBar.enabled)throw new AssertionError("portrait navigation page cannot be pinned");

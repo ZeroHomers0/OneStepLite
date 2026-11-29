@@ -179,8 +179,6 @@ final class WorkspaceMainTaskActions {
         ticket.bindingEpoch = cellSlot.taskEpoch;
         ticket.previousMainOnRight = host.mainOnRight;
         ticket.targetMainOnRight = host.mainOnRight;
-        ticket.keepTopBarAppearance = host.layout != null && !host.layout.tabletLandscape
-                && host.workspaceOptions.mainOnRightAfterSwap(host.mainOnRight) != host.mainOnRight;
         host.promotion = ticket;
         if (desktopLaunch) ticket.slot.promoting = true;
         host.statusBar.hideFor(ticket, () -> {

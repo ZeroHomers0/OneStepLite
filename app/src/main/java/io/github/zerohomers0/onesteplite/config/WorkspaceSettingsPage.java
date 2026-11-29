@@ -22,11 +22,14 @@ import android.widget.Toast;
 /** Settings use the installed system Settings resources and layout proportions. */
 final class WorkspaceSettingsPage extends FrameLayout {
     private static final int HOME = 0, SWAP = 3, GESTURE = 5, LANDSCAPE = 6, APPS = 7, SHARE = 8, APP_DRAG = 9;
+    private static final int ABOUT = 10;
     private static final int BLUE = HyperOsStyle.CONTROL_ACCENT;
     private final SettingsActivity activity;
     private final boolean dark;
     private final int primary, secondary, surface;
-    private final int[] scrollPositions = new int[APP_DRAG + 1];
+    private final int[] scrollPositions = new int[ABOUT + 1];
+    private View releaseDot;
+    private LinearLayout releaseRow;
     private ShortcutManagementPage shortcutPage;
     private final ShortcutManagementPage.Warmup shortcutWarmup=new ShortcutManagementPage.Warmup();
     private Bundle shortcutDraft;
@@ -58,7 +61,8 @@ final class WorkspaceSettingsPage extends FrameLayout {
         int restored = state == null ? HOME : state.getInt("settings_page", HOME);
         shortcutDraft=state==null?null:state.getBundle("shortcuts");
         show(restored == SWAP || restored == GESTURE || restored == LANDSCAPE
-                || restored == APPS || restored == SHARE || restored == APP_DRAG ? restored : HOME, false);
+                || restored == APPS || restored == SHARE || restored == APP_DRAG || restored == ABOUT
+                ? restored : HOME, false);
     }
 
     void save(Bundle state) {
@@ -85,6 +89,8 @@ final class WorkspaceSettingsPage extends FrameLayout {
             shortcutPage=null;
         }
         screen = next;
+        releaseDot = null;
+        releaseRow = null;
         removeAllViews();
         scroll=null;
         if(next==APPS || next==SHARE){showShortcuts(next);return;}
@@ -105,11 +111,12 @@ final class WorkspaceSettingsPage extends FrameLayout {
         activity.setPageTitle(next == SWAP ? "主窗与小窗交换方式"
                 : next == GESTURE ? "打开工作区的手势"
                 : next == LANDSCAPE ? "横屏应用显示位置"
-                : next == APP_DRAG ? "拖入空小窗" : "OneStepLite");
+                : next == APP_DRAG ? "拖入空小窗" : next == ABOUT ? "关于" : "OneStepLite");
         if (next == SWAP) swap();
         else if (next == GESTURE) gesture();
         else if (next == LANDSCAPE) landscape();
         else if(next==APP_DRAG)appDragDiagram();
+        else if(next==ABOUT)about();
         else home();
         int restoreY = scrollPositions[next];
         scroll.post(() -> scroll.scrollTo(0, restoreY));
@@ -194,7 +201,62 @@ final class WorkspaceSettingsPage extends FrameLayout {
         LinearLayout lock = card();
         switchOption(lock, "解锁后恢复工作区", "保留窗口布局，解锁后继续使用", options.keepOnLock,
                 checked -> persist(WorkspaceSettingsStore.read(activity).withKeepOnLock(checked)));
-        add(lock, 0, 0);
+        add(lock, 0, 12);
+
+        LinearLayout information = card();
+        releaseMenu(information, "关于", () -> show(ABOUT, true));
+        add(information, 0, 0);
+    }
+
+    private void about() {
+        android.widget.ImageView icon = new android.widget.ImageView(activity);
+        icon.setImageDrawable(activity.getApplicationInfo().loadIcon(activity.getPackageManager()));
+        icon.setBackground(shape(surface, dp(20)));
+        icon.setClipToOutline(true);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams iconBounds = new LinearLayout.LayoutParams(dp(88), dp(88));
+        iconBounds.gravity = Gravity.CENTER_HORIZONTAL;
+        iconBounds.topMargin = dp(24);
+        content.addView(icon, iconBounds);
+
+        TextView name = text("OneStepLite", 22, primary);
+        name.setGravity(Gravity.CENTER);
+        name.setTypeface(name.getTypeface(), android.graphics.Typeface.BOLD);
+        add(name, 12, 4);
+        TextView description = text("面向小米 HyperOS 的多任务工作区\n支持实时小窗、任务切换和跨应用拖曳分享", 14, secondary);
+        description.setGravity(Gravity.CENTER);
+        add(description, 0, 8);
+        if (!activity.installedVersion().isEmpty()) {
+            TextView version = text("版本 " + activity.installedVersion(), 12, secondary);
+            version.setGravity(Gravity.CENTER);
+            add(version, 0, 4);
+        }
+
+        LinearLayout links = card();
+        menu(links, "源码地址", null, () -> activity.openAboutLink(ReleaseUpdates.REPOSITORY));
+        divider(links);
+        releaseMenu(links, "检查更新", activity::checkForUpdate);
+        add(links, 24, 0);
+    }
+
+    boolean isAboutPage() { return screen == ABOUT; }
+
+    private void releaseMenu(LinearLayout group, String title, Runnable action) {
+        releaseRow = menu(group, title, null, action);
+        releaseDot = new View(activity);
+        releaseDot.setBackground(shape(0xffff453a, dp(4)));
+        releaseDot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams bounds = new LinearLayout.LayoutParams(dp(8), dp(8));
+        bounds.setMarginEnd(dp(8));
+        releaseRow.addView(releaseDot, releaseRow.getChildCount() - 1, bounds);
+        refreshReleaseBadge();
+    }
+
+    void refreshReleaseBadge() {
+        if (releaseDot == null || releaseRow == null) return;
+        boolean update = activity.hasReleaseUpdate();
+        releaseDot.setVisibility(update ? View.VISIBLE : View.GONE);
+        releaseRow.setStateDescription(update ? "有可用正式版更新" : null);
     }
 
     private void switchOption(LinearLayout group, String label, String detail, boolean checked,
@@ -373,15 +435,17 @@ final class WorkspaceSettingsPage extends FrameLayout {
         LinearLayout labels = new LinearLayout(activity);
         labels.setOrientation(LinearLayout.VERTICAL);
         labels.addView(text(title, 16, primary));
-        TextView detail = text(summary, 12, secondary);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(3); labels.addView(detail, lp);
+        if (summary != null) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(3);
+            labels.addView(text(summary, 12, secondary), lp);
+        }
         row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
         View arrow = new View(activity);
         arrow.setBackground(new Chevron());
         arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(arrow, new LinearLayout.LayoutParams(dp(22), dp(22)));
-        row.setContentDescription(title+"，"+summary);
+        row.setContentDescription(summary == null ? title : title+"，"+summary);
         row.setOnClickListener(v -> action.run());
         group.addView(row);
         return row;

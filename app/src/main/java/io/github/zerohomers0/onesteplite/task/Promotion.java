@@ -46,7 +46,6 @@ final class Promotion {
     LiveTask collectionHome;
     boolean previousMainOnRight;
     boolean targetMainOnRight;
-    boolean keepTopBarAppearance;
     /** 交换时主任务（previousMain）的真实 leash：桥上给它挖洞做 view 级缩小动画。 */
     Object mainLeash;
     Bitmap compactSnapshot;

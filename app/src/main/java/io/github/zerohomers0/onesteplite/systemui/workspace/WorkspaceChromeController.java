@@ -231,7 +231,7 @@ final class WorkspaceChromeController {
                 && host.promotion == null && !host.transferBusy;
         // Moving the workspace chrome does not change the current button appearance.
         if (host.topBar != null && host.mainSideAnimator == null && host.cells.motion() == null
-                && (host.promotion == null || !host.promotion.keepTopBarAppearance)) {
+                && host.promotion == null && !host.transferBusy) {
             host.topBar.setAlpha(available ? 1f : 0.92f);
             host.topBar.setSendMainToTopEnabled(available && mainCanFillTop());
         }
