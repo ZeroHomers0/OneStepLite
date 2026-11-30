@@ -110,10 +110,13 @@ def verify_modern(archive, payloads):
     properties = archive.read(MODERN_METADATA + 'module.prop').decode().splitlines()
     if 'targetApiVersion=102' not in properties:
         raise SystemExit('Modern module must target Xposed API 102.')
+    if [line for line in properties if line.startswith('staticScope=')] != ['staticScope=true']:
+        raise SystemExit('Modern module must declare static Xposed scope.')
     scopes = set(archive.read(MODERN_METADATA + 'scope.list').decode().splitlines())
-    if not {'system', 'com.android.systemui', 'com.android.settings',
-            'com.miui.contentcatcher', 'com.miui.contentextension', 'com.miui.home'} <= scopes:
-        raise SystemExit('Modern module misses required Xposed scopes.')
+    if scopes != {'system', 'com.android.systemui', 'com.android.settings',
+                  'com.miui.contentcatcher', 'com.miui.contentextension', 'com.miui.home',
+                  'com.xiaomi.type'}:
+        raise SystemExit('Modern module scope differs from the seven declared packages.')
     if {'assets/xposed_init', 'assets/native_init'} & set(archive.namelist()):
         raise SystemExit('Legacy loader assets leaked into the modern module.')
     if any(b'Lde/robv/android/xposed/' in payload for payload in payloads):

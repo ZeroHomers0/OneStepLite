@@ -15,6 +15,7 @@ import android.view.Display;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import java.io.FileInputStream;
+import java.io.File;
 import java.security.MessageDigest;
 
 /** Gives the inspected launcher native animation a live, authenticated workspace lease. */
@@ -27,6 +28,7 @@ final class LauncherCorners extends BroadcastReceiver {
     private IBinder.DeathRecipient death;
     private int width, height;
     private boolean nativeLoaded;
+    private JavaLauncherCorners javaCorners;
 
     static void install(ClassLoader loader) {
         HookGuard.install("launcher corners", loader, LauncherCorners::log, hooks ->
@@ -45,7 +47,12 @@ final class LauncherCorners extends BroadcastReceiver {
         try {
             context.registerReceiver(this, new IntentFilter(Actions.WORKSPACE_CORNERS),
                     ZoomProtocol.PERMISSION, main, Context.RECEIVER_EXPORTED);
-            BackgroundExecutor.execute(() -> loadNative(context));
+            if (new File(UI_LIBRARY).isFile()) {
+                BackgroundExecutor.execute(() -> loadNative(context));
+            } else {
+                javaCorners = new JavaLauncherCorners();
+                javaCorners.install(context.getClassLoader());
+            }
         } catch (Throwable failure) {
             log("launcher corner receiver unavailable: " + failure);
         }
@@ -103,6 +110,7 @@ final class LauncherCorners extends BroadcastReceiver {
         if (!adopt(next)) return;
         width = size.x;
         height = size.y;
+        if (javaCorners != null) javaCorners.setViewport(width, height);
         updateNative();
     }
 
@@ -127,6 +135,7 @@ final class LauncherCorners extends BroadcastReceiver {
         owner = null;
         death = null;
         width = height = 0;
+        if (javaCorners != null) javaCorners.setViewport(0, 0);
         updateNative();
     }
 
