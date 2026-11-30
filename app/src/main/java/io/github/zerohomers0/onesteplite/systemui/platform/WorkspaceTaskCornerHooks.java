@@ -51,14 +51,27 @@ final class WorkspaceTaskCornerHooks {
         Mark mark = new Mark(host, host.sceneEpoch, SystemClock.uptimeMillis() + 1800L);
         for (Object change : changes) {
             Object task = XposedHelpers.callMethod(change, "getTaskInfo");
-            if (!host.slotRegistry.ordinaryRoot(task, 1)
-                    || host.slotRegistry.isSideToken(XposedHelpers.getObjectField(task, "token"))) continue;
-            Rect bounds = (Rect) XposedHelpers.callMethod(change, "getEndAbsBounds");
+            int mode = (int) XposedHelpers.callMethod(change, "getMode");
+            boolean closing = mode == 2 || mode == 4;
+            if (task == null || !fullscreenTask(host, task, change, closing)) continue;
+            Rect bounds = (Rect) XposedHelpers.callMethod(change,
+                    closing ? "getStartAbsBounds" : "getEndAbsBounds");
             if (bounds == null || bounds.left != 0 || bounds.top != 0
                     || bounds.right != host.screenW || bounds.bottom != host.screenH) continue;
             Object leash = XposedHelpers.callMethod(change, "getLeash");
             if (leash instanceof SurfaceControl surface) surfaces.put(surface, mark);
         }
+    }
+
+    private static boolean fullscreenTask(WorkspaceHost host, Object task, Object change, boolean closing) {
+        if (host.slotRegistry.isSideToken(XposedHelpers.getObjectField(task, "token"))) return false;
+        if (host.slotRegistry.ordinaryRoot(task, 1)) return true;
+        // A finishing root can already have lost its base activity or display.
+        return closing && Integer.valueOf(0).equals(XposedHelpers.callMethod(change, "getStartDisplayId"))
+                && host.slotRegistry.supportsTaskUser(XposedHelpers.getIntField(task, "userId"))
+                && Boolean.FALSE.equals(XposedHelpers.callMethod(task, "hasParentTask"))
+                && Integer.valueOf(1).equals(XposedHelpers.callMethod(task, "getWindowingMode"))
+                && Integer.valueOf(1).equals(XposedHelpers.callMethod(task, "getActivityType"));
     }
 
     private synchronized boolean square(Object surface) {
