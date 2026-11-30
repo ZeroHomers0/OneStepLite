@@ -36,6 +36,7 @@ final class SystemUiEntry {
         HookGuard.run("systemui retained wake",HostEntry::log,()->installRetainedWorkspaceWakeHooks(cl));
         HookGuard.run("systemui freeform coordinates",HostEntry::log,()->NativeFreeformCoordinates.install(cl));
         HookGuard.run("systemui freeform preview",HostEntry::log,()->NativeFreeformPreview.install(cl));
+        HookGuard.run("systemui workspace task corners",HostEntry::log,()->WorkspaceTaskCornerHooks.install(cl));
         HookGuard.run("systemui application lifecycle",HostEntry::log,()->hookApplication(cl));
         HookGuard.run("systemui shell providers",HostEntry::log,()->hookShellProviders(cl));
         HookGuard.run("systemui recents wallpaper",HostEntry::log,()->hookRecentsWallpaper(cl));
