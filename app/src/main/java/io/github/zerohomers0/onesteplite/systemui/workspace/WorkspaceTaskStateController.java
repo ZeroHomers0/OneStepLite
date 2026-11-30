@@ -296,6 +296,7 @@ final class WorkspaceTaskStateController {
             slot.reassertPending = false;
             slot.taskFocused = false;
             slot.frameRateHinted = false;
+            slot.frameRateLeash = slot.frameRateParent = null;
             slot.frameRateApplied = -1f;
             slot.windowMode = -1;
             slot.modeRepairAttempts = 0;

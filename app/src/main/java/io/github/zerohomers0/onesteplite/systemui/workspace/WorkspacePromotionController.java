@@ -341,9 +341,9 @@ final class WorkspacePromotionController {
 
     void finishPromotionFocus(Promotion ticket, Runnable complete, int attempt) {
         if (host.promotion != ticket || ticket.cancelled) return;
-        if (ticket.liveMainFocusPrepared) {
-            // The live Shell callback already requested the exact main task.
-            // Restore Host now; final-frame ownership still protects the handoff.
+        if (ticket.liveMainFocusPrepared && (ticket.liveMainFocusResult == FocusResult.FOCUSED
+                || ticket.liveMainFocusResult == FocusResult.UNAVAILABLE)) {
+            // A confirmed focus or a deliberate native fallback needs no repeat request.
             complete.run();
             return;
         }
@@ -353,7 +353,7 @@ final class WorkspacePromotionController {
         final int focusId = home == null ? ticket.taskId : home.id;
         final Object focusToken = home == null ? ticket.token : home.token;
         final int focusUser = ticket.liveMainUserId >= 0 ? ticket.liveMainUserId : host.slotRegistry.currentUserId();
-        if (host.scene != WorkspaceHost.ACTIVE || host.suspendRequested || !host.screenOn) {
+        if (host.scene != WorkspaceHost.ACTIVE || host.suspendRequested || !host.screenOn || host.keyguardLocked) {
             complete.run();
             return;
         }
@@ -361,7 +361,8 @@ final class WorkspacePromotionController {
             FocusResult result = FocusResult.UNAVAILABLE;
             try {
                 if (host.promotion == ticket && !ticket.cancelled && host.sceneEpoch == epoch
-                        && host.scene == WorkspaceHost.ACTIVE && !host.suspendRequested && host.screenOn) {
+                        && host.scene == WorkspaceHost.ACTIVE && !host.suspendRequested
+                        && host.screenOn && !host.keyguardLocked) {
                     Object service = XposedHelpers.callStaticMethod(
                             Class.forName("android.app.ActivityTaskManager"), "getService");
                     PromotionFocusTransfer.Tasks tasks = new PromotionFocusTransfer.Tasks() {
@@ -389,7 +390,7 @@ final class WorkspacePromotionController {
                     if (initial != null) {
                         // Collection already revealed Home in its WCT. Never refocus it here:
                         // a new main app or native freeform may have taken focus during finish.
-                        result = attempt == 0 && home == null
+                        result = attempt == 0 && home == null && !ticket.liveMainFocusPrepared
                                 ? PromotionFocusTransfer.transfer(tasks, focusId,
                                         focusToken, focusUser)
                                 : PromotionFocusTransfer.observe(tasks, focusId,
@@ -402,10 +403,12 @@ final class WorkspacePromotionController {
             final FocusResult observed = result;
             host.main.post(() -> {
                 if (host.promotion != ticket || ticket.cancelled) return;
+                boolean current = host.sceneEpoch == epoch && host.scene == WorkspaceHost.ACTIVE
+                        && !host.suspendRequested && host.screenOn && !host.keyguardLocked;
+                ticket.liveMainFocusResult = current ? observed : FocusResult.UNAVAILABLE;
                 WorkspaceHost.log("promotion focus task=" + focusId + " attempt=" + attempt
                         + " result=" + observed + " afterBackfill=true");
-                if (observed == FocusResult.PENDING && attempt == 0
-                        && host.sceneEpoch == epoch && host.scene == WorkspaceHost.ACTIVE && !host.suspendRequested && host.screenOn) {
+                if (observed == FocusResult.PENDING && attempt == 0 && current) {
                     host.main.postDelayed(() -> finishPromotionFocus(ticket, complete, 1), 120L);
                 } else complete.run();
             });

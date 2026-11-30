@@ -11,6 +11,7 @@ import de.robv.android.xposed.XposedHelpers;
 
 /** Owns asynchronous TaskView creation, cell affordances, and slot retirement. */
 final class WorkspaceSlotLifecycle {
+    private static final int LIVE_REFRESH_ACTION = View.generateViewId();
     private final WorkspaceHost host;
 
     WorkspaceSlotLifecycle(WorkspaceHost host) {
@@ -116,6 +117,7 @@ final class WorkspaceSlotLifecycle {
 
             view.setOnClickListener(v -> { if (!host.taskCellsCovered) host.mainTaskActions.onSlotTapped(host.sideRows.slotIndexOfView(v)); });
             view.setOnTouchListener((v, e) -> host.slotRegistry.canRender(slot) && host.scene == WorkspaceHost.ACTIVE && host.onSlotTouch(slot.index, e));
+            installRefreshAction(slot, view);
             host.chrome.updateTouchRegion(slot);
             WorkspaceHost.log("slot " + index + " attached rect=" + java.util.Arrays.toString(slot.rect));
         } catch (Throwable t) {
@@ -126,6 +128,36 @@ final class WorkspaceSlotLifecycle {
         else {
             host.sideRows.taskViewCreated();
         }
+    }
+
+    private void installRefreshAction(Slot slot, View view) {
+        view.setOnContextClickListener(v -> toggleLiveRefresh(slot));
+        view.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View owner,
+                    android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(owner, info);
+                if (slot.occupied) info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+                        LIVE_REFRESH_ACTION,
+                        slot.liveRefreshTaskEpoch == slot.taskEpoch ? "恢复省电刷新" : "保持实时刷新"));
+            }
+
+            @Override public boolean performAccessibilityAction(View owner, int action, android.os.Bundle args) {
+                if (action == LIVE_REFRESH_ACTION) return toggleLiveRefresh(slot);
+                return super.performAccessibilityAction(owner, action, args);
+            }
+        });
+    }
+
+    private boolean toggleLiveRefresh(Slot slot) {
+        if (!slot.occupied || !host.slotRegistry.canRender(slot) || host.scene != WorkspaceHost.ACTIVE
+                || host.taskCellsCovered || host.promotion != null || host.transferBusy
+                || !host.scales.mayWriteSideSurface(slot)) return false;
+        boolean live = slot.liveRefreshTaskEpoch != slot.taskEpoch;
+        slot.liveRefreshTaskEpoch = live ? slot.taskEpoch : -1L;
+        host.scales.refreshFrameRateHint(slot);
+        android.widget.Toast.makeText(host.ctx, live ? "保持实时刷新" : "恢复省电刷新",
+                android.widget.Toast.LENGTH_SHORT).show();
+        return true;
     }
 
     private TextView makeEmptyHint() {

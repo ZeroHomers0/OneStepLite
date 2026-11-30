@@ -80,7 +80,7 @@ subprocess.run([str(jdk/'java.exe'),'-cp',str(out),'io.github.zerohomers0.oneste
 fail=method('void failPromotion(', promotion_source)
 s=(package_dir(root)/'WorkspaceLiveHandoffController.java').read_text(encoding='utf-8')
 restore=method('void restoreLiveSwapVisual(', s)
-assert restore.index('setLiveSwapInputBlocked(false,ticket.dragHover)')<restore.index('resumeNotificationLaunch(ticket)')
+assert restore.index('setLiveSwapInputBlocked(false,')<restore.index('resumeNotificationLaunch(ticket)')
 assert fail.index('requestLiveSwapCancellation')<fail.index('resumeNotificationLaunch(ticket)')
 assert fail.index('closeSwapPreview(ticket)')<fail.index('resumeNotificationLaunch(ticket)')
 print('Native unwind before original dispatch:3 completion ordering checks passed')

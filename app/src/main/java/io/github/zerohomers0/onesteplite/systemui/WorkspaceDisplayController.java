@@ -198,15 +198,19 @@ final class WorkspaceDisplayController {
                 host.scene == WorkspaceHost.ACTIVE && !host.keyguardLocked, host.root.getVisibility() == View.VISIBLE, host.screenOn);
         if (activeRoot) host.zoomSession.writeZoom(true);
         else log.accept("display geometry changed while host inactive; skip zoom/task reassert");
+        final long geometryScene = host.sceneEpoch;
+        final var appliedLayout = host.layout;
         boolean queued = activeRoot && host.executeOnShell(() -> {
-            if (host.scene != WorkspaceHost.ACTIVE) return;
+            if (host.scene != WorkspaceHost.ACTIVE || host.keyguardLocked || !host.screenOn
+                    || host.sceneEpoch != geometryScene || host.layout != appliedLayout) return;
             for (Slot slot : host.slots) {
                 if (slot.index > WorkspaceHost.SLOT_MAIN && slot.occupied && !slot.carrier
                         && !slot.promoting && !slot.launching) host.scales.applyFullscreenBounds(slot);
             }
         });
         host.main.postDelayed(() -> {
-            if (!ZoomLifecyclePolicy.shouldReassertGeometry(host.scene == WorkspaceHost.ACTIVE && !host.keyguardLocked,
+            if (host.sceneEpoch != geometryScene || host.layout != appliedLayout
+                    || !ZoomLifecyclePolicy.shouldReassertGeometry(host.scene == WorkspaceHost.ACTIVE && !host.keyguardLocked,
                     host.root != null && host.root.getVisibility() == View.VISIBLE, host.screenOn)) return;
             for (Slot slot : host.slots) {
                 if (slot.index > WorkspaceHost.SLOT_MAIN && slot.occupied && !slot.carrier) host.scales.reapplyScale(slot);

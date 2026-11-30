@@ -178,6 +178,7 @@ final class WorkspaceLiveHandoffController {
         final LiveSwapZoom.Zoom targetZoom = new LiveSwapZoom.Zoom(host.zoomCommands.nextGeneration(),
                 target.mainScale, target.mainOffsetX, target.mainOffsetY);
         ticket.slot.promoting = true;
+        host.scales.refreshFrameRateHint(ticket.slot);
         OwnedTask candidate = host.retainOwnedTask(first.token, first.id);
         if (candidate == null) { host.promotionController.failPromotion(ticket, "swap task token unavailable"); return; }
         candidate.recoveryController = ticket.slot.controller; candidate.recoveryCandidate = true;
@@ -270,6 +271,7 @@ final class WorkspaceLiveHandoffController {
         ticket.nativeHome = true;
         ticket.previousLayout = ticket.targetLayout = geometry;
         ticket.slot.promoting = true;
+        host.scales.refreshFrameRateHint(ticket.slot);
         OwnedTask owned = host.ownedTasks.get(ticket.token);
         if (owned != null) { owned.recoveryController = ticket.slot.controller; owned.recoveryCandidate = true; }
         ticket.liveVisual = new LiveSwapVisualLease(host.sideBackingViews[ticket.slot.index], ticket.slot.hint);
@@ -441,7 +443,8 @@ final class WorkspaceLiveHandoffController {
         if (host.cells.pending() && host.sideRows.isScrolling()) host.cells.requestCompaction();
         // The draw also restores backing/hints and removes the wallpaper lease.
         // A gesture begun while the real tasks were borrowed remains consumed to UP.
-        host.transitionWindow.setLiveSwapInputBlocked(false,ticket.dragHover);
+        host.transitionWindow.setLiveSwapInputBlocked(false,
+                ticket.dragHover && ticket.liveMainFocusResult == FocusResult.FOCUSED);
         if(host.promotion==null)host.chrome.updateTopBarState();
         host.promotionController.resumeNotificationLaunch(ticket);
     }

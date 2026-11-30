@@ -104,7 +104,30 @@ final class QuickAppRail extends View {
 
     void trimDormantMemory(boolean releaseApps) {
         if (releaseApps) apps = Collections.emptyList();
+        else compactBitmapIcons();
         resetRail();
+    }
+
+    private void compactBitmapIcons() {
+        int edge = Math.max(1, (int) Math.ceil(iconSize));
+        java.util.ArrayList<QuickApp> compact = null;
+        for (int i = 0; i < apps.size(); i++) {
+            QuickApp app = apps.get(i);
+            if (!(app.icon instanceof android.graphics.drawable.BitmapDrawable icon)) continue;
+            android.graphics.Bitmap source = icon.getBitmap();
+            if (source == null || source.isRecycled() || source.getConfig() == android.graphics.Bitmap.Config.HARDWARE
+                    || Math.max(source.getWidth(), source.getHeight()) <= edge * 2) continue;
+            int[] size = ContentCapturePolicy.decodeSize(source.getWidth(), source.getHeight(), edge);
+            try {
+                android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(source, size[0], size[1], true);
+                if (compact == null) compact = new java.util.ArrayList<>(apps);
+                compact.set(i, QuickApp.shortcut(app.label, app.component,
+                        new android.graphics.drawable.BitmapDrawable(getResources(), scaled)));
+            } catch (RuntimeException ignored) {
+                // Keep the existing icon if the raster cannot be scaled.
+            }
+        }
+        if (compact != null) apps = Collections.unmodifiableList(compact);
     }
 
     private void resetRail() {

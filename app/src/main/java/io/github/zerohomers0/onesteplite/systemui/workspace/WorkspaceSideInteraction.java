@@ -45,6 +45,7 @@ final class WorkspaceSideInteraction {
                 slot.touchSceneEpoch = host.sceneEpoch;
                 slot.touchAxis = SideGestureAxis.UNDECIDED;
                 slot.injecting = false;
+                host.scales.refreshFrameRateHint(slot);
                 host.sideInteraction.scheduleSideReorder(slot);
                 return true;
             }
@@ -69,6 +70,7 @@ final class WorkspaceSideInteraction {
             case MotionEvent.ACTION_POINTER_UP:
                 recycleBuffered(slot);
                 slot.injecting = true;
+                host.scales.refreshFrameRateHint(slot);
                 return true;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL: {
@@ -92,6 +94,7 @@ final class WorkspaceSideInteraction {
                         && e.getEventTime() - down.getEventTime() <= ViewConfiguration.getLongPressTimeout();
                 recycleBuffered(slot);
                 slot.injecting = false;
+                host.scales.refreshFrameRateHint(slot);
                 if (dismiss) {
                     dismissSideToBackground(slot);
                     if (host.sideDismiss != null && sideDismissSlot == slot) {

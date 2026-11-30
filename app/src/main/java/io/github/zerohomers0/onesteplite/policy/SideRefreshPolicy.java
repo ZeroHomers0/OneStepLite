@@ -7,7 +7,8 @@ final class SideRefreshPolicy {
 
     private SideRefreshPolicy() {}
 
-    static float target(boolean top, boolean focused, boolean transitioning) {
-        return top || focused || transitioning ? ACTIVE_FPS : IDLE_FPS;
+    static float target(boolean top, boolean focused, boolean transitioning,
+            boolean interacting, boolean keepLive) {
+        return top || focused || transitioning || interacting || keepLive ? ACTIVE_FPS : IDLE_FPS;
     }
 }

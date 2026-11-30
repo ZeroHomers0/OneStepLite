@@ -44,6 +44,7 @@ public class TopConfigRegression {
  static TopConfigRegression active;
  static class SyncTransaction {Executor executor;Runnable callback;}
  static class ShellCompat {
+  static boolean taskViewHasBounds(Object controller,int taskId,Object expected){return false;}
   static Object transaction(Object organizer,Object wct,String name,Object token,Object value){return XposedHelpers.callMethod(wct,name,token,value);}
   static void call(Object shell,String name,Runnable action){
    check(shell==active.shell&&name.equals("runOnIdle"),"native return waits on the real Shell queue");

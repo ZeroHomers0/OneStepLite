@@ -79,6 +79,7 @@ public class DisplayRefreshRegression {
  final java.util.List<Slot> sideOrder=java.util.List.of();boolean ensureSideViewport(){return true;}
  int screenW=1200,screenH=2608,displayRotation=0;
  int sampleW=screenW,sampleH=screenH,sampleRotation=displayRotation,reads,cancels,rebuilds,writes;
+  long sceneEpoch;
   int geometryRefreshDeferrals,scene,carrierSlotIndex=-1,resumes;boolean geometryRefreshAfterLive,landscapeSuspended,transferBusy,mainOnRight,keyguardLocked,screenOn=true;
  View root=new View(),topStripBacking,carrierBackdrop,topLiveClip;Object displayManager=new Object(),swapPreview,cellMovePreview,ctx,lp;
  Bar topBar;Manager wm;Layout layout=new Layout();Queue main=new Queue();

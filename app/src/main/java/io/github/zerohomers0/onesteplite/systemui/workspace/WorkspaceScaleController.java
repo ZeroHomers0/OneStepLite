@@ -14,6 +14,7 @@ final class WorkspaceScaleController {
     private final WorkspacePorts.FramePort frames;
     private final WorkspacePorts.TopPort top;
     private boolean frameRateHintUnavailableLogged;
+    private boolean frameRateHintUnsupported;
 
     WorkspaceScaleController(WorkspacePorts.SlotPort slots, WorkspacePorts.FramePort frames,
             WorkspacePorts.TopPort top) {
@@ -179,8 +180,9 @@ final class WorkspaceScaleController {
         try {
             Object wct = TransactionCompat.newWindowTransaction();
             XposedHelpers.callMethod(wct, "setForceTranslucent", slot.taskToken, true);
-            XposedHelpers.callMethod(wct, "setBounds", slot.taskToken,
-                    slots.slotRegistry().logicalBounds(slot));
+            Rect bounds = slots.slotRegistry().logicalBounds(slot);
+            if (slot.index == SLOT_TOP || !ShellCompat.taskViewHasBounds(slot.controller, slot.taskId, bounds))
+                XposedHelpers.callMethod(wct, "setBounds", slot.taskToken, bounds);
             WorkspaceNativeHooks.applyTopConfiguration(slots,frames,top,wct,slot.taskToken,slot);
             boolean ok = WorkspaceNativeHooks.applyWct("fullscreenBounds(slot=" + slot.index + ")", wct);
             WorkspaceHost.log("fullscreenBounds slot=" + slot.index + " task=" + slot.taskId + " ok=" + ok);
@@ -244,22 +246,25 @@ final class WorkspaceScaleController {
     }
 
     private void applyFrameRateHint(Object tx, Slot slot, Object surface) {
-        if (tx == null || slot == null || surface == null) return;
-        float fps = SideRefreshPolicy.target(slot.index == SLOT_TOP, slot.taskFocused,
-                slot.promoting || slot.launching);
-        if (slot.frameRateHinted && Math.abs(slot.frameRateApplied - fps) < 0.01f) {
+        if (tx == null || slot == null || surface == null || frameRateHintUnsupported) return;
+        float fps = targetFrameRate(slot);
+        Object parent = WorkspaceNativeHooks.taskViewSurface(slot.controller);
+        if (sameFrameRateHint(slot, surface, parent, fps)) {
             WorkspaceRuntimeCounters.FRAME_RATE_HINTS_SKIPPED.incrementAndGet();
             return;
         }
         try {
-            if (!ShellCompat.hasMethod(tx.getClass(), "setFrameRate", 3))
+            if (!ShellCompat.hasMethod(tx.getClass(), "setFrameRate", 3)) {
+                frameRateHintUnsupported = true;
                 throw new NoSuchMethodException("SurfaceControl.Transaction.setFrameRate");
+            }
             XposedHelpers.callMethod(tx, "setFrameRate", surface, fps, 1);
-            Object parent = WorkspaceNativeHooks.getSurfaceField(slot.controller, "mSurfaceControl");
             if (parent != null && parent != surface)
                 XposedHelpers.callMethod(tx, "setFrameRate", parent, fps, 1);
             slot.frameRateHinted = true;
             slot.frameRateApplied = fps;
+            slot.frameRateLeash = surface;
+            slot.frameRateParent = parent;
             WorkspaceRuntimeCounters.FRAME_RATE_HINTS_SET.incrementAndGet();
         } catch (Throwable unavailable) {
             if (!frameRateHintUnavailableLogged) {
@@ -269,15 +274,29 @@ final class WorkspaceScaleController {
         }
     }
 
+    private static float targetFrameRate(Slot slot) {
+        return SideRefreshPolicy.target(slot.index == SLOT_TOP, slot.taskFocused,
+                slot.promoting || slot.launching,
+                (slot.bufferedDown != null && slot.touchTaskEpoch == slot.taskEpoch)
+                        || slot.dragRefreshTaskEpoch == slot.taskEpoch,
+                slot.liveRefreshTaskEpoch == slot.taskEpoch);
+    }
+
+    private static boolean sameFrameRateHint(Slot slot, Object leash, Object parent, float fps) {
+        return slot.frameRateHinted && slot.frameRateLeash == leash && slot.frameRateParent == parent
+                && slot.frameRateApplied == fps;
+    }
+
     void clearFrameRateHint(Slot slot) {
         if (slot == null) return;
         boolean wasHinted = slot.frameRateHinted;
         slot.frameRateHinted = false;
         slot.frameRateApplied = -1f;
+        slot.frameRateLeash = slot.frameRateParent = null;
         if (slot.controller == null) return;
         Object leash = WorkspaceNativeHooks.getSurfaceField(slot.controller, "mTaskLeash");
         Object parent = WorkspaceNativeHooks.getSurfaceField(slot.controller, "mSurfaceControl");
-        if (leash == null && parent == null) {
+        if ((!wasHinted && frameRateHintUnsupported) || (leash == null && parent == null)) {
             if (wasHinted) WorkspaceRuntimeCounters.FRAME_RATE_HINTS_CLEARED.incrementAndGet();
             return;
         }
@@ -307,16 +326,18 @@ final class WorkspaceScaleController {
     }
 
     void refreshFrameRateHint(Slot slot) {
-        if (slot == null || !slots.slotRegistry().canRender(slot) || slot.controller == null) return;
-        Object surface = slot.scaleSurface;
-        if (surface == null) surface = WorkspaceNativeHooks.getSurfaceField(slot.controller, "mTaskLeash");
-        if (surface == null) return;
+        if (frameRateHintUnsupported || slot == null || !slots.slotRegistry().canRender(slot)
+                || !mayWriteSideSurface(slot)) return;
+        Object surface = WorkspaceNativeHooks.taskViewLeash(slot.controller);
+        if (surface == null || sameFrameRateHint(slot, surface, WorkspaceNativeHooks.taskViewSurface(slot.controller),
+                targetFrameRate(slot))) return;
         Object tx = null;
         try {
             tx = TransactionCompat.newSurfaceTransaction();
             applyFrameRateHint(tx, slot, surface);
             XposedHelpers.callMethod(tx, "apply");
         } catch (Throwable ignored) {
+            slot.frameRateHinted = false;
             /* The next geometry repair will retry the hint. */
         } finally {
             slots.sideRows().closeSurfaceObject(tx, "close");

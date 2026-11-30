@@ -38,7 +38,7 @@ public class LiveFocusRegression {
  }
  static class Info {int taskId,displayId,userId,mode=1,type=1;Object token;boolean isVisible=true,isFocused;Info(int i,Object t){taskId=i;token=t;}}
  static class Service {List<Info>roots=new ArrayList<>();int requests;int last=-1;List<Info>getAllRootTaskInfos(){return roots;}void setFocusedTask(int id){requests++;last=id;}}
- Promotion promotion;long sceneEpoch=1;int scene=ACTIVE;static final int ACTIVE=0;boolean suspendRequested,screenOn=true;int shellCalls,completed;Queue main=new Queue(),shell=new Queue();
+ Promotion promotion;long sceneEpoch=1;int scene=ACTIVE;static final int ACTIVE=0;boolean suspendRequested,keyguardLocked,screenOn=true;int shellCalls,completed;Queue main=new Queue(),shell=new Queue();
  boolean externalPromotionCurrent(Promotion t){return promotion==t&&!t.cancelled&&scene==ACTIVE&&!suspendRequested&&screenOn;}
  boolean ordinaryRoot(Object o,int mode){Info i=(Info)o;return i.mode==mode&&i.type==1;}boolean isHomeRoot(Object o){return ((Info)o).type==2;}int windowModeOf(Object o){return ((Info)o).mode;}int currentUserId(){return 0;}void log(String s){}
  Iterable<Integer> supportedTaskUsers(){return Arrays.asList(0,999);}
@@ -48,11 +48,16 @@ public class LiveFocusRegression {
  static LiveFocusRegression fixture(Service s){android.app.ActivityTaskManager.service=s;var h=new LiveFocusRegression();h.promotion=new Promotion();return h;}
  static void fast(LiveFocusRegression h,Service s,int expected){
   check(s.requests==expected&&h.completed==0,"focus request belongs to existing Shell completion before UI post");h.main.flush();
-  check(h.completed==1&&h.shellCalls==0&&h.main.delays==0,"live final UI must not queue another Shell turn or 120ms poll");
+  if(expected>0){
+   check(h.completed==0&&h.shellCalls==1,"unconfirmed focus holds completion");
+   for(Info info:s.roots)info.isFocused=info.taskId==s.last;
+   h.shell.flush();h.main.flush();
+  }
+  check(h.completed==1&&s.requests==expected&&h.main.delays==0,"confirmed focus completes without repeating the request");
  }
  public static void main(String[]args)throws Exception{
   var cloneService=new Service();var cloneInfo=new Info(101,"app");cloneInfo.userId=999;cloneInfo.isVisible=false;cloneInfo.isFocused=true;cloneService.roots.add(cloneInfo);var cloneHost=fixture(cloneService);cloneHost.promotion.liveMainUserId=999;cloneHost.finishLiveResult(cloneHost.promotion,new LiveSwap.Result(true,true));fast(cloneHost,cloneService,0);check(cloneHost.promotion.liveMainFocusResult==FocusResult.FOCUSED,"focused clone false-visible rejected");
-  var s=new Service();s.roots.add(new Info(101,"app"));var h=fixture(s);h.finishLiveResult(h.promotion,new LiveSwap.Result(true,true));fast(h,s,1);check(s.last==101&&h.promotion.liveMainFocusResult==FocusResult.REQUESTED,"exact new main requested, not claimed observed");
+  var s=new Service();s.roots.add(new Info(101,"app"));var h=fixture(s);h.finishLiveResult(h.promotion,new LiveSwap.Result(true,true));fast(h,s,1);check(s.last==101&&h.promotion.liveMainFocusResult==FocusResult.FOCUSED,"exact new main focus observed");
   s=new Service();var i=new Info(101,"app");i.isFocused=true;s.roots.add(i);h=fixture(s);h.finishLiveResult(h.promotion,new LiveSwap.Result(true,true));fast(h,s,0);
   s=new Service();i=new Info(1,"home");i.type=2;s.roots.add(i);i=new Info(101,"app");i.mode=6;i.isFocused=true;s.roots.add(i);h=fixture(s);h.promotion.nativeCollect=true;h.promotion.collectionHome=new LiveTask(1,"home");h.finishLiveResult(h.promotion,new LiveSwap.Result(true,true));fast(h,s,1);check(s.last==1,"collected side cannot retain main focus");
   for(int mode:new int[]{1,5}){s=new Service();i=new Info(1,"home");i.type=2;s.roots.add(i);i=new Info(202,"new-main");i.mode=mode;i.isFocused=true;s.roots.add(i);h=fixture(s);h.promotion.nativeCollect=true;h.promotion.collectionHome=new LiveTask(1,"home");h.finishLiveResult(h.promotion,new LiveSwap.Result(true,true));fast(h,s,0);check(h.promotion.liveMainFocusResult==FocusResult.UNAVAILABLE,"Home must not steal a competing app/native focus");}

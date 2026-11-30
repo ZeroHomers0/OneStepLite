@@ -23,8 +23,11 @@ final class Slot implements SlotPositions.Entry {
     Runnable scaleRepair;
     boolean scaleRepairRunning;
     boolean frameRateHinted;
+    Object frameRateLeash, frameRateParent;
     float frameRateApplied = -1f;
     boolean taskFocused;
+    long liveRefreshTaskEpoch = -1L;
+    long dragRefreshTaskEpoch = -1L;
     long modeGuardUntil;
     int modeRepairAttempts;
     boolean modeAdmissionPending;

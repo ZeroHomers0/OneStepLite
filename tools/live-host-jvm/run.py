@@ -59,6 +59,7 @@ public class LiveHostRegression {
   static class Backdrop {int closes;void close(){closes++;}void closeAfterFrame(View v){if(v!=null&&v.layouts==0)throw new AssertionError("backdrop retired before Host restoration");closes++;}} Backdrop liveBackdrop;
   Slot slot; int taskId; Object token; LiveTask previousMain=new LiveTask(1,new Object());
   boolean cancelled, nativeCompleting, nativeSubmitted, cancelRequested, externalLaunch, nativeHome, nativeFlip, nativeCollect,keepTopBarAppearance,dragHover;
+  FocusResult liveMainFocusResult;
   long liveZoomGuardUntil;Runnable collectionLaunch;
   long sceneEpoch=7,bindingEpoch=3; LiveSwapVisualLease liveVisual;
   ArrayList<LiveSwapVisualLease> peerVisuals=new ArrayList<>();
@@ -246,5 +247,5 @@ view_stub = out / 'android/view/View.java'
 view_stub.parent.mkdir(parents=True, exist_ok=True)
 view_stub.write_text('package android.view; public class View {public static final int VISIBLE=0,INVISIBLE=4,GONE=8; float alpha=1; int visibility; public float getAlpha(){return alpha;} public void setAlpha(float v){alpha=v;} public int getVisibility(){return visibility;}}',encoding='utf8')
 jdk = Path(os.environ["ONESTEPLITE_JAVA_BIN"])
-subprocess.run([str(jdk/'javac.exe'), '-encoding', 'UTF-8', '--release', '17', '-d', str(out), str(sparse), str(view_stub), str(src/'TaskHandoffPolicy.java'), str(src/'HandoffOwner.java'), str(src/'LiveSwapVisualLease.java'), str(java)],check=True)
+subprocess.run([str(jdk/'javac.exe'), '-encoding', 'UTF-8', '--release', '17', '-d', str(out), str(sparse), str(view_stub), str(src/'TaskHandoffPolicy.java'), str(src/'HandoffOwner.java'), str(src/'LiveSwapVisualLease.java'), str(src/'FocusResult.java'), str(java)],check=True)
 subprocess.run([str(jdk/'java.exe'), '-cp', str(out), 'io.github.zerohomers0.onesteplite.LiveHostRegression'],check=True)

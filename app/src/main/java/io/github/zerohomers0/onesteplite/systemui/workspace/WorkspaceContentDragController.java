@@ -86,7 +86,7 @@ final class WorkspaceContentDragController {
         int action=event.getAction();
         if(action==android.view.DragEvent.ACTION_DRAG_ENDED
                 || action==android.view.DragEvent.ACTION_DRAG_EXITED) {
-            contentDropSlot=null;contentDropIdentity=null;contentDropHighlight.close();presentation.sideInteraction().showQuickDrop(presentation.root(),null);
+            setContentDropSlot(null);contentDropIdentity=null;contentDropHighlight.close();presentation.sideInteraction().showQuickDrop(presentation.root(),null);
             boolean accepted=top.topBar()!=null && top.topBar().onWindowContentDrag(event,null);
             if(action==android.view.DragEvent.ACTION_DRAG_ENDED)clearDragHoverDrop();
             return accepted;
@@ -98,13 +98,13 @@ final class WorkspaceContentDragController {
                 action==android.view.DragEvent.ACTION_DROP);
         if(top.topBar()==null || !presentation.options().dragShareEnabled || scenes.scene()!=WorkspaceHost.ACTIVE || !scenes.screenOn() || scenes.keyguardLocked()
                 || tasks.transferBusy() || scenes.taskCellsCovered() || promotionBlocks) {
-            contentDropSlot=null;contentDropIdentity=null;contentDropHighlight.close();presentation.sideInteraction().showQuickDrop(presentation.root(),null);
+            setContentDropSlot(null);contentDropIdentity=null;contentDropHighlight.close();presentation.sideInteraction().showQuickDrop(presentation.root(),null);
             if(promotionBlocks || !hoverDrop)clearDragHoverDrop();
             return false;
         }
         if(action==android.view.DragEvent.ACTION_DRAG_STARTED){
             if(!hoverDrop)clearDragHoverDrop();
-            contentDropSlot=null;contentDropIdentity=null;contentDropHighlight.close();
+            setContentDropSlot(null);contentDropIdentity=null;contentDropHighlight.close();
             if(tasks.promotion()!=null)return true;
             return top.topBar().onWindowContentDrag(event,null);
         }
@@ -120,10 +120,10 @@ final class WorkspaceContentDragController {
             if(tasks.promotion()!=null){
                 // The hovered cell has moved into the main area. Keep this drag session
                 // alive without pretending the empty old cell is still the target.
-                contentDropSlot=null;contentDropIdentity=null;
+                setContentDropSlot(null);contentDropIdentity=null;
                 return hoverDrop;
             }
-            contentDropSlot=hit;contentDropIdentity=identity;
+            setContentDropSlot(hit);contentDropIdentity=identity;
             boolean accepted=top.topBar().onWindowContentDrag(event,hit==null?null:hit.pkg);
             contentDropHighlight.show(accepted && hit!=null?hit.view:null);
             return accepted;
@@ -139,15 +139,28 @@ final class WorkspaceContentDragController {
         // keep the task the user aimed at instead of silently cancelling the session.
         boolean promoted=DragHoverDropPolicy.usePromotedTarget(hoverDrop,hit!=null,
                 overDragHoverTarget(event.getX(),event.getY()),sameSource);
-        contentDropSlot=null;contentDropIdentity=null;contentDropHighlight.close();presentation.sideInteraction().showQuickDrop(presentation.root(),null);
+        setContentDropSlot(null);contentDropIdentity=null;contentDropHighlight.close();presentation.sideInteraction().showQuickDrop(presentation.root(),null);
         if(promoted)return top.topBar().onPromotedContentDrop(event,dragHoverDropPackage,
                 DragHoverDropPolicy.deferUntilReady(tasks.promotion()!=null));
         return top.topBar().onWindowContentDrag(event,target);
     }
     void clearHighlight() {
-        contentDropSlot = null;
+        setContentDropSlot(null);
         contentDropIdentity = null;
         contentDropHighlight.close();
+    }
+
+    private void setContentDropSlot(Slot next) {
+        Slot previous = contentDropSlot;
+        contentDropSlot = next;
+        if (previous != null && previous != next) {
+            previous.dragRefreshTaskEpoch = -1L;
+            tasks.scales().refreshFrameRateHint(previous);
+        }
+        if (next != null && next.dragRefreshTaskEpoch != next.taskEpoch) {
+            next.dragRefreshTaskEpoch = next.taskEpoch;
+            tasks.scales().refreshFrameRateHint(next);
+        }
     }
 
     boolean onTransitionDrop(android.view.View receiver, android.view.DragEvent event) {

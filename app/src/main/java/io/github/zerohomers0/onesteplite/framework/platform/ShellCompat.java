@@ -262,6 +262,19 @@ final class ShellCompat {
         return XposedHelpers.getObjectField(controller, "mTaskInfo");
     }
 
+    /** A missing organizer configuration leaves bounds repair enabled. */
+    static boolean taskViewHasBounds(Object controller, int taskId, Object expectedBounds) {
+        try {
+            Object info = currentTaskInfo(controller, taskId);
+            if (info == null) return false;
+            Object config = XposedHelpers.getObjectField(info, "configuration");
+            Object window = XposedHelpers.getObjectField(config, "windowConfiguration");
+            return expectedBounds.equals(XposedHelpers.callMethod(window, "getBounds"));
+        } catch (RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
     static Object taskViewTaskToken(Object controller) {
         return XposedHelpers.getObjectField(controller, "mTaskToken");
     }

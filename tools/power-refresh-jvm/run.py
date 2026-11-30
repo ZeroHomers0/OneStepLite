@@ -92,6 +92,7 @@ public class PowerRefreshRegression {
    void setOpenedPackages(Set<String> p){updates++;}
    void setApps(List<String> next){apps=next;}
    void resetRail(){resets++;}
+   void compactBitmapIcons(){}
    __RAIL_TRIM__
   }
   class Picker {void close(){closes++;}}
