@@ -9,22 +9,24 @@ import java.util.function.Consumer;
 
 /** Slide the real SurfaceView and its hole together; hold outside until native handback. */
 final class SideDismiss {
-    private final View root, view;
-    private final float baseX, distance;
+    private final View root, view, companion;
+    private final float baseX, companionBaseX, distance;
     private final BooleanSupplier current;
     private final Consumer<Boolean> complete;
     private final Consumer<String> log;
     private final View.OnAttachStateChangeListener detach;
     private ValueAnimator animator;
     private boolean delivered, closed, written;
-    private float writtenX;
+    private float writtenX, companionWrittenX;
     private float offset,releaseSpeed;
     private long lastMotion;
     private boolean settling;
 
-    SideDismiss(View root, View view, float distance, BooleanSupplier current,
+    SideDismiss(View root, View view, View companion, float distance, BooleanSupplier current,
             Consumer<Boolean> complete, Consumer<String> log) {
         this.root = root; this.view = view; this.baseX = view.getTranslationX();
+        this.companion = companion;
+        companionBaseX = companion == null ? 0f : companion.getTranslationX();
         this.distance = distance; this.current = current; this.complete = complete; this.log = log;
         detach = new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View v) {}
@@ -53,6 +55,10 @@ final class SideDismiss {
     private void position(float value) {
         writtenX = baseX + value;
         view.setTranslationX(writtenX); written = true;
+        if (companion != null) {
+            companionWrittenX = companionBaseX + value;
+            companion.setTranslationX(companionWrittenX);
+        }
         root.invalidate();
     }
 
@@ -108,6 +114,8 @@ final class SideDismiss {
 
     private void restore() {
         if (written && view.getTranslationX() == writtenX) view.setTranslationX(baseX);
+        if (written && companion != null && companion.getTranslationX() == companionWrittenX)
+            companion.setTranslationX(companionBaseX);
         written = false;
     }
 }
