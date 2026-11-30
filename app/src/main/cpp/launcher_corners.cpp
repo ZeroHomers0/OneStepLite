@@ -194,12 +194,13 @@ bool adjust_opening_spring(float* params, size_t size) {
                 : kind == 2.f || kind == 3.f ? 9 : 0;
         if (stride == 0 || stride > size - i) return false;
         if (kind == 2.f) {
-            // OPEN's spring list has the common radius at index 6, followed
-            // by the eight individual corner axes at indices 9 through 16.
-            if (spring == 6 || (spring >= 9 && spring <= 16)) {
+            // OPEN stores a pixel radius, a normalized ratio, and the eight
+            // normalized corner axes at indices 6 through 15.
+            if (spring >= 6 && spring <= 15) {
                 float& end = params[i + 2];
                 float& response = params[i + 6];
-                if (!(end >= 0.f && end <= 1.f && response > 0.f && response <= 1.f))
+                const float max_radius = spring == 6 ? 4096.f : 1.f;
+                if (!(end >= 0.f && end <= max_radius && response > 0.f && response <= 1.f))
                     return false;
                 end = 0.f;
                 response *= .7f;
@@ -209,7 +210,7 @@ bool adjust_opening_spring(float* params, size_t size) {
         }
         i += stride;
     }
-    return adjusted == 9;
+    return adjusted == 10;
 }
 
 void start_sf_animation(void* transaction, const void* leash, const float* params, size_t size,
@@ -229,6 +230,9 @@ void start_sf_animation(void* transaction, const void* leash, const float* param
             if (adjust_opening_spring(adjusted.data(), size)) {
                 params = adjusted.data();
                 __android_log_print(ANDROID_LOG_DEBUG, "OneStepLiteCorners", "adjusted pre-startup corner springs");
+            } else {
+                __android_log_print(ANDROID_LOG_DEBUG, "OneStepLiteCorners",
+                        "pre-startup corner spring format rejected count=%zu", size);
             }
         }
     }
