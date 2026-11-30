@@ -22,12 +22,12 @@ import android.widget.Toast;
 /** Settings use the installed system Settings resources and layout proportions. */
 final class WorkspaceSettingsPage extends FrameLayout {
     private static final int HOME = 0, SWAP = 3, GESTURE = 5, LANDSCAPE = 6, APPS = 7, SHARE = 8, APP_DRAG = 9;
-    private static final int ABOUT = 10;
+    private static final int ABOUT = 10, WINDOWS = 11, TOP_BAR = 12, APPEARANCE = 13, SHARING = 14;
     private static final int BLUE = HyperOsStyle.CONTROL_ACCENT;
     private final SettingsActivity activity;
     private final boolean dark;
     private final int primary, secondary, surface;
-    private final int[] scrollPositions = new int[ABOUT + 1];
+    private final int[] scrollPositions = new int[SHARING + 1];
     private View releaseDot;
     private LinearLayout releaseRow;
     private ShortcutManagementPage shortcutPage;
@@ -60,9 +60,11 @@ final class WorkspaceSettingsPage extends FrameLayout {
         }
         int restored = state == null ? HOME : state.getInt("settings_page", HOME);
         shortcutDraft=state==null?null:state.getBundle("shortcuts");
-        show(restored == SWAP || restored == GESTURE || restored == LANDSCAPE
-                || restored == APPS || restored == SHARE || restored == APP_DRAG || restored == ABOUT
-                ? restored : HOME, false);
+        show(switch (restored) {
+            case SWAP, GESTURE, LANDSCAPE, APPS, SHARE, APP_DRAG, ABOUT,
+                    WINDOWS, TOP_BAR, APPEARANCE, SHARING -> restored;
+            default -> HOME;
+        }, false);
     }
 
     void save(Bundle state) {
@@ -78,7 +80,11 @@ final class WorkspaceSettingsPage extends FrameLayout {
 
     boolean goBack() {
         if (screen == HOME) return false;
-        show(HOME, true);
+        show(switch (screen) {
+            case LANDSCAPE -> WINDOWS;
+            case APPS, SHARE, APP_DRAG -> TOP_BAR;
+            default -> HOME;
+        }, true);
         return true;
     }
 
@@ -108,18 +114,33 @@ final class WorkspaceSettingsPage extends FrameLayout {
                 -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         scroll.addView(centered, new ScrollView.LayoutParams(-1, -1));
         addView(scroll, new FrameLayout.LayoutParams(-1, -1));
-        activity.setPageTitle(next == SWAP ? "主窗与小窗交换方式"
-                : next == GESTURE ? "打开工作区的手势"
-                : next == LANDSCAPE ? "横屏应用显示位置"
-                : next == APP_DRAG ? "拖入空小窗" : next == ABOUT ? "关于" : "OneStepLite");
-        if (next == SWAP) swap();
-        else if (next == GESTURE) gesture();
-        else if (next == LANDSCAPE) landscape();
-        else if(next==APP_DRAG)appDragDiagram();
-        else if(next==ABOUT)about();
-        else home();
+        activity.setPageTitle(switch (next) {
+            case SWAP -> "主窗与小窗交换方式";
+            case GESTURE -> "打开工作区的手势";
+            case LANDSCAPE -> "横屏应用显示位置";
+            case APP_DRAG -> "拖入空小窗";
+            case ABOUT -> "关于";
+            case WINDOWS -> "窗口与操作";
+            case TOP_BAR -> "顶栏";
+            case APPEARANCE -> "外观";
+            case SHARING -> "内容分享";
+            default -> "OneStepLite";
+        });
+        switch (next) {
+            case SWAP -> swap();
+            case GESTURE -> gesture();
+            case LANDSCAPE -> landscape();
+            case APP_DRAG -> appDragDiagram();
+            case ABOUT -> about();
+            case WINDOWS -> windowOptions();
+            case TOP_BAR -> topBarOptions();
+            case APPEARANCE -> appearanceOptions();
+            case SHARING -> sharingOptions();
+            default -> home();
+        }
+        ScrollView page = scroll;
         int restoreY = scrollPositions[next];
-        scroll.post(() -> scroll.scrollTo(0, restoreY));
+        page.post(() -> page.scrollTo(0, restoreY));
         if (animate && android.animation.ValueAnimator.areAnimatorsEnabled()) {
             content.setAlpha(0f);
             content.animate().alpha(1f).setDuration(OverlayMotionSpec.PAGE_MS).start();
@@ -135,51 +156,35 @@ final class WorkspaceSettingsPage extends FrameLayout {
     private void home() {
         shortcutWarmup.prepare(activity);
         WorkspaceOptions options = WorkspaceSettingsStore.read(activity);
-        section("外观");
-        LinearLayout appearance = card();
-        switchOption(appearance, "显示时间", "顶栏左侧显示当前时间", options.showTime,
-                checked -> persist(WorkspaceSettingsStore.read(activity).withShowTime(checked)));
-        divider(appearance);
-        switchOption(appearance, "显示日期", "时间右侧显示日期；关闭后日期和农历一起隐藏", options.showDate,
-                checked -> persist(WorkspaceSettingsStore.read(activity).withShowDate(checked)));
-        divider(appearance);
-        switchOption(appearance, "显示农历", "日期下方显示农历", options.showLunar,
-                checked -> persist(WorkspaceSettingsStore.read(activity).withShowLunar(checked)));
-        divider(appearance);
-        menu(appearance,"主题模式",WorkspaceOptions.themeLabel(options.themeMode),()->chooseTheme(options.themeMode));
-        divider(appearance);
-        menu(appearance, "工作区背景", WorkspaceBackground.selected(activity) ? "自定义图片" : "系统壁纸",
-                this::chooseWorkspaceBackground);
-        divider(appearance);
-        switchOption(appearance,"顶栏控件随窗口换边","开启时，顶部操作按钮和前台、分享标记一起换边；关闭时按默认位置显示",
-                options.followTopBarSide,value->persist(WorkspaceSettingsStore.read(activity).withFollowTopBarSide(value)));
-        add(appearance, 0, 12);
-
-        section("顶栏");
-        LinearLayout shortcuts=card();
-        menu(shortcuts,"管理快捷应用","选择显示的应用并调整顺序",()->show(APPS,true));
-        divider(shortcuts);
-        menu(shortcuts,"管理分享入口","应用功能、操作与可用会话入口",()->show(SHARE,true));
-        divider(shortcuts);
-        menu(shortcuts,"拖入空小窗","长按快捷应用再拖入高亮空槽",()->show(APP_DRAG,true));
-        add(shortcuts,0,12);
-
-        section("内容分享");
-        LinearLayout sharing=card();
-        switchOption(sharing,"拖曳分享","将文字、图片和文件拖到分享栏或小窗；关闭后隐藏顶栏内容和截图入口",
-                options.dragShareEnabled,checked->persist(WorkspaceSettingsStore.read(activity).withDragShareEnabled(checked)));
-        divider(sharing);
-        switchOption(sharing,"分享后清理临时图片","截取、提取的图片默认保留24小时；开启后缩短为交付10分钟，不删除相册原图",options.deleteSharedImages,
-                checked->persist(WorkspaceSettingsStore.read(activity).withDeleteSharedImages(checked)));
-        add(sharing,0,12);
-
-        section("窗口与操作");
-        LinearLayout interaction = card();
-        menu(interaction, "打开工作区的手势", gestureLabel(options.entryGesture)
+        section("常用");
+        LinearLayout common = card();
+        menu(common, "打开工作区的手势", gestureLabel(options.entryGesture)
                 +(EntryGesturePolicy.canSelect(options.entryGesture,EntryGestureSettings.lineHidden(activity))?"":" · 暂用状态栏"), () -> show(GESTURE, true));
-        divider(interaction);
-        menu(interaction, "主窗与小窗交换", WorkspaceOptions.modeLabel(options.swapMode), () -> show(SWAP, true));
-        divider(interaction);
+        divider(common);
+        menu(common, "主窗与小窗交换", WorkspaceOptions.modeLabel(options.swapMode), () -> show(SWAP, true));
+        add(common, 0, 12);
+
+        section("分类");
+        LinearLayout categories = card();
+        menu(categories, "窗口与操作", "小窗、横屏与锁屏", () -> show(WINDOWS, true));
+        divider(categories);
+        menu(categories, "顶栏", "快捷应用、分享入口与控件", () -> show(TOP_BAR, true));
+        divider(categories);
+        menu(categories, "外观", "主题、背景与时间日期", () -> show(APPEARANCE, true));
+        divider(categories);
+        menu(categories, "内容分享", "拖曳分享与临时图片清理", () -> show(SHARING, true));
+        add(categories, 0, 12);
+
+        section("其他");
+        LinearLayout information = card();
+        releaseMenu(information, "关于", () -> show(ABOUT, true));
+        add(information, 0, 0);
+    }
+
+    private void windowOptions() {
+        WorkspaceOptions options = WorkspaceSettingsStore.read(activity);
+        section("小窗");
+        LinearLayout interaction = card();
         switchOption(interaction, "滚动浏览小窗", "上下滑动查看其他小窗", options.scrollSideTasks,
                 checked -> persist(WorkspaceSettingsStore.read(activity).withScrollSideTasks(checked)));
         divider(interaction);
@@ -201,12 +206,55 @@ final class WorkspaceSettingsPage extends FrameLayout {
         LinearLayout lock = card();
         switchOption(lock, "解锁后恢复工作区", "保留窗口布局，解锁后继续使用", options.keepOnLock,
                 checked -> persist(WorkspaceSettingsStore.read(activity).withKeepOnLock(checked)));
-        add(lock, 0, 12);
+        add(lock, 0, 0);
+    }
 
-        section("其他");
-        LinearLayout information = card();
-        releaseMenu(information, "关于", () -> show(ABOUT, true));
-        add(information, 0, 0);
+    private void topBarOptions() {
+        WorkspaceOptions options = WorkspaceSettingsStore.read(activity);
+        LinearLayout shortcuts=card();
+        menu(shortcuts,"管理快捷应用","选择显示的应用并调整顺序",()->show(APPS,true));
+        divider(shortcuts);
+        menu(shortcuts,"管理分享入口","应用功能、操作与可用会话入口",()->show(SHARE,true));
+        divider(shortcuts);
+        switchOption(shortcuts,"顶栏控件随窗口换边","开启时，顶部操作按钮和前台、分享标记一起换边；关闭时按默认位置显示",
+                options.followTopBarSide,value->persist(WorkspaceSettingsStore.read(activity).withFollowTopBarSide(value)));
+        divider(shortcuts);
+        menu(shortcuts,"拖入空小窗","长按快捷应用再拖入高亮空槽",()->show(APP_DRAG,true));
+        add(shortcuts, 0, 0);
+    }
+
+    private void appearanceOptions() {
+        WorkspaceOptions options = WorkspaceSettingsStore.read(activity);
+        section("主题与背景");
+        LinearLayout appearance = card();
+        menu(appearance,"主题模式",WorkspaceOptions.themeLabel(options.themeMode),()->chooseTheme(options.themeMode));
+        divider(appearance);
+        menu(appearance, "工作区背景", WorkspaceBackground.selected(activity) ? "自定义图片" : "系统壁纸",
+                this::chooseWorkspaceBackground);
+        add(appearance, 0, 12);
+
+        section("时间与日期");
+        LinearLayout clock = card();
+        switchOption(clock, "显示时间", "顶栏左侧显示当前时间", options.showTime,
+                checked -> persist(WorkspaceSettingsStore.read(activity).withShowTime(checked)));
+        divider(clock);
+        switchOption(clock, "显示日期", "时间右侧显示日期；关闭后日期和农历一起隐藏", options.showDate,
+                checked -> persist(WorkspaceSettingsStore.read(activity).withShowDate(checked)));
+        divider(clock);
+        switchOption(clock, "显示农历", "日期下方显示农历", options.showLunar,
+                checked -> persist(WorkspaceSettingsStore.read(activity).withShowLunar(checked)));
+        add(clock, 0, 0);
+    }
+
+    private void sharingOptions() {
+        WorkspaceOptions options = WorkspaceSettingsStore.read(activity);
+        LinearLayout sharing=card();
+        switchOption(sharing,"拖曳分享","将文字、图片和文件拖到分享栏或小窗；关闭后隐藏顶栏内容和截图入口",
+                options.dragShareEnabled,checked->persist(WorkspaceSettingsStore.read(activity).withDragShareEnabled(checked)));
+        divider(sharing);
+        switchOption(sharing,"分享后清理临时图片","截取、提取的图片默认保留24小时；开启后缩短为交付10分钟，不删除相册原图",options.deleteSharedImages,
+                checked->persist(WorkspaceSettingsStore.read(activity).withDeleteSharedImages(checked)));
+        add(sharing,0,0);
     }
 
     private void about() {
