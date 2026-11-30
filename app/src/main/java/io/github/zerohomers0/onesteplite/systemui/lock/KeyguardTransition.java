@@ -9,7 +9,7 @@ import de.robv.android.xposed.XposedHelpers;
 
 /** Retained TaskViews must not consume the native keyguard exit transition. */
 final class KeyguardTransition {
-    private static final int KEYGUARD_GOING_AWAY = 0x100;
+    static final int KEYGUARD_GOING_AWAY = 0x100;
 
     static void installNativeStart(ClassLoader loader, java.util.function.BiConsumer<Object, Object> prepare) {
         for (String name : new String[]{

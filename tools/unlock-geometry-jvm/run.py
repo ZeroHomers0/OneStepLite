@@ -12,6 +12,8 @@ end = host.index('{', start) + 1
 depth = 1
 while depth:
     depth += (host[end] == '{') - (host[end] == '}'); end += 1
+hooks = (src / 'WorkspaceRetainedSurfaceHooks.java').read_text(encoding='utf-8')
+admission = hooks[hooks.index('    boolean isUnlockGeometryTransition('):hooks.index('    private void trackRetainedSurfaces(')]
 files = {
 'android/os/Parcel.java': r'''package android.os;
 public class Parcel {
@@ -37,6 +39,7 @@ public class SurfaceControl {
 }''',
 'io/github/zerohomers0/onesteplite/UnlockGeometryRegression.java': r'''package io.github.zerohomers0.onesteplite;
 import android.os.Parcel;import android.view.SurfaceControl.Transaction;import java.util.*;
+import de.robv.android.xposed.XposedHelpers;
 public class UnlockGeometryRegression {
  static int checks;static void check(boolean b,String m){checks++;if(!b)throw new AssertionError(m);}
  static Transaction geometry(){return new Transaction().put("task.scale",.75f).put("task.y",620f).put("activity.scale",1f);}
@@ -79,6 +82,24 @@ public class UnlockGeometryRegression {
    check(finish.ops.get("task.scale")==.75f,"native unlock can finish after geometry confirmation but before Host reveal");
   }
   h.unlockGeometryReplay.clear();check(Parcel.live==0&&Transaction.live==0,"native replay resources leaked");
+  h.reset();h.zoomed=false;h.retainedForLock=false;h.unlockHandoff=null;
+  WorkspaceRetainedSurfaceHooks hooks=new WorkspaceRetainedSurfaceHooks(h);
+  var main=new XposedHelpers.Task(true,true,true,"main");
+  var ordinary=new XposedHelpers.Info(0,List.of(new XposedHelpers.Change(main)));
+  check(!hooks.isUnlockGeometryTransition(ordinary),"ordinary transition outside retained unlock");
+  h.retainedForLock=true;
+  check(!hooks.isUnlockGeometryTransition(ordinary),"main change before authentication");
+  check(hooks.isUnlockGeometryTransition(new XposedHelpers.Info(0x100,List.of())),"native keyguard transition while hidden");
+  h.ctx=true;
+  check(hooks.isUnlockGeometryTransition(ordinary),"separate main transition before handoff begins");
+  h.unlockHandoff=new Object();
+  check(hooks.isUnlockGeometryTransition(ordinary),"separate main transition during handoff");
+  for(var task:List.of(new XposedHelpers.Task(true,true,true,"side"),
+                       new XposedHelpers.Task(false,true,true,"foreign"),
+                       new XposedHelpers.Task(true,false,true,"background"),
+                       new XposedHelpers.Task(true,true,false,"hidden")))
+   check(!hooks.isUnlockGeometryTransition(new XposedHelpers.Info(0,List.of(new XposedHelpers.Change(task)))),
+         "unrelated task cannot own unlock geometry: "+task.token());
   System.out.println("Authenticated native unlock geometry: "+checks+" checks passed (transaction doubles; no device rendering)");
  }
 }''',
@@ -89,11 +110,46 @@ class WorkspaceHost {
  boolean screenOn,keyguardLocked,keyguardWindowHidden,zoomed,workspaceEntering,retainedForLock;long sceneEpoch;int scene;
  static class Geometry {float mainScale=.75f,mainOffsetX=0,mainOffsetY=620;}Geometry layout;
  final UnlockGeometryReplay unlockGeometryReplay=new UnlockGeometryReplay();WorkspaceHost(){reset();}
+ boolean ctx;
+ final Registry slotRegistry=new Registry();
+ static class Registry {
+  boolean ordinaryRoot(Object t,int mode){return ((de.robv.android.xposed.XposedHelpers.Task)t).ordinary();}
+  boolean isSideToken(Object token){return "side".equals(token);}
+  boolean mainTaskVisible(Object t){return ((de.robv.android.xposed.XposedHelpers.Task)t).visible();}
+ }
  void reset(){root=new Object();layout=new Geometry();workspaceAnimator=mainSideAnimator=null;screenOn=zoomed=true;
  keyguardLocked=keyguardWindowHidden=workspaceEntering=false;sceneEpoch=7;scene=ACTIVE;}
  void log(String s){}void apply(Object t,List<Long> epochs){appendUnlockGeometry(t,epochs);}
  ACTUAL
-}'''.replace('ACTUAL', host[start:end])
+}'''.replace('ACTUAL', host[start:end]),
+'io/github/zerohomers0/onesteplite/WorkspaceRetainedSurfaceHooks.java': r'''package io.github.zerohomers0.onesteplite;
+import de.robv.android.xposed.XposedHelpers;
+class KeyguardTransition {static final int KEYGUARD_GOING_AWAY=0x100;}
+class EntryGuard {static boolean canOpen(boolean context){return context;}}
+class WorkspaceRetainedSurfaceHooks {
+ final WorkspaceHost host;
+ WorkspaceRetainedSurfaceHooks(WorkspaceHost host){this.host=host;}
+ ACTUAL
+}'''.replace('ACTUAL', admission),
+'de/robv/android/xposed/XposedHelpers.java': r'''package de.robv.android.xposed;
+import java.util.List;
+public class XposedHelpers {
+ public record Task(boolean ordinary,boolean focused,boolean visible,String token){}
+ public record Change(Task task){}
+ public record Info(int flags,List<Change> changes){}
+ public static Object callMethod(Object target,String name){return switch(name){
+  case "getFlags" -> ((Info)target).flags();
+  case "getChanges" -> ((Info)target).changes();
+  case "getTaskInfo" -> ((Change)target).task();
+  default -> throw new AssertionError(name);
+ };}
+ public static Object getObjectField(Object target,String name){
+  if(!name.equals("token"))throw new AssertionError(name);return ((Task)target).token();
+ }
+ public static boolean getBooleanField(Object target,String name){
+  if(!name.equals("isFocused"))throw new AssertionError(name);return ((Task)target).focused();
+ }
+}'''
 }
 paths=[]
 for name, body in files.items():

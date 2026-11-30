@@ -115,8 +115,7 @@ final class WorkspaceRetainedSurfaceHooks {
                         try {
                             String name = method.getName();
                             if ("onTransitionReady".equals(name) && args != null && args.length == 4) {
-                                if ((host.retainedForLock || host.zoomed)
-                                        && (((Integer) XposedHelpers.callMethod(args[1], "getFlags")) & 0x100) != 0) {
+                                if (isUnlockGeometryTransition(args[1])) {
                                     host.keyguardTransactions.mark(args[2], java.util.Collections.singletonList(host.sceneEpoch));
                                     host.keyguardTransactions.mark(args[3], java.util.Collections.singletonList(host.sceneEpoch));
                                     host.keyguard.trackUnlockFinish(args[3]);
@@ -142,6 +141,22 @@ final class WorkspaceRetainedSurfaceHooks {
             XposedHelpers.callMethod(shellTransitions, "registerObserver", surfaceObserver);
             WorkspaceHost.log("retained surface observer registered; restore only in marked final apply");
         } catch (Throwable error) { WorkspaceHost.log("surface observer unavailable: " + error); }
+    }
+
+    boolean isUnlockGeometryTransition(Object info) {
+        if (!host.retainedForLock && !host.zoomed) return false;
+        int flags = (Integer) XposedHelpers.callMethod(info, "getFlags");
+        if ((flags & KeyguardTransition.KEYGUARD_GOING_AWAY) != 0) return true;
+        // Shell can deliver the opening main task separately from keyguard.
+        if (!host.retainedForLock || (host.unlockHandoff == null && !EntryGuard.canOpen(host.ctx))) return false;
+        for (Object change : (java.util.List<?>) XposedHelpers.callMethod(info, "getChanges")) {
+            Object task = XposedHelpers.callMethod(change, "getTaskInfo");
+            if (task != null && host.slotRegistry.ordinaryRoot(task, 1)
+                    && !host.slotRegistry.isSideToken(XposedHelpers.getObjectField(task, "token"))
+                    && XposedHelpers.getBooleanField(task, "isFocused")
+                    && host.slotRegistry.mainTaskVisible(task)) return true;
+        }
+        return false;
     }
 
     private void trackRetainedSurfaces(Object info, Object start, Object finish) {
