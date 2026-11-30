@@ -63,6 +63,7 @@ std::atomic<int64_t> next_query{0};
 // Only the native launcher uses this query. A failed transaction has the same
 // effect as an inactive workspace.
 int64_t query_workspace() {
+    constexpr char descriptor[] = "android.view.IWindowManager";
     using FindService = AIBinder* (*)(const char*);
     static void* library = dlopen("libbinder_ndk.so", RTLD_NOW | RTLD_NOLOAD);
     static auto find = library ? reinterpret_cast<FindService>(
@@ -70,7 +71,7 @@ int64_t query_workspace() {
     if (!find) return 0;
     AIBinder* binder = find("window");
     if (!binder) return 0;
-    static AIBinder_Class* type = AIBinder_Class_define("android.view.IWindowManager",
+    static AIBinder_Class* type = AIBinder_Class_define(descriptor,
             [](void* value) { return value; }, [](void*) {},
             [](AIBinder*, transaction_code_t, const AParcel*, AParcel*) -> binder_status_t {
                 return STATUS_UNKNOWN_TRANSACTION;
@@ -78,7 +79,11 @@ int64_t query_workspace() {
     AParcel* input = nullptr;
     AParcel* output = nullptr;
     int64_t dimensions = 0;
-    if (AIBinder_associateClass(binder, type)
+    const AIBinder_Class* existing = AIBinder_getClass(binder);
+    const bool associated = existing
+            ? std::strcmp(AIBinder_Class_getDescriptor(existing), descriptor) == 0
+            : AIBinder_associateClass(binder, type);
+    if (associated
             && AIBinder_prepareTransaction(binder, &input) == STATUS_OK
             && AIBinder_transact(binder, 0x004f5343, &input, &output, 0) == STATUS_OK)
         AParcel_readInt64(output, &dimensions);
@@ -339,6 +344,7 @@ extern "C" JNIEXPORT jboolean JNICALL
 Java_io_github_zerohomers0_onesteplite_LauncherCorners_configureNative(
         JNIEnv*, jclass, jint width, jint height) {
     std::lock_guard<std::mutex> lock(config_lock);
+    if (native_workspace.load(std::memory_order_acquire)) return JNI_TRUE;
     if (!attempts_done && width > 0 && height > 0) {
         void* local_ui = dlopen("libhyper_os_ui_public.so", RTLD_NOW | RTLD_NOLOAD);
         void* local_gui = dlopen("libgui.so", RTLD_NOW | RTLD_NOLOAD);
