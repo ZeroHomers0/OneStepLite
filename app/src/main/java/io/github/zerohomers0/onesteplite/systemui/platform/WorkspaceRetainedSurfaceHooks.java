@@ -304,7 +304,7 @@ final class WorkspaceRetainedSurfaceHooks {
         if (!warming && !host.cellSurfaces.presentsSlot(slot)) return;
         if (!host.slotRegistry.canRender(slot) || host.scene != WorkspaceHost.ACTIVE || !host.screenOn || host.keyguardLocked
                 || slot.promoting || slot.launching
-                || slot.frozen || !slot.occupied || slot.taskVisible || slot.reassertPending) return;
+                || slot.frozen || slot.userPaused || !slot.occupied || slot.taskVisible || slot.reassertPending) return;
         final long epoch = host.sceneEpoch, binding = slot.taskEpoch;
         final int taskId = slot.taskId;
         final Object token = slot.taskToken;
@@ -333,7 +333,7 @@ final class WorkspaceRetainedSurfaceHooks {
                     int count = 0;
                     for (Slot side : host.slots) {
                         if ((!host.cellSurfaces.presentsSlot(side) && (!warming || side != slot))
-                                || !host.slotRegistry.canRender(side) || side.promoting || side.launching || side.frozen
+                                || !host.slotRegistry.canRender(side) || side.promoting || side.launching || side.frozen || side.userPaused
                                 || !side.occupied || !host.slotRegistry.controllerOwns(side, side.taskId, side.taskToken)) continue;
                         Object core = null;
                         for (Object info : roots) if (new LiveTask(side).matches(info)) { core = info; break; }
@@ -415,7 +415,7 @@ final class WorkspaceRetainedSurfaceHooks {
     private boolean visibilityRepairCurrent(Slot slot, long epoch, long binding, int id, Object token,
             boolean warming) {
         return (warming || host.cellSurfaces.presentsSlot(slot)) && host.slotRegistry.canRender(slot) && host.scene == WorkspaceHost.ACTIVE
-                && !slot.promoting && !slot.launching && !slot.frozen
+                && !slot.promoting && !slot.launching && !slot.frozen && !slot.userPaused
                 && host.sceneEpoch == epoch && slot.taskEpoch == binding && slot.taskId == id
                 && token != null && token.equals(slot.taskToken);
     }

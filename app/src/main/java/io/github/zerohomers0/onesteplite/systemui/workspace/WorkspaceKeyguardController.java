@@ -130,6 +130,7 @@ final class WorkspaceKeyguardController {
     }
 
     boolean retainWorkspaceForLock() {
+        host.sideActions.releaseAll();
         host.unlockFinishGate.reset(host.sceneEpoch);
         host.unlockGeometryReplay.clear();
         host.mainSide.cancelMainSideSwitch();

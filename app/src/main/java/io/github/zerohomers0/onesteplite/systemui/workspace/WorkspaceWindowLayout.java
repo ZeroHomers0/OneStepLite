@@ -94,12 +94,16 @@ final class WorkspaceWindowLayout {
         }
         @Override protected void onConfigurationChanged(android.content.res.Configuration configuration) {
             super.onConfigurationChanged(configuration);
+            host.sideActions.closeMenu();
             post(()->{if(host.root==this)host.wallpapers.applyWallpaperBackdrops();});
         }
         @Override public boolean dispatchTouchEvent(MotionEvent event) {
             if (host.transitionWindow.consume(event.getActionMasked())) return true;
             if (host.mainSideAnimator != null || host.cells.motion() != null || host.sideRows.isCompacting()) return true;
+            if (host.sideActions.menuOpen()) return super.dispatchTouchEvent(event);
             boolean wasCaptured = host.sideRows.isCaptured();
+            if (!wasCaptured && host.sideRows.isArmed() && host.sideInteraction.hasHeldReorderPointer(event))
+                host.sideRows.cancelArmedGesture();
             if (host.sideRows.trackTouch(event)) {
                 if (!wasCaptured && event.getActionMasked() == MotionEvent.ACTION_MOVE) {
                     MotionEvent cancel = MotionEvent.obtain(event);

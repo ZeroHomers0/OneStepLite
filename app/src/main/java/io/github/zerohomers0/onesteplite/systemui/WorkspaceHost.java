@@ -163,6 +163,7 @@ public final class WorkspaceHost {
     final WorkspaceSlotLifecycle slotLifecycle = new WorkspaceSlotLifecycle(this);
     final WorkspaceZoomSession zoomSession;
     final WorkspaceSideInteraction sideInteraction = new WorkspaceSideInteraction(this);
+    final WorkspaceSideActions sideActions = new WorkspaceSideActions(this);
     volatile boolean liveSwapInputBlocked;
     TopPresentationController topPresentation;
     final android.os.IBinder desktopSceneOwner = new android.os.Binder();

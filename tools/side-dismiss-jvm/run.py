@@ -57,7 +57,9 @@ public class SideDismissRegression {
  }
  boolean isActive(Slot s){return s==slots[1];} static void log(String s){}
  void onSlotTapped(int i){taps++;}void compactCells(){compactions++;}
- void scheduleSideReorder(Slot s){}
+ void startSideReorder(Slot s){}
+ void showSideActions(Slot s){}
+ boolean resumeSideAction(Slot s){return false;}
  void refreshFrameRateHint(Slot s){}
  void clearSlot(Slot s){s.occupied=false;s.taskId=-1;s.taskEpoch++;clears++;compactPending=true;}
  void finishPendingSuspend(){}

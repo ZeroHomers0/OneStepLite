@@ -171,6 +171,7 @@ final class WorkspaceTaskStateController {
             if (actual != null) slot.pkg = actual.getPackageName();
             slot.occupied = running;
             slot.taskVisible = visible;
+            host.sideActions.onVisibility(slot, visible);
             slot.windowMode = mode;
             if(slotIndex==SLOT_TOP && running && mode==6)TopNativeCaption.refresh();
             if (!running && changed) host.cells.requestCompaction();
@@ -276,12 +277,14 @@ final class WorkspaceTaskStateController {
         Slot slot = host.slots[slotIndex];
         if (slot.taskId != taskId || slot.promoting || slot.parked) return;
         slot.taskVisible = visible;
+        host.sideActions.onVisibility(slot, visible);
         WorkspaceHost.log("taskVisibility slot=" + slotIndex + " task=" + taskId + " visible=" + visible);
         if (!visible) host.retainedSurfaces.scheduleSideVisibilityRepair(slot);
     }
 
     void bindTask(Slot slot, int taskId, Object token) {
         if (slot.taskId != taskId || !java.util.Objects.equals(slot.taskToken, token)) {
+            host.sideActions.release(slot);
             host.scales.cancelScaleRepair(slot);
             slot.pendingSidePromotion = null;
             slot.taskEpoch++;

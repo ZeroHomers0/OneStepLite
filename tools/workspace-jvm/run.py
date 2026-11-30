@@ -89,6 +89,8 @@ public class XposedHelpers {public static Object callMethod(Object o,String n,Ob
 'io/github/zerohomers0/onesteplite/WorkspaceRegression.java':r'''package io.github.zerohomers0.onesteplite;
 import java.util.*;import android.view.SurfaceControl;import android.graphics.Rect;import de.robv.android.xposed.XposedHelpers;
 public class WorkspaceRegression {
+ static class SideActions {void releaseAll(){}}
+ SideActions sideActions=new SideActions();
  void cancelMainSideSwitch(){}boolean lockExitPending;
  int exitPlateReleases;void releaseTopExitWindow(){exitPlateReleases++;}
  void updateTopBarState(){}

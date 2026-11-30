@@ -238,6 +238,7 @@ final class WorkspaceSlotLifecycle {
     }
 
     void clearSlot(Slot slot) {
+        host.sideActions.release(slot);
         Object retiredToken = slot.taskToken;
         host.scales.cancelScaleRepair(slot);
         host.scales.clearFrameRateHint(slot);

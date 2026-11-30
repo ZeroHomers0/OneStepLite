@@ -30,10 +30,6 @@ final class WorkspaceSideInteraction {
             slot.injecting = false;
             return true;
         }
-        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            WorkspaceHost.log("slotTouch down slot=" + slotIndex + " occupied=" + slot.occupied
-                    + " x=" + e.getRawX() + " y=" + e.getRawY());
-        }
         if (!slot.occupied || slot.view == null) {
             return false;
         }
@@ -46,7 +42,6 @@ final class WorkspaceSideInteraction {
                 slot.touchAxis = SideGestureAxis.UNDECIDED;
                 slot.injecting = false;
                 host.scales.refreshFrameRateHint(slot);
-                host.sideInteraction.scheduleSideReorder(slot);
                 return true;
             }
             case MotionEvent.ACTION_MOVE: {
@@ -55,7 +50,15 @@ final class WorkspaceSideInteraction {
                     float dx = e.getRawX() - slot.bufferedDown.getRawX();
                     float dy = e.getRawY() - slot.bufferedDown.getRawY();
                     int slop = ViewConfiguration.get(host.ctx).getScaledTouchSlop();
-                    if (Math.abs(dx) > slop || Math.abs(dy) > slop) slot.injecting = true;
+                    if (Math.abs(dx) > slop || Math.abs(dy) > slop) {
+                        if (!slot.injecting && e.getEventTime() - slot.bufferedDown.getEventTime()
+                                >= ViewConfiguration.getLongPressTimeout()) {
+                            host.sideInteraction.startSideReorder(slot);
+                            slot.injecting = true;
+                            return true;
+                        }
+                        slot.injecting = true;
+                    }
                     if(slot.touchAxis==SideGestureAxis.UNDECIDED)
                         slot.touchAxis=SideGestureAxis.resolve(host.mainOnRight,dx,dy,slop);
                     if (slot.touchAxis==SideGestureAxis.DISMISS
@@ -90,8 +93,8 @@ final class WorkspaceSideInteraction {
                         host.mainOnRight, dx, dy, slot.rect[2] - slot.rect[0],
                         host.ctx.getResources().getDisplayMetrics().density, slop,
                         e.getEventTime() - down.getEventTime());
-                boolean tap = current && !slot.injecting && Math.abs(dx) <= slop && Math.abs(dy) <= slop
-                        && e.getEventTime() - down.getEventTime() <= ViewConfiguration.getLongPressTimeout();
+                boolean stationary = current && !slot.injecting && Math.abs(dx) <= slop && Math.abs(dy) <= slop;
+                boolean menu = stationary && e.getEventTime() - down.getEventTime() >= ViewConfiguration.getLongPressTimeout();
                 recycleBuffered(slot);
                 slot.injecting = false;
                 host.scales.refreshFrameRateHint(slot);
@@ -101,9 +104,10 @@ final class WorkspaceSideInteraction {
                         host.sideDismiss.follow(dx);
                         host.sideDismiss.settle(true);
                     }
-                } else if (tap) {
-                    WorkspaceHost.log("cell tap slot=" + slotIndex + " -> swap");
-                    host.mainTaskActions.onSlotTapped(slotIndex);
+                } else if (menu) {
+                    host.sideInteraction.showSideActions(slot);
+                } else if (stationary) {
+                    if (!host.sideInteraction.resumeSideAction(slot)) host.mainTaskActions.onSlotTapped(slotIndex);
                 }
                 if (host.cells.pending()) host.cells.compactCells();
                 return true;
@@ -216,27 +220,43 @@ final class WorkspaceSideInteraction {
         }
     }
 
-    void scheduleSideReorder(Slot slot) {
+    void startSideReorder(Slot slot) {
         MotionEvent down=slot.bufferedDown;
-        long pressedAt=down.getDownTime();
-        SideReorderDrag drag=new SideReorderDrag(slot,slot.index,slot.taskEpoch,host.sceneEpoch,pressedAt);
-        host.main.postDelayed(()->{
-            if(slot.bufferedDown!=down || down.getDownTime()!=pressedAt || slot.injecting
-                    || !canReorderFrom(drag))return;
-            android.content.ClipData clip=new android.content.ClipData("小窗排序",
-                    new String[]{SIDE_REORDER_MIME},new android.content.ClipData.Item(""));
-            slot.injecting=true;
-            try {
-                if(slot.view.startDragAndDrop(clip,sideReorderShadow(slot),drag,0)) {
-                    host.sideRows.cancelArmedGesture();
-                    slot.view.performHapticFeedback(android.view.HapticFeedbackConstants.DRAG_START);
-                    return;
-                }
-            } catch(RuntimeException unavailable) {
-                WorkspaceHost.log("side reorder drag unavailable: "+unavailable);
+        if (down == null) return;
+        SideReorderDrag drag=new SideReorderDrag(slot,slot.index,slot.taskEpoch,host.sceneEpoch,down.getDownTime());
+        if (!canReorderFrom(drag)) return;
+        host.sideActions.closeMenu();
+        android.content.ClipData clip=new android.content.ClipData("小窗排序",
+                new String[]{SIDE_REORDER_MIME},new android.content.ClipData.Item(""));
+        try {
+            if(slot.view.startDragAndDrop(clip,sideReorderShadow(slot),drag,0)) {
+                host.sideRows.cancelArmedGesture();
+                slot.view.performHapticFeedback(android.view.HapticFeedbackConstants.DRAG_START);
             }
-            slot.injecting=false;
-        },ViewConfiguration.getLongPressTimeout());
+        } catch(RuntimeException unavailable) {
+            WorkspaceHost.log("side reorder drag unavailable: "+unavailable);
+        }
+    }
+
+    boolean hasHeldReorderPointer(MotionEvent event) {
+        if (event.getActionMasked() != MotionEvent.ACTION_MOVE || event.getPointerCount() != 1
+                || event.getEventTime() - event.getDownTime() < ViewConfiguration.getLongPressTimeout()) return false;
+        for (int index = WorkspaceHost.SLOT_MAIN + 1; index < host.CELL_SLOT_COUNT; index++) {
+            Slot slot = host.slots[index];
+            if (slot == null || slot.bufferedDown == null || slot.injecting
+                    || slot.bufferedDown.getDownTime() != event.getDownTime()
+                    || slot.touchTaskEpoch != slot.taskEpoch || slot.touchSceneEpoch != host.sceneEpoch) continue;
+            return isReorderableSide(slot);
+        }
+        return false;
+    }
+
+    void showSideActions(Slot slot) {
+        if (isReorderableSide(slot) && !host.sideRows.isCaptured()) host.sideActions.show(slot);
+    }
+
+    boolean resumeSideAction(Slot slot) {
+        return host.sideActions.resumeIfPaused(slot);
     }
     private View.DragShadowBuilder sideReorderShadow(Slot slot) {
         android.graphics.drawable.Drawable icon;

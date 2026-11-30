@@ -19,6 +19,7 @@ final class Slot implements SlotPositions.Entry {
     TaskWindowState windowState;
     boolean occupied;
     boolean taskVisible;
+    volatile boolean userPaused;
     boolean reassertPending;
     Runnable scaleRepair;
     boolean scaleRepairRunning;

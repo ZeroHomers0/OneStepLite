@@ -18,7 +18,7 @@ final class IconButton extends View {
     static final int SETTINGS = 0, CLOSE = 10, SIDE_LEFT = 13, SIDE_RIGHT = 14,
             PLAY = 16, PAUSE = 17, VIDEO_RETURN = 18, TOP_APP = 19, EXPAND_LEFT = 20, EXPAND_RIGHT = 21,
             VIDEO_FIT = 22, VIDEO_FILL = 23, CONTENT = 24, CAPTURE = 25, MORE = 26, CHECK = 27,
-            MORE_VERTICAL = 28, BACK = 29, RETRY = 30;
+            MORE_VERTICAL = 28, BACK = 29, RETRY = 30, SOUND = 31, MUTE = 32;
     private int icon;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     /** One scratch path: a button paints exactly one glyph per frame. */
@@ -27,6 +27,7 @@ final class IconButton extends View {
     private int foreground;
     private boolean compactGlyph;
     private boolean topControl;
+    private float controlGlyphDp = 13f;
     private final float contentIconSize;
     private final android.graphics.LinearGradient contentGradient = new android.graphics.LinearGradient(
             0,0,30,38,new int[]{0xff80ceff,0xff4b93f6,0xff3758d7},null,
@@ -43,12 +44,18 @@ final class IconButton extends View {
     void setIconColor(int color) { foreground = color; invalidate(); }
 
     static IconButton topControl(Context context, int icon, String description, Runnable action) {
+        return topControl(context, icon, description, TOP_CONTROL_TOUCH_DP, TOP_CONTROL_PLATE_DP, 13f, action);
+    }
+
+    static IconButton topControl(Context context, int icon, String description,
+            int touchDp, int plateDp, float glyphDp, Runnable action) {
         IconButton button = new IconButton(context, icon, description);
         button.topControl = true;
+        button.controlGlyphDp = glyphDp;
         button.setTooltipText(description);
-        int inset = HyperOsStyle.dp(context, (TOP_CONTROL_TOUCH_DP - TOP_CONTROL_PLATE_DP) / 2f);
+        int inset = HyperOsStyle.dp(context, (touchDp - plateDp) / 2f);
         button.setBackground(new InsetDrawable(
-                HyperOsStyle.controlButton(context, false, TOP_CONTROL_PLATE_DP / 2f), inset));
+                HyperOsStyle.controlButton(context, false, plateDp / 2f), inset));
         button.setOnClickListener(view -> action.run());
         return button;
     }
@@ -81,7 +88,7 @@ final class IconButton extends View {
         super.onDraw(canvas);
         if(icon==CONTENT) {drawContentIcon(canvas);return;}
         int save = canvas.save();
-        float glyphDp = topControl ? 13f : compactGlyph ? 24f : 26f;
+        float glyphDp = topControl ? controlGlyphDp : compactGlyph ? 24f : 26f;
         float size = Math.min(HyperOsStyle.dp(getContext(), glyphDp), Math.min(getWidth(), getHeight()) * .84f);
         canvas.translate((getWidth() - size) / 2f, (getHeight() - size) / 2f);
         canvas.scale(size / 24f, size / 24f);
@@ -117,6 +124,16 @@ final class IconButton extends View {
             Path triangle=glyph;triangle.reset();triangle.moveTo(8,5);triangle.lineTo(19,12);triangle.lineTo(8,19);triangle.close();canvas.drawPath(triangle,paint);
         } else if (icon == PAUSE) {
             canvas.drawLine(8,5,8,19,paint);canvas.drawLine(16,5,16,19,paint);
+        } else if (icon == SOUND || icon == MUTE) {
+            glyph.reset();glyph.moveTo(3,9);glyph.lineTo(7,9);glyph.lineTo(12,5);
+            glyph.lineTo(12,19);glyph.lineTo(7,15);glyph.lineTo(3,15);glyph.close();
+            canvas.drawPath(glyph,paint);
+            if (icon == MUTE) {
+                canvas.drawLine(16,9,21,15,paint);canvas.drawLine(21,9,16,15,paint);
+            } else {
+                canvas.drawArc(8,7,19,17,-50,100,false,paint);
+                canvas.drawArc(6,4,22,20,-50,100,false,paint);
+            }
         } else if (icon == VIDEO_RETURN) {
             canvas.drawLine(3,5,21,5,paint);canvas.drawLine(3,5,3,19,paint);canvas.drawLine(3,19,21,19,paint);canvas.drawLine(21,5,21,19,paint);
             canvas.drawLine(12,11,21,11,paint);canvas.drawLine(12,11,12,19,paint);

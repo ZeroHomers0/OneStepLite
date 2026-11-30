@@ -57,6 +57,8 @@ files = {
 import java.util.*;
 public class WorkspaceHost {
  static int checks;
+ static class SideActions {void releaseAll(){} void closeMenu(){}}
+ SideActions sideActions=new SideActions();
  final class Cells { void requestCompaction(){WorkspaceHost.this.requestCompaction();} } Cells cells=new Cells();
  static void check(boolean ok,String m){checks++;if(!ok)throw new AssertionError(m);}
  static class View {static final int VISIBLE=0,GONE=8;int layouts;void requestLayout(){layouts++;}

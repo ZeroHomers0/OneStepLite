@@ -353,6 +353,7 @@ final class WorkspaceResumeController {
                 && host.exits.canRetainBoundTasks();
         host.retainedExitSourceEpoch = keepBoundTasks ? host.sceneEpoch : -1;
         host.retainedOnExit = keepBoundTasks;
+        host.sideActions.releaseAll();
         host.sceneEpoch++;
         host.scene = WorkspaceHost.SUSPENDING;
         host.topPresentationHost.releaseTopExitWindow();
