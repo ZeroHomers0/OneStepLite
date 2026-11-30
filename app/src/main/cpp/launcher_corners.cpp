@@ -1,12 +1,16 @@
 #include "window_corner_curve.h"
 
 #include <android/log.h>
+#include <android/binder_ibinder.h>
+#include <android/binder_parcel.h>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <dlfcn.h>
 #include <jni.h>
+#include <link.h>
 #include <mutex>
 #include <string>
 
@@ -51,6 +55,49 @@ std::array<SurfaceFrame, 32> frames;
 size_t next_frame;
 int display_width, display_height;
 bool attempts_done;
+bool install_hooks(void* ui, void* gui, void* app);
+void configure(int width, int height);
+std::atomic<bool> native_workspace{false};
+std::atomic<int64_t> next_query{0};
+
+// Only the native launcher uses this query. A failed transaction has the same
+// effect as an inactive workspace.
+int64_t query_workspace() {
+    using FindService = AIBinder* (*)(const char*);
+    static void* library = dlopen("libbinder_ndk.so", RTLD_NOW | RTLD_NOLOAD);
+    static auto find = library ? reinterpret_cast<FindService>(
+            dlsym(library, "AServiceManager_checkService")) : nullptr;
+    if (!find) return 0;
+    AIBinder* binder = find("window");
+    if (!binder) return 0;
+    static AIBinder_Class* type = AIBinder_Class_define("android.view.IWindowManager",
+            [](void* value) { return value; }, [](void*) {},
+            [](AIBinder*, transaction_code_t, const AParcel*, AParcel*) -> binder_status_t {
+                return STATUS_UNKNOWN_TRANSACTION;
+            });
+    AParcel* input = nullptr;
+    AParcel* output = nullptr;
+    int64_t dimensions = 0;
+    if (AIBinder_associateClass(binder, type)
+            && AIBinder_prepareTransaction(binder, &input) == STATUS_OK
+            && AIBinder_transact(binder, 0x004f5343, &input, &output, 0) == STATUS_OK)
+        AParcel_readInt64(output, &dimensions);
+    if (input) AParcel_delete(input);
+    if (output) AParcel_delete(output);
+    AIBinder_decStrong(binder);
+    return dimensions;
+}
+
+void refresh_workspace() {
+    if (!native_workspace.load(std::memory_order_acquire)) return;
+    const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+    int64_t due = next_query.load(std::memory_order_relaxed);
+    if (now < due || !next_query.compare_exchange_strong(due, now + 80)) return;
+    const uint64_t dimensions = static_cast<uint64_t>(query_workspace());
+    std::lock_guard<std::mutex> lock(config_lock);
+    configure(static_cast<int>(dimensions >> 32), static_cast<int>(dimensions));
+}
 
 SurfaceFrame* find_frame(int id) {
     for (auto& frame : frames)
@@ -68,7 +115,7 @@ SurfaceFrame* remember_frame(int id) {
 
 const void* animation_leash(const void* target) {
     const void* leash = original_leash(target);
-    if (!enabled.load(std::memory_order_acquire) || !leash || !target) return leash;
+    if (!leash || !target) return leash;
     const int mode = target_mode(target);
     if ((mode != 0 && mode != 1) || task_id(target) <= 0) return leash;
     const void* config = window_config(target);
@@ -78,10 +125,16 @@ const void* animation_leash(const void* target) {
     const int id = layer_id(surface);
     const TargetBounds bounds = screen_bounds(target);
     if (id < 0 || bounds.absent != 0 || bounds.left != 0 || bounds.top != 0) return leash;
+    refresh_workspace();
     std::lock_guard<std::mutex> lock(config_lock);
     if (enabled.load(std::memory_order_relaxed)
             && bounds.right == display_width && bounds.bottom == display_height) remember_frame(id);
     return leash;
+}
+
+void refresh_startup(const void* surface) {
+    if (native_workspace.load(std::memory_order_relaxed)
+            && surface_name(surface) == "Pre startup opening leash") refresh_workspace();
 }
 
 SurfaceFrame* frame_for(const void* surface) {
@@ -94,9 +147,10 @@ SurfaceFrame* frame_for(const void* surface) {
 }
 
 void corner_radius(void* transaction, const void* leash, float x, float y) {
-    if (enabled.load(std::memory_order_acquire) && leash) {
+    if (leash && (enabled.load(std::memory_order_acquire) || native_workspace.load())) {
         const void* surface = native_surface(leash);
         if (surface) {
+            refresh_startup(surface);
             std::lock_guard<std::mutex> lock(config_lock);
             if (enabled.load(std::memory_order_relaxed)) {
                 if (SurfaceFrame* frame = frame_for(surface)) {
@@ -116,9 +170,10 @@ void corner_radius(void* transaction, const void* leash, float x, float y) {
 
 void transform(void* transaction, const void* leash, float xx, float xy, float yx, float yy) {
     original_matrix(transaction, leash, xx, xy, yx, yy);
-    if (!enabled.load(std::memory_order_acquire) || !leash) return;
+    if (!leash || !(enabled.load(std::memory_order_acquire) || native_workspace.load())) return;
     const void* surface = native_surface(leash);
     if (!surface) return;
+    refresh_startup(surface);
     float rx, ry;
     {
         std::lock_guard<std::mutex> lock(config_lock);
@@ -188,12 +243,85 @@ void configure(int width, int height) {
     display_width = width;
     display_height = height;
     enabled.store(original_leash && width > 0 && height > 0, std::memory_order_release);
+    __android_log_print(ANDROID_LOG_INFO, "OneStepLiteCorners",
+            "workspace corner viewport %dx%d", width, height);
+}
+
+struct LibraryProfile {
+    const char* suffix;
+    const char* build_id;
+    bool confirmed = false;
+};
+
+int match_profile(dl_phdr_info* image, size_t, void* argument) {
+    auto* profiles = static_cast<LibraryProfile*>(argument);
+    const char* file = std::strrchr(image->dlpi_name, '/');
+    file = file ? file + 1 : image->dlpi_name;
+    for (size_t i = 0; i < 3; ++i) {
+        auto& profile = profiles[i];
+        if (std::strcmp(file, profile.suffix) != 0) continue;
+        for (size_t j = 0; j < image->dlpi_phnum; ++j) {
+            const auto& header = image->dlpi_phdr[j];
+            if (header.p_type != PT_NOTE || header.p_memsz < sizeof(Elf64_Nhdr)) continue;
+            auto* note = reinterpret_cast<const uint8_t*>(image->dlpi_addr + header.p_vaddr);
+            const uint8_t* end = note + header.p_memsz;
+            while (static_cast<size_t>(end - note) >= sizeof(Elf64_Nhdr)) {
+                Elf64_Nhdr fields;
+                std::memcpy(&fields, note, sizeof(fields));
+                note += sizeof(fields);
+                const size_t name = (size_t{fields.n_namesz} + 3) & ~size_t{3};
+                const size_t value = (size_t{fields.n_descsz} + 3) & ~size_t{3};
+                if (name + value > static_cast<size_t>(end - note)) break;
+                if (fields.n_type == NT_GNU_BUILD_ID && fields.n_namesz == 4
+                        && std::memcmp(note, "GNU", 4) == 0 && fields.n_descsz == 16) {
+                    char id[33]{};
+                    for (size_t n = 0; n < 16; ++n) {
+                        constexpr char hex[] = "0123456789abcdef";
+                        id[n * 2] = hex[note[name + n] >> 4];
+                        id[n * 2 + 1] = hex[note[name + n] & 15];
+                    }
+                    profile.confirmed = std::strcmp(id, profile.build_id) == 0;
+                }
+                note += name + value;
+            }
+        }
+    }
+    return 0;
+}
+
+void install_native_launcher() {
+    std::lock_guard<std::mutex> lock(config_lock);
+    if (attempts_done) return;
+    LibraryProfile profiles[] = {
+            {"libhyper_os_ui_public.so", "a6c7eeb5fec3383a58b89d43166852b8"},
+            {"libgui.so", "f6dd399dd67ef40734d6a1444fea294a"},
+            {"libhyper_os_app_public.so", "362e177117f501df68db9b5be84ae82e"}};
+    dl_iterate_phdr(match_profile, profiles);
+    for (const auto& profile : profiles) if (!profile.confirmed) return;
+    void* handles[] = {ui_library.load(), gui_library.load(), app_library.load()};
+    bool opened[3]{};
+    for (size_t i = 0; i < 3; ++i) {
+        if (!handles[i]) {
+            handles[i] = dlopen(profiles[i].suffix, RTLD_NOW | RTLD_NOLOAD);
+            opened[i] = handles[i] != nullptr;
+        }
+    }
+    if (handles[0] && handles[1] && handles[2]) {
+        attempts_done = true;
+        const bool installed = install_hooks(handles[0], handles[1], handles[2]);
+        if (!installed) original_leash = nullptr;
+        native_workspace.store(installed, std::memory_order_release);
+        __android_log_print(ANDROID_LOG_INFO, "OneStepLiteCorners",
+                "native launcher corner hooks installed=%d", installed);
+    }
+    for (size_t i = 0; i < 3; ++i) if (opened[i]) dlclose(handles[i]);
 }
 }  // namespace
 
 void launcher_corner_api(Hook install, Unhook remove) {
     hook = install;
     unhook = remove;
+    install_native_launcher();
 }
 
 void launcher_corner_library_loaded(const char* name, void* handle) {
@@ -201,8 +329,10 @@ void launcher_corner_library_loaded(const char* name, void* handle) {
     const char* slash = std::strrchr(name, '/');
     const char* file = slash ? slash + 1 : name;
     if (std::strcmp(file, "libhyper_os_ui_public.so") == 0) ui_library.store(handle);
-    if (std::strcmp(file, "libgui.so") == 0) gui_library.store(handle);
-    if (std::strcmp(file, "libhyper_os_app_public.so") == 0) app_library.store(handle);
+    else if (std::strcmp(file, "libgui.so") == 0) gui_library.store(handle);
+    else if (std::strcmp(file, "libhyper_os_app_public.so") == 0) app_library.store(handle);
+    else if (std::strcmp(file, "libapp_launcher.so") != 0) return;
+    install_native_launcher();
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
