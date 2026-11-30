@@ -126,10 +126,23 @@ final class ZoomTransport {
             intent.putExtra(WorkspaceContract.EXTRA_OFFSET_X, offsetX);
             intent.addFlags(android.content.Intent.FLAG_RECEIVER_REGISTERED_ONLY);
             ctx.sendBroadcast(intent);
+            publishLauncherCorners(scale > 0f && scale < 1f);
             if (changed) log("zoom broadcast sent: " + command);
             lastBroadcastZoom = command;
         } catch (Throwable error) {
             log("zoom broadcast failed: " + error);
         }
+    }
+
+    private void publishLauncherCorners(boolean active) {
+        android.os.Bundle state = new android.os.Bundle();
+        if (active) state.putBinder("host", hostLease);
+        android.content.Intent intent = new android.content.Intent(Actions.WORKSPACE_CORNERS)
+                .setPackage(Packages.LAUNCHER)
+                .putExtra(WorkspaceContract.EXTRA_STATE, state)
+                .addFlags(android.content.Intent.FLAG_RECEIVER_REGISTERED_ONLY);
+        android.app.BroadcastOptions options =
+                android.app.BroadcastOptions.makeBasic().setShareIdentityEnabled(true);
+        ctx.sendBroadcast(intent, null, options.toBundle());
     }
 }

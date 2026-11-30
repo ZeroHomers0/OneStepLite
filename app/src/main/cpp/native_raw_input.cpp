@@ -2,10 +2,14 @@
 
 #include <android/log.h>
 #include <atomic>
+#include <cstdio>
 #include <jni.h>
 #include <link.h>
 #include <pthread.h>
 #include <unistd.h>
+
+void launcher_corner_api(int (*hook)(void*, void*, void**), int (*unhook)(void*));
+void launcher_corner_library_loaded(const char*, void*);
 
 namespace {
 using Hook = int (*)(void*, void*, void**);
@@ -125,10 +129,20 @@ OnLoaded native_init(const NativeAPIEntries* api) {
     __android_log_print(ANDROID_LOG_INFO, "OneStepLiteRawInput",
             "native_init entered uid=%d api_version=%u hook=%d", uid, api->version,
             api->hook_func != nullptr);
-    if (uid != 1000 || api->hook_func == nullptr) {
+    if (api->hook_func == nullptr) {
         __android_log_print(ANDROID_LOG_ERROR, "OneStepLiteRawInput",
                 "native_init rejected uid=%d hook=%d", uid, api->hook_func != nullptr);
         return nullptr;
+    }
+    if (uid != 1000) {
+        char process[32]{};
+        FILE* cmdline = std::fopen("/proc/self/cmdline", "r");
+        if (!cmdline) return nullptr;
+        const size_t count = std::fread(process, 1, sizeof(process) - 1, cmdline);
+        std::fclose(cmdline);
+        if (count == 0 || std::strcmp(process, "com.miui.home") != 0) return nullptr;
+        launcher_corner_api(api->hook_func, api->unhook_func);
+        return launcher_corner_library_loaded;
     }
     hook_function = api->hook_func;
     const int found = dl_iterate_phdr(find_and_hook, nullptr);

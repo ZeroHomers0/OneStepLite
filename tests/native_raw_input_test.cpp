@@ -1,4 +1,5 @@
 #include "../app/src/main/cpp/raw_dispatch_policy.h"
+#include "../app/src/main/cpp/window_corner_curve.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -65,6 +66,13 @@ void run(const onesteplite::Zoom& zoom, uint8_t* entry, bool remap,
 }  // namespace
 
 int main() {
+    using onesteplite::window_corner_factor;
+    check(window_corner_factor(.695f, .695f) == 1.f, "settled recent card keeps native radius");
+    check(onesteplite::close(window_corner_factor(.865f, .865f), .5f),
+            "opening and closing share one radius curve");
+    check(window_corner_factor(.998f, .998f) == 0.f, "main window is square before native handoff");
+    check(window_corner_factor(1.f, .7f) == 1.f, "both axes must fill the viewport");
+    check(window_corner_factor(NAN, 1.f) == 1.f, "invalid transforms preserve the native radius");
     alignas(8) uint8_t event[160]{};
     alignas(8) uint8_t entry[160]{};
     write<int32_t>(event, 0xc, 3);

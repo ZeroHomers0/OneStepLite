@@ -18,18 +18,21 @@ files={
 'android/os/Bundle.java':'package android.os;import java.util.*;public class Bundle {public Map<String,IBinder> binders=new HashMap<>();public void putBinder(String k,IBinder v){binders.put(k,v);}public IBinder getBinder(String k){return binders.get(k);}}',
 'android/Manifest.java':'package android;public class Manifest {public static class permission {public static final String WRITE_SECURE_SETTINGS="android.permission.WRITE_SECURE_SETTINGS";}}',
 'android/app/Activity.java':'package android.app;public class Activity {public static final int RESULT_OK=-1,RESULT_CANCELED=0;}',
+'android/app/BroadcastOptions.java':'package android.app;public class BroadcastOptions {public static BroadcastOptions makeBasic(){return new BroadcastOptions();}public BroadcastOptions setShareIdentityEnabled(boolean enabled){if(!enabled)throw new AssertionError();return this;}public android.os.Bundle toBundle(){return new android.os.Bundle();}}',
 'android/content/Context.java':'''package android.content;public class Context {
  public static final int RECEIVER_EXPORTED=2;public java.io.File files;public BroadcastReceiver receiver;public IntentFilter filter;
  public java.util.List<Intent> sent=new java.util.ArrayList<>(),ordered=new java.util.ArrayList<>();public boolean fail,ackLease,dropOrderedResult;
  public java.io.File getFilesDir(){return files;}public Object getContentResolver(){return this;}
  public void sendBroadcast(Intent i){if(fail)throw new IllegalStateException();sent.add(i);}
+ public Intent launcherCorners;public void sendBroadcast(Intent i,String permission,android.os.Bundle options){launcherCorners=i;}
  public void sendOrderedBroadcast(Intent i,String permission,BroadcastReceiver result,android.os.Handler handler,int code,String data,android.os.Bundle extras){ordered.add(i);if(result!=null&&!dropOrderedResult){result.resultCode=ackLease?android.app.Activity.RESULT_OK:code;result.onReceive(this,i);}}
  public void registerReceiver(BroadcastReceiver r,IntentFilter f,int flags){receiver=r;filter=f;}}''',
 'android/content/BroadcastReceiver.java':'package android.content;public abstract class BroadcastReceiver {public int resultCode;public int getResultCode(){return resultCode;}public void setResultCode(int c){resultCode=c;}public abstract void onReceive(Context c,Intent i);}',
 'android/content/Intent.java':'''package android.content;public class Intent {
  public static final String ACTION_SCREEN_ON="on",ACTION_SCREEN_OFF="off",ACTION_USER_PRESENT="present",ACTION_CLOSE_SYSTEM_DIALOGS="dialogs";
- public static final int FLAG_RECEIVER_REGISTERED_ONLY=1;String action;public int flags;public java.util.Map<String,Object> extras=new java.util.HashMap<>();
+ public static final int FLAG_RECEIVER_REGISTERED_ONLY=1;String action;public String target;public int flags;public java.util.Map<String,Object> extras=new java.util.HashMap<>();
  public Intent(String s){action=s;}public String getAction(){return action;}public String getStringExtra(String k){return (String)extras.get(k);}
+ public Intent setPackage(String name){target=name;return this;}
  public Intent putExtra(String k,Object v){extras.put(k,v);return this;}public Intent addFlags(int f){flags|=f;return this;}}''',
 'android/content/IntentFilter.java':'package android.content;public class IntentFilter {public java.util.List<String> actions=new java.util.ArrayList<>();public void addAction(String s){actions.add(s);}}',
 'android/provider/Settings.java':'''package android.provider;public class Settings {public static class Global {
@@ -82,6 +85,9 @@ public class EntryModulesRegression {
   check("1000|anim .75 600 100 300 at=99".equals(android.provider.Settings.Global.value),"settings retains leased animation request");
   Intent sent=c.sent.get(0);check((float)sent.extras.get("scale")==.75f&&(float)sent.extras.get("offsetY")==600,"broadcast carries same target geometry");
   check(sent.flags==Intent.FLAG_RECEIVER_REGISTERED_ONLY,"zoom broadcast cannot start stopped receivers");
+  check(Packages.LAUNCHER.equals(c.launcherCorners.target)
+      && ((android.os.Bundle)c.launcherCorners.extras.get(WorkspaceContract.EXTRA_STATE)).getBinder("host")!=null,
+      "only the existing launcher process receives the workspace lease");
   Path file=c.files.toPath().resolve("onesteplite-zoom");check(Files.readString(file).startsWith("anim .75"),"atomic-file fallback preserves original command");
   transport.publish(".75 600 100",1000);
   int writes=android.util.AtomicFile.writes;transport.publish(".75 600 100",1001);
@@ -97,6 +103,8 @@ public class EntryModulesRegression {
   check(Files.exists(file)&&android.util.AtomicFile.writes==writes+1,"missing fallback file is recreated despite command cache");
   c.sent.subList(1,c.sent.size()).clear();
   android.provider.Settings.Global.fail=true;transport.publish("1 0 0",1001);check(c.sent.size()==2&&Files.readString(file).equals("1 0 0"),"settings failure cannot suppress broadcast or file");
+  check(((android.os.Bundle)c.launcherCorners.extras.get(WorkspaceContract.EXTRA_STATE)).getBinder("host")==null,
+      "fullscreen exit revokes launcher corner ownership");
   android.provider.Settings.Global.fail=false;c.fail=true;transport.publish(".5 800 0",1002);check(Files.readString(file).equals(".5 800 0"),"broadcast failure cannot suppress atomic-file channel");
   c.fail=false;c.files=new java.io.File(args[0],"missing/child");transport.publish("1 0 0",1003);check(c.sent.size()==3,"file failure cannot suppress broadcast channel");
   Context stalled=new Context();stalled.files=new java.io.File(args[0],"stalled");stalled.files.mkdirs();stalled.ackLease=true;stalled.dropOrderedResult=true;var timed=new ZoomTransport(stalled,log::add);
@@ -143,6 +151,7 @@ paths.append(str(src/'Actions.java'))
 paths.append(str(src/'WorkspaceContract.java'))
 paths.append(str(src/'ProtocolVersion.java'))
 paths.append(str(src/'ZoomProtocol.java'))
+paths.append(str(src/'Packages.java'))
 paths.append(str(src/'TransitionBounds.java'))
 jdk=Path(os.environ['ONESTEPLITE_JAVA_BIN'])
 subprocess.run([str(jdk/'javac.exe'),'-encoding','UTF-8','--release','17','-d',str(out),*paths],check=True)

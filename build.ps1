@@ -71,7 +71,7 @@ $clang = Join-Path $SdkPath "ndk\$NdkVersion\toolchains\llvm\prebuilt\windows-x8
 if (-not (Test-Path -LiteralPath $clang)) { throw 'Install the documented Android NDK version.' }
 $common = @('--target=aarch64-linux-android28','-std=c++17','-O2','-fPIC','-fno-exceptions','-fno-rtti','-fvisibility=hidden','-static-libstdc++','-Wall','-Wextra','-Werror','-Wl,-z,max-page-size=16384')
 $native = Join-Path $out 'native\libonesteplite_raw.so'
-& $clang @common -shared (Join-Path $src 'cpp\native_raw_input.cpp') '-Wl,-z,defs' '-Wl,-z,relro,-z,now' -llog -ldl -lm -o $native
+& $clang @common -shared (Join-Path $src 'cpp\native_raw_input.cpp') (Join-Path $src 'cpp\launcher_corners.cpp') '-Wl,-z,defs' '-Wl,-z,relro,-z,now' -llog -ldl -lm -o $native
 if ($LASTEXITCODE -ne 0) { throw 'Native source compilation failed.' }
 & $clang @common (Join-Path $root 'tests\native_raw_input_test.cpp') -ldl -lm -o (Join-Path $out 'native\native-raw-selftest')
 if ($LASTEXITCODE -ne 0) { throw 'Native selftest source compilation failed.' }

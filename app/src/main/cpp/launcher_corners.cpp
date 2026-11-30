@@ -1,0 +1,234 @@
+#include "window_corner_curve.h"
+
+#include <android/log.h>
+#include <array>
+#include <atomic>
+#include <cstdint>
+#include <cstring>
+#include <dlfcn.h>
+#include <jni.h>
+#include <mutex>
+#include <string>
+
+namespace {
+using Hook = int (*)(void*, void*, void**);
+using Unhook = int (*)(void*);
+using Radius = void (*)(void*, const void*, float, float);
+using Matrix = void (*)(void*, const void*, float, float, float, float);
+using Pointer = const void* (*)(const void*);
+using Integer = int (*)(const void*);
+using Name = const std::string& (*)(const void*);
+
+struct TargetBounds {
+    uint8_t absent;
+    int left, top, right, bottom;
+};
+static_assert(sizeof(TargetBounds) == 20);
+using Bounds = TargetBounds (*)(const void*);
+
+struct SurfaceFrame {
+    int layer = -1;
+    float factor = 1.f;
+    float rx = 0, ry = 0;
+    bool has_radius = false;
+};
+
+Hook hook;
+Unhook unhook;
+Radius original_radius;
+Matrix original_matrix;
+Pointer original_leash;
+Pointer native_surface, window_config;
+Integer layer_id, target_mode, task_id, activity_type, window_mode;
+Name surface_name;
+Bounds screen_bounds;
+std::atomic<bool> enabled{false};
+std::atomic<void*> ui_library{nullptr};
+std::atomic<void*> gui_library{nullptr};
+std::atomic<void*> app_library{nullptr};
+std::mutex config_lock;
+std::array<SurfaceFrame, 32> frames;
+size_t next_frame;
+int display_width, display_height;
+bool attempts_done;
+
+SurfaceFrame* find_frame(int id) {
+    for (auto& frame : frames)
+        if (frame.layer == id) return &frame;
+    return nullptr;
+}
+
+SurfaceFrame* remember_frame(int id) {
+    if (SurfaceFrame* frame = find_frame(id)) return frame;
+    SurfaceFrame& frame = frames[next_frame++ % frames.size()];
+    frame = {};
+    frame.layer = id;
+    return &frame;
+}
+
+const void* animation_leash(const void* target) {
+    const void* leash = original_leash(target);
+    if (!enabled.load(std::memory_order_acquire) || !leash || !target) return leash;
+    const int mode = target_mode(target);
+    if ((mode != 0 && mode != 1) || task_id(target) <= 0) return leash;
+    const void* config = window_config(target);
+    if (!config || activity_type(config) != 1 || window_mode(config) != 1) return leash;
+    const void* surface = native_surface(leash);
+    if (!surface) return leash;
+    const int id = layer_id(surface);
+    const TargetBounds bounds = screen_bounds(target);
+    if (id < 0 || bounds.absent != 0 || bounds.left != 0 || bounds.top != 0) return leash;
+    std::lock_guard<std::mutex> lock(config_lock);
+    if (enabled.load(std::memory_order_relaxed)
+            && bounds.right == display_width && bounds.bottom == display_height) remember_frame(id);
+    return leash;
+}
+
+SurfaceFrame* frame_for(const void* surface) {
+    const int id = layer_id(surface);
+    if (id < 0) return nullptr;
+    if (SurfaceFrame* frame = find_frame(id)) return frame;
+    // The desktop pre-startup layer exists before Shell supplies a task target.
+    if (surface_name(surface) == "Pre startup opening leash") return remember_frame(id);
+    return nullptr;
+}
+
+void corner_radius(void* transaction, const void* leash, float x, float y) {
+    if (enabled.load(std::memory_order_acquire) && leash) {
+        const void* surface = native_surface(leash);
+        if (surface) {
+            std::lock_guard<std::mutex> lock(config_lock);
+            if (enabled.load(std::memory_order_relaxed)) {
+                if (SurfaceFrame* frame = frame_for(surface)) {
+                    frame->rx = x;
+                    frame->ry = y;
+                    frame->has_radius = std::isfinite(x) && std::isfinite(y) && x >= 0.f && y >= 0.f;
+                    if (frame->has_radius) {
+                        x *= frame->factor;
+                        y *= frame->factor;
+                    }
+                }
+            }
+        }
+    }
+    original_radius(transaction, leash, x, y);
+}
+
+void transform(void* transaction, const void* leash, float xx, float xy, float yx, float yy) {
+    original_matrix(transaction, leash, xx, xy, yx, yy);
+    if (!enabled.load(std::memory_order_acquire) || !leash) return;
+    const void* surface = native_surface(leash);
+    if (!surface) return;
+    float rx, ry;
+    {
+        std::lock_guard<std::mutex> lock(config_lock);
+        if (!enabled.load(std::memory_order_relaxed)) return;
+        SurfaceFrame* frame = frame_for(surface);
+        if (!frame) return;
+        const float factor = onesteplite::window_corner_factor(std::hypot(xx, yx), std::hypot(xy, yy));
+        if (factor == frame->factor) return;
+        frame->factor = factor;
+        if (!frame->has_radius) return;
+        rx = frame->rx * factor;
+        ry = frame->ry * factor;
+    }
+    // Some vendor paths stage radius before matrix. Correct it in the same
+    // transaction after both properties are known.
+    original_radius(transaction, leash, rx, ry);
+}
+
+void* symbol(void* library, const char* name) {
+    void* value = library ? dlsym(library, name) : nullptr;
+    return value ? value : dlsym(RTLD_DEFAULT, name);
+}
+
+template <class T> T resolve(void* library, const char* name) {
+    return reinterpret_cast<T>(symbol(library, name));
+}
+
+bool bind_symbols(void* ui, void* gui, void* app) {
+    native_surface = resolve<Pointer>(ui, "SurfaceControl_as_native_surface_control");
+    layer_id = resolve<Integer>(gui ? gui : ui, "_ZNK7android14SurfaceControl10getLayerIdEv");
+    surface_name = resolve<Name>(gui ? gui : ui, "_ZNK7android14SurfaceControl7getNameEv");
+    window_config = resolve<Pointer>(ui, "RemoteAnimationTarget_window_configuration");
+    target_mode = resolve<Integer>(ui, "RemoteAnimationTarget_mode");
+    task_id = resolve<Integer>(ui, "RemoteAnimationTarget_task_id");
+    activity_type = resolve<Integer>(app ? app : ui, "WindowConfiguration_get_activity_type");
+    window_mode = resolve<Integer>(app ? app : ui, "WindowConfiguration_get_windowing_mode");
+    screen_bounds = resolve<Bounds>(ui, "RemoteAnimationTarget_screen_space_bounds");
+    return native_surface && layer_id && surface_name && window_config && target_mode && task_id
+            && activity_type && window_mode && screen_bounds;
+}
+
+bool install_hooks(void* ui, void* gui, void* app) {
+    if (!hook || !unhook || !bind_symbols(ui, gui, app)) return false;
+    void* targets[] = {symbol(ui, "SurfaceControlTransaction_set_corner_radius"),
+                       symbol(ui, "SurfaceControlTransaction_set_matrix"),
+                       symbol(ui, "RemoteAnimationTarget_leash")};
+    if (!targets[0] || !targets[1] || !targets[2]) return false;
+    void* replacements[] = {reinterpret_cast<void*>(corner_radius),
+                           reinterpret_cast<void*>(transform),
+                           reinterpret_cast<void*>(animation_leash)};
+    void** originals[] = {reinterpret_cast<void**>(&original_radius),
+                          reinterpret_cast<void**>(&original_matrix),
+                          reinterpret_cast<void**>(&original_leash)};
+    for (size_t i = 0; i < 3; ++i) {
+        if (hook(targets[i], replacements[i], originals[i]) != 0) {
+            while (i > 0) unhook(targets[--i]);
+            return false;
+        }
+    }
+    return true;
+}
+
+void configure(int width, int height) {
+    if (display_width == width && display_height == height) return;
+    frames = {};
+    next_frame = 0;
+    display_width = width;
+    display_height = height;
+    enabled.store(original_leash && width > 0 && height > 0, std::memory_order_release);
+}
+}  // namespace
+
+void launcher_corner_api(Hook install, Unhook remove) {
+    hook = install;
+    unhook = remove;
+}
+
+void launcher_corner_library_loaded(const char* name, void* handle) {
+    if (!name || !handle) return;
+    const char* slash = std::strrchr(name, '/');
+    const char* file = slash ? slash + 1 : name;
+    if (std::strcmp(file, "libhyper_os_ui_public.so") == 0) ui_library.store(handle);
+    if (std::strcmp(file, "libgui.so") == 0) gui_library.store(handle);
+    if (std::strcmp(file, "libhyper_os_app_public.so") == 0) app_library.store(handle);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_io_github_zerohomers0_onesteplite_LauncherCorners_configureNative(
+        JNIEnv*, jclass, jint width, jint height) {
+    std::lock_guard<std::mutex> lock(config_lock);
+    if (!attempts_done && width > 0 && height > 0) {
+        void* local_ui = dlopen("libhyper_os_ui_public.so", RTLD_NOW | RTLD_NOLOAD);
+        void* local_gui = dlopen("libgui.so", RTLD_NOW | RTLD_NOLOAD);
+        void* local_app = dlopen("libhyper_os_app_public.so", RTLD_NOW | RTLD_NOLOAD);
+        if (!local_ui) local_ui = dlopen("/system_ext/lib64/libhyper_os_ui_public.so", RTLD_NOW | RTLD_NOLOAD);
+        if (!local_gui) local_gui = dlopen("/system/lib64/libgui.so", RTLD_NOW | RTLD_NOLOAD);
+        if (!local_app) local_app = dlopen("/system_ext/lib64/libhyper_os_app_public.so", RTLD_NOW | RTLD_NOLOAD);
+        void* ui = local_ui ? local_ui : ui_library.load();
+        void* gui = local_gui ? local_gui : gui_library.load();
+        void* app = local_app ? local_app : app_library.load();
+        attempts_done = ui != nullptr;
+        const bool installed = ui && install_hooks(ui, gui, app);
+        if (!installed) original_leash = nullptr;
+        if (local_app) dlclose(local_app);
+        if (local_gui) dlclose(local_gui);
+        if (local_ui) dlclose(local_ui);
+        if (attempts_done)
+            __android_log_print(ANDROID_LOG_INFO, "OneStepLiteCorners",
+                    "launcher corner hooks installed=%d", installed);
+    }
+    configure(width, height);
+    return original_leash ? JNI_TRUE : JNI_FALSE;
+}
