@@ -8,11 +8,13 @@ import java.util.List;
 /** Thread-safe bounded event ring with coalescing, timeout retention and abnormal post-window capture. */
 final class DiagnosticJournal {
     static final long MAX_AGE_MS = 10L * 60L * 1000L;
+    static final long MAX_ABNORMAL_AGE_MS = 24L * 60L * 60L * 1000L;
     private static final long NORMAL_COALESCE_MS = 1_000L;
     private static final long ABNORMAL_COALESCE_MS = 30_000L;
     private static final long ISSUE_WINDOW_MS = 5_000L;
 
     private final ArrayDeque<DiagnosticEvent> events = new ArrayDeque<>();
+    private final ArrayDeque<DiagnosticEvent> abnormalEvents = new ArrayDeque<>();
     private List<DiagnosticEvent> issueEvents = Collections.emptyList();
     private long issueWindowUntil;
     private long sequence;
@@ -21,11 +23,13 @@ final class DiagnosticJournal {
 
     synchronized DiagnosticEvent record(long uptimeMillis, long processGeneration,
             long sceneGeneration, long operation, DiagnosticsProtocol.Stage stage,
-            DiagnosticsProtocol.Result result, int durationMillis) {
+            DiagnosticsProtocol.Result result, DiagnosticsProtocol.Code code, int durationMillis) {
         DiagnosticEvent incoming = new DiagnosticEvent(++sequence, uptimeMillis, processGeneration,
-                sceneGeneration, operation, stage, result, durationMillis, 1);
+                sceneGeneration, operation, stage, result, code == null
+                        ? DiagnosticsProtocol.Code.NONE : code, durationMillis, 1);
         if (result.abnormal()) {
             abnormalCount++;
+            appendAbnormal(incoming, uptimeMillis);
             issueWindowUntil = Math.max(issueWindowUntil, uptimeMillis + ISSUE_WINDOW_MS);
         }
         prune(uptimeMillis);
@@ -41,7 +45,7 @@ final class DiagnosticJournal {
                 droppedCount++;
             }
         }
-        if (uptimeMillis <= issueWindowUntil) issueEvents = List.copyOf(events);
+        if (uptimeMillis <= issueWindowUntil) issueEvents = tailCopy(events, DiagnosticsProtocol.MAX_ISSUE_CONTEXT);
         return events.peekLast();
     }
 
@@ -51,9 +55,11 @@ final class DiagnosticJournal {
         long cutoff = cutoff(nowUptimeMillis);
         List<DiagnosticEvent> recent = pruneCopy(events, cutoff);
         List<DiagnosticEvent> issue = pruneCopy(issueEvents, cutoff);
+        List<DiagnosticEvent> abnormal = pruneCopy(abnormalEvents,
+                Math.max(0L, nowUptimeMillis - MAX_ABNORMAL_AGE_MS));
         return new DiagnosticSnapshot(DiagnosticsProtocol.SCHEMA_VERSION, role, pid,
-                processGeneration, generatedAtWallMillis, sceneGeneration, abnormalCount,
-                droppedCount, recent, issue);
+                processGeneration, generatedAtWallMillis, nowUptimeMillis, sceneGeneration,
+                abnormalCount, droppedCount, recent, issue, abnormal);
     }
 
     synchronized long revision() {
@@ -72,6 +78,23 @@ final class DiagnosticJournal {
         if (!issueEvents.isEmpty() && issueEvents.get(issueEvents.size() - 1).uptimeMillis() < cutoff) {
             issueEvents = Collections.emptyList();
         }
+        long abnormalCutoff = Math.max(0L, nowUptimeMillis - MAX_ABNORMAL_AGE_MS);
+        while (!abnormalEvents.isEmpty() && abnormalEvents.peekFirst().uptimeMillis() < abnormalCutoff) {
+            abnormalEvents.removeFirst();
+        }
+    }
+
+    private void appendAbnormal(DiagnosticEvent incoming, long nowUptimeMillis) {
+        DiagnosticEvent last = abnormalEvents.peekLast();
+        if (last != null && mergeable(last, incoming, nowUptimeMillis)) {
+            abnormalEvents.removeLast();
+            abnormalEvents.addLast(last.repeated(incoming.uptimeMillis(), incoming.durationMillis()));
+        } else {
+            abnormalEvents.addLast(incoming);
+        }
+        while (abnormalEvents.size() > DiagnosticsProtocol.MAX_ABNORMAL_EVENTS) {
+            abnormalEvents.removeFirst();
+        }
     }
 
     private static List<DiagnosticEvent> pruneCopy(Iterable<DiagnosticEvent> source, long cutoff) {
@@ -86,8 +109,20 @@ final class DiagnosticJournal {
         return Math.max(0L, nowUptimeMillis - MAX_AGE_MS);
     }
 
+    private static List<DiagnosticEvent> tailCopy(ArrayDeque<DiagnosticEvent> source, int limit) {
+        if (source.size() <= limit) return List.copyOf(source);
+        List<DiagnosticEvent> retained = new ArrayList<>(limit);
+        int skip = source.size() - limit;
+        for (DiagnosticEvent event : source) {
+            if (skip-- > 0) continue;
+            retained.add(event);
+        }
+        return retained;
+    }
+
     private static boolean mergeable(DiagnosticEvent previous, DiagnosticEvent next, long now) {
         if (previous.stage() != next.stage() || previous.result() != next.result()
+                || previous.code() != next.code()
                 || previous.sceneGeneration() != next.sceneGeneration()) return false;
         if (previous.operation() != 0 && next.operation() != 0
                 && previous.operation() != next.operation()) return false;

@@ -2,9 +2,11 @@ package io.github.zerohomers0.onesteplite;
 
 /** Stable, Android-free vocabulary for bounded runtime diagnostics. */
 final class DiagnosticsProtocol {
-    static final int SCHEMA_VERSION = 1;
+    static final int SCHEMA_VERSION = 2;
     static final int MAX_EVENTS = 192;
-    static final int MAX_SNAPSHOT_CHARS = 96 * 1024;
+    static final int MAX_ABNORMAL_EVENTS = 32;
+    static final int MAX_ISSUE_CONTEXT = 32;
+    static final int MAX_SNAPSHOT_CHARS = 112 * 1024;
     static final String CALL_APPEND = "append_diagnostics";
     static final String CALL_REPORT = "run_diagnostics";
     static final String EXTRA_SNAPSHOT = "snapshot";
@@ -42,6 +44,34 @@ final class DiagnosticsProtocol {
         SHARE,
         EXPORT,
         SYSTEM
+    }
+
+    /** Stable diagnostic codes: enough to identify the failing branch, never log text. */
+    enum Code {
+        NONE,
+        GENERAL_FAILURE,
+        GENERAL_TIMEOUT,
+        CAPABILITY_UNAVAILABLE,
+        HOOK_UNAVAILABLE,
+        SURFACE_UNAVAILABLE,
+        FRAME_TIMEOUT,
+        SCENE_CHANGED,
+        CAPACITY_LIMIT,
+        RECOVERY_RETAINED,
+        SWAP_REFUSED,
+        SWAP_NOT_IDLE,
+        SWAP_ROLE_UNCONFIRMED,
+        SWAP_BACKFILL_FAILED,
+        SWAP_COMMIT_TIMEOUT,
+        UNLOCK_GEOMETRY_APPLIED,
+        UNLOCK_GEOMETRY_NO_SNAPSHOT,
+        UNLOCK_GEOMETRY_STALE_SCENE,
+        UNLOCK_GEOMETRY_TUPLE_CHANGED,
+        UNLOCK_COMMIT_UNAVAILABLE,
+        LOCK_WINDOW_FAILED,
+        VIDEO_UNAVAILABLE,
+        VIDEO_TIMEOUT,
+        RESOURCE_RETRY_EXHAUSTED
     }
 
     enum Result {

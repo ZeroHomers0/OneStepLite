@@ -97,6 +97,7 @@ public class WorkspaceHost {
  static class Slot {int taskId;int windowMode=6;Object token=new Object(),controller=new Object();boolean occupied=true,parked,promoting;}
  static class LiveTask {LiveTask(Slot s){}}
  static final int ACTIVE=0,SUSPENDING=1,SUSPENDED=2,RESUMING=3,SLOT_COUNT=6;
+ static final long UNLOCK_GEOMETRY_GRACE_MS=1500L;long unlockGeometryGraceUntil,unlockGeometryGraceEpoch=-1;
  static WorkspaceHost sInstance;
  Queue main=new Queue();View root=new View(),topBar=new View();
  WindowManager wm=new WindowManager();WindowManager.LayoutParams lp=new WindowManager.LayoutParams();
@@ -121,6 +122,7 @@ public class WorkspaceHost {
  void confirmRetainedResume(long epoch,int attempt){throw new AssertionError("ordinary hidden resume in lock fixture");}
  void scheduleSideVisibilityRepair(Slot s){}void setMirrorLayerVisible(boolean value){mirror=value;}
  void setZoomState(boolean value){zoomed=value;}
+ void requestReassert(){reasserts++;}
  void writeZoom(boolean value){writeZoomLine(value?".75 620 0":"1 0 0",100);}
  void broadcastZoom(String command,long at){lastCommand=command;zooms++;}
  class ZoomTransport {void publish(String command,long at){broadcastZoom(command,at);}}

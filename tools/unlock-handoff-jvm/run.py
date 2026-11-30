@@ -95,6 +95,7 @@ import android.content.Context;import android.os.*;import android.view.SurfaceCo
 public class WorkspaceHost {
  static final int ACTIVE=2,RESUMING=1;static WorkspaceHost sInstance;Context ctx=new Context();Handler main=new Handler();
  boolean lockExitPending;int keyguardResumeIndex;static class Options {boolean keepOnLock=true;}Options workspaceOptions=new Options();boolean retainedGeometryConfirmed;boolean retainedForLock=true,keyguardWindowHidden=true,keyguardLocked=true,screenOn,workspaceEntering=true,zoomed;
+ static final long UNLOCK_GEOMETRY_GRACE_MS=1500L;long unlockGeometryGraceUntil,unlockGeometryGraceEpoch=-1;
  int scene=ACTIVE;long sceneEpoch=7,workspaceGeneration,zoomAnimUntil=800;float alpha;
  UnlockHandoff unlockHandoff;WorkspaceLayout layout=new WorkspaceLayout();Root root=new Root();int parents,closes;
  static class UnlockGeometryReplay {void capture(Transaction t,long e,float s,float x,float y){}}UnlockGeometryReplay unlockGeometryReplay=new UnlockGeometryReplay();

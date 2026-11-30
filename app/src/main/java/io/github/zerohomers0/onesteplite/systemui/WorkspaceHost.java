@@ -37,6 +37,7 @@ public final class WorkspaceHost {
     boolean taskCellsCovered;
     static final String TOP_TASK_STATE_ACTION = Actions.TOP_TASK_STATE;
     static final long SIDE_PROMOTION_TIMEOUT_MS = 3500L;
+    static final long UNLOCK_GEOMETRY_GRACE_MS = 1500L;
 
     static volatile WorkspaceHost sInstance;
     static WorkspaceHost currentInstance() { return sInstance; }
@@ -128,6 +129,8 @@ public final class WorkspaceHost {
     boolean retainedGeometryConfirmed;
     boolean retainedWindowPrepared;
     long retainedWindowGeneration;
+    volatile long unlockGeometryGraceUntil;
+    volatile long unlockGeometryGraceEpoch = -1L;
     volatile boolean keyguardWindowHidden;
     int keyguardResumeIndex = -1;
     volatile boolean retainedOnExit;

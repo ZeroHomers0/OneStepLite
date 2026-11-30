@@ -206,12 +206,14 @@ public final class SettingsActivity extends Activity {
                         : (value.snapshotAgeSeconds() / 60L) + " 分钟";
                 String message = "最近事件：" + value.events()
                         + "\n异常事件：" + value.abnormal()
+                        + "\n可追溯异常码：" + value.abnormalDetails()
                         + "\n进程来源：" + value.processes()
                         + "\n最近阶段：" + value.latestEvent()
                         + "\n缺失来源：" + missing
                         + "\n快照年龄：" + age
-                        + "\n保留：本地事件 10 分钟，最近跨进程快照 24 小时"
-                        + "\n\n仅保存诊断码、耗时和计数；不包含消息正文、"
+                        + "\n保留：常规事件 10 分钟，异常事件与跨进程快照 24 小时"
+                        + "\n快照记录构建标记、墙钟与 uptime，便于对齐多进程时间线"
+                        + "\n\n仅保存阶段、结果、诊断码、耗时和计数；不包含消息正文、"
                         + "任务标识、坐标或文件 URI。";
                 android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
                         .setTitle("运行诊断")

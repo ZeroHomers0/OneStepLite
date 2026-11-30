@@ -15,6 +15,8 @@ while depth:
 hooks = (src / 'WorkspaceRetainedSurfaceHooks.java').read_text(encoding='utf-8')
 admission = hooks[hooks.index('    boolean isUnlockGeometryTransition('):hooks.index('    private void trackRetainedSurfaces(')]
 files = {
+'android/os/SystemClock.java': r'''package android.os;
+public class SystemClock { public static long now=100000; public static long uptimeMillis(){return now;} }''',
 'android/os/Parcel.java': r'''package android.os;
 public class Parcel {
  public Object data;public boolean recycled;public static int live;
@@ -38,7 +40,7 @@ public class SurfaceControl {
  }
 }''',
 'io/github/zerohomers0/onesteplite/UnlockGeometryRegression.java': r'''package io.github.zerohomers0.onesteplite;
-import android.os.Parcel;import android.view.SurfaceControl.Transaction;import java.util.*;
+import android.os.Parcel;import android.os.SystemClock;import android.view.SurfaceControl.Transaction;import java.util.*;
 import de.robv.android.xposed.XposedHelpers;
 public class UnlockGeometryRegression {
  static int checks;static void check(boolean b,String m){checks++;if(!b)throw new AssertionError(m);}
@@ -53,9 +55,14 @@ public class UnlockGeometryRegression {
     check(finish.ops.get("task.scale")==.75f&&finish.ops.get("task.y")==620f,"late fullscreen cleanup won over committed geometry");
     check(finish.ops.get("statusbar.scale")==.75f,"correct independent status bar must remain unchanged while the task is repaired");
    }
-   for(int i=0;i<4;i++)try(Transaction finish=new Transaction().put("task.scale",1f)){
-    check(!replay.append(finish,i==0?8:7,i==1?.8f:.75f,i==2?1:0,i==3?621:620),"stale scene or geometry must not replay");
-    check(finish.ops.get("task.scale")==1f,"stale replay touched another scene");
+   try(Transaction finish=new Transaction().put("task.scale",1f)){
+    check(!replay.append(finish,8,.75f,0,620),"stale scene must not replay");
+    check(finish.ops.get("task.scale")==1f,"stale scene replay touched the transaction");
+   }
+   for(int i=1;i<4;i++)try(Transaction finish=new Transaction().put("task.scale",1f)){
+    UnlockGeometryReplay.Result result=replay.appendDetailed(finish,7,i==1?.8f:.75f,i==2?1:0,i==3?621:620);
+    check(result==UnlockGeometryReplay.Result.STALE_GEOMETRY,"geometry race must apply the authenticated snapshot");
+    check(finish.ops.get("task.scale")==.75f,"geometry race fell back to the fullscreen identity");
    }
   }
   check(Transaction.live==0&&Parcel.live==1,"snapshot must own only one Parcel, no native transactions");
@@ -94,9 +101,17 @@ public class UnlockGeometryRegression {
   check(hooks.isUnlockGeometryTransition(ordinary),"separate main transition before handoff begins");
   h.unlockHandoff=new Object();
   check(hooks.isUnlockGeometryTransition(ordinary),"separate main transition during handoff");
+  h.retainedForLock=false;h.unlockHandoff=null;h.unlockGeometryGraceEpoch=7;h.unlockGeometryGraceUntil=SystemClock.now+1500;
+  check(hooks.isUnlockGeometryTransition(ordinary),"late main transition after reveal uses the unlock grace");
+  var visibleUnfocused=new XposedHelpers.Info(0,List.of(new XposedHelpers.Change(
+      new XposedHelpers.Task(true,false,true,"main"))));
+  check(hooks.isUnlockGeometryTransition(visibleUnfocused),
+      "visible but not-yet-focused main transition is admitted during unlock");
+  SystemClock.now+=1501;
+  check(!hooks.isUnlockGeometryTransition(ordinary),"expired unlock grace cannot claim later transitions");
   for(var task:List.of(new XposedHelpers.Task(true,true,true,"side"),
                        new XposedHelpers.Task(false,true,true,"foreign"),
-                       new XposedHelpers.Task(true,false,true,"background"),
+                       new XposedHelpers.Task(true,false,false,"background"),
                        new XposedHelpers.Task(true,true,false,"hidden")))
    check(!hooks.isUnlockGeometryTransition(new XposedHelpers.Info(0,List.of(new XposedHelpers.Change(task)))),
          "unrelated task cannot own unlock geometry: "+task.token());
@@ -117,9 +132,11 @@ class WorkspaceHost {
   boolean isSideToken(Object token){return "side".equals(token);}
   boolean mainTaskVisible(Object t){return ((de.robv.android.xposed.XposedHelpers.Task)t).visible();}
  }
+ long unlockGeometryGraceUntil;long unlockGeometryGraceEpoch=-1;
  void reset(){root=new Object();layout=new Geometry();workspaceAnimator=mainSideAnimator=null;screenOn=zoomed=true;
- keyguardLocked=keyguardWindowHidden=workspaceEntering=false;sceneEpoch=7;scene=ACTIVE;}
- void log(String s){}void apply(Object t,List<Long> epochs){appendUnlockGeometry(t,epochs);}
+ keyguardLocked=keyguardWindowHidden=workspaceEntering=false;sceneEpoch=7;scene=ACTIVE;
+ unlockGeometryGraceUntil=0;unlockGeometryGraceEpoch=-1;}
+ static void log(String s){}void apply(Object t,List<Long> epochs){appendUnlockGeometry(t,epochs);}
  ACTUAL
 }'''.replace('ACTUAL', host[start:end]),
 'io/github/zerohomers0/onesteplite/WorkspaceRetainedSurfaceHooks.java': r'''package io.github.zerohomers0.onesteplite;

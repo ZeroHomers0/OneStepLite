@@ -3,6 +3,7 @@ package io.github.zerohomers0.onesteplite;
 import android.content.Context;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -12,7 +13,8 @@ import org.json.JSONObject;
 
 /** Views and exports user-initiated diagnostics without collecting content data. */
 final class DiagnosticExport {
-    record Summary(int events, long abnormal, int processes, String missingRoles, String latestEvent, long snapshotAgeSeconds) {}
+    record Summary(int events, long abnormal, int abnormalDetails, int processes,
+            String missingRoles, String latestEvent, long snapshotAgeSeconds) {}
 
     private DiagnosticExport() {}
 
@@ -21,6 +23,7 @@ final class DiagnosticExport {
             JSONObject report = new JSONObject(collect(context, false));
             JSONArray processes = report.optJSONArray("processes");
             int events = 0;
+            int abnormalDetails = 0;
             long abnormal = 0L;
             String latest = "none";
             long latestTime = -1L;
@@ -30,6 +33,8 @@ final class DiagnosticExport {
                     JSONObject process = processes.optJSONObject(i);
                     if (process == null) continue;
                     abnormal += process.optLong("abnormalCount", 0L);
+                    JSONArray abnormalRows = process.optJSONArray("abnormalEvents");
+                    if (abnormalRows != null) abnormalDetails += abnormalRows.length();
                     newestWallMillis = Math.max(newestWallMillis,
                             process.optLong("generatedAtWallMillis", 0L));
                     JSONArray rows = process.optJSONArray("events");
@@ -42,14 +47,16 @@ final class DiagnosticExport {
                         if (time >= latestTime) {
                             latestTime = time;
                             latest = event.optString("stage", "UNKNOWN") + "/"
-                                    + event.optString("result", "UNKNOWN");
+                                    + event.optString("result", "UNKNOWN") + "/"
+                                    + event.optString("code", "NONE");
                         }
                     }
                 }
             }
             long ageSeconds = newestWallMillis <= 0L ? -1L
                     : Math.max(0L, (System.currentTimeMillis() - newestWallMillis) / 1000L);
-            return new Summary(events, abnormal, processes == null ? 0 : processes.length(),
+            return new Summary(events, abnormal, abnormalDetails,
+                    processes == null ? 0 : processes.length(),
                     report.optJSONArray("missingRoles") == null ? ""
                             : report.optJSONArray("missingRoles").join(","), latest, ageSeconds);
         } catch (JSONException invalid) {
@@ -97,6 +104,8 @@ final class DiagnosticExport {
             JSONObject report = new JSONObject();
             report.put("schemaVersion", DiagnosticsProtocol.SCHEMA_VERSION);
             report.put("generatedAtWallMillis", System.currentTimeMillis());
+            report.put("generatedAtUptimeMillis", SystemClock.uptimeMillis());
+            report.put("buildMarker", BuildIdentity.RUNTIME_MARKER);
             JSONArray processes = new JSONArray();
             processes.put(new JSONObject(localSnapshot));
             report.put("processes", processes);

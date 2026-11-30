@@ -25,7 +25,11 @@ final class WorkspaceZoomSession {
         if (on) startWorkspaceHeartbeat();
         else if (workspaceHeartbeat != null) host.main.removeCallbacks(workspaceHeartbeat);
         if (!on && reassertZoom != null) { host.main.removeCallbacks(reassertZoom); reassertZoom = null; }
-        if (!on) host.unlockGeometryReplay.clear();
+        if (!on) {
+            host.unlockGeometryReplay.clear();
+            host.unlockGeometryGraceUntil = 0L;
+            host.unlockGeometryGraceEpoch = -1L;
+        }
         HostEntry.sHostZoomed=on;
         StatusBarSampling.geometryChanged();
         if (on) HotZoneGesture.suspend();

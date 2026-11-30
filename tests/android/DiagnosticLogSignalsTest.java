@@ -12,6 +12,14 @@ public final class DiagnosticLogSignalsTest {
         }
     }
 
+    private static void code(String message, DiagnosticsProtocol.Code expected) {
+        DiagnosticLogSignals.Signal value = DiagnosticLogSignals.classify("workspace", message, false);
+        checks++;
+        if (value == null || value.code() != expected) {
+            throw new AssertionError("diagnostic code missing: " + message + " -> " + value);
+        }
+    }
+
     public static void main(String[] args) {
         signal("entry", "systemui status bar hooks installed", DiagnosticsProtocol.Stage.MODULE_LOAD,
                 DiagnosticsProtocol.Result.OK);
@@ -29,6 +37,8 @@ public final class DiagnosticLogSignalsTest {
                 DiagnosticsProtocol.Stage.TASK_SWAP, DiagnosticsProtocol.Result.UNSUPPORTED);
         signal("workspace", "promotion failed for side task",
                 DiagnosticsProtocol.Stage.TASK_SWAP, DiagnosticsProtocol.Result.FAILED);
+        signal("workspace", "64 preflight refused: controller already active",
+                DiagnosticsProtocol.Stage.TASK_SWAP, DiagnosticsProtocol.Result.REJECTED);
         signal("workspace", "adoption confirmed same task slot=2",
                 DiagnosticsProtocol.Stage.TASK_BIND, DiagnosticsProtocol.Result.OK);
         signal("workspace", "keyguard privacy cleared",
@@ -49,6 +59,15 @@ public final class DiagnosticLogSignalsTest {
                 DiagnosticsProtocol.Stage.SCREENSHOT, DiagnosticsProtocol.Result.OK);
         signal("workspace", "image encode completed", DiagnosticsProtocol.Stage.IMAGE,
                 DiagnosticsProtocol.Result.OK);
+        code("single native swap unconfirmed; original side retained",
+                DiagnosticsProtocol.Code.SWAP_ROLE_UNCONFIRMED);
+        code("64 preflight refused: controller already active",
+                DiagnosticsProtocol.Code.SWAP_REFUSED);
+        code("unlock geometry replay tuple changed; applying authenticated snapshot",
+                DiagnosticsProtocol.Code.UNLOCK_GEOMETRY_TUPLE_CHANGED);
+        code("video playback timed out", DiagnosticsProtocol.Code.VIDEO_TIMEOUT);
+        code("retained surface skipped task=4: failed",
+                DiagnosticsProtocol.Code.SURFACE_UNAVAILABLE);
         signal("workspace", "portal drag started", DiagnosticsProtocol.Stage.DRAG,
                 DiagnosticsProtocol.Result.STARTED);
         signal("workspace", "share target delivery launched", DiagnosticsProtocol.Stage.DELIVERY,

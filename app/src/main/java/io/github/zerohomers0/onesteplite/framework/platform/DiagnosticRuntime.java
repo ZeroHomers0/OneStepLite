@@ -46,21 +46,32 @@ final class DiagnosticRuntime {
     }
 
     static void event(DiagnosticsProtocol.Stage stage, DiagnosticsProtocol.Result result) {
-        event(0L, stage, result, 0);
+        event(0L, stage, result, 0, DiagnosticsProtocol.Code.NONE);
+    }
+
+    static void event(DiagnosticsProtocol.Stage stage, DiagnosticsProtocol.Result result,
+            DiagnosticsProtocol.Code code) {
+        event(0L, stage, result, 0, code);
     }
 
     static void event(DiagnosticsProtocol.Stage stage, DiagnosticsProtocol.Result result,
             int durationMillis) {
-        event(0L, stage, result, durationMillis);
+        event(0L, stage, result, durationMillis, DiagnosticsProtocol.Code.NONE);
     }
 
     static void event(long operation, DiagnosticsProtocol.Stage stage,
             DiagnosticsProtocol.Result result, int durationMillis) {
+        event(operation, stage, result, durationMillis, DiagnosticsProtocol.Code.NONE);
+    }
+
+    static void event(long operation, DiagnosticsProtocol.Stage stage,
+            DiagnosticsProtocol.Result result, int durationMillis, DiagnosticsProtocol.Code code) {
         if (!enabled || stage == null || result == null) return;
         long uptime = SystemClock.uptimeMillis();
         long scene = SCENE.get();
         DiagnosticEvent event = JOURNAL.record(uptime, PROCESS_GENERATION, scene, operation,
-                stage, result, Math.max(0, durationMillis));
+                stage, result, code == null ? DiagnosticsProtocol.Code.NONE : code,
+                Math.max(0, durationMillis));
         if (event.abnormal()) publish(JOURNAL.snapshot(role, Process.myPid(),
                 PROCESS_GENERATION, System.currentTimeMillis(), scene, uptime));
     }

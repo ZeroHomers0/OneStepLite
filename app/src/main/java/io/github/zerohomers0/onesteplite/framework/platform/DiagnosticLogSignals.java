@@ -4,7 +4,8 @@ import android.os.SystemClock;
 
 /** Converts existing fixed lifecycle logs into bounded diagnostic events without retaining log text. */
 final class DiagnosticLogSignals {
-    record Signal(DiagnosticsProtocol.Stage stage, DiagnosticsProtocol.Result result) {}
+    record Signal(DiagnosticsProtocol.Stage stage, DiagnosticsProtocol.Result result,
+            DiagnosticsProtocol.Code code) {}
 
     private static final Object OPERATION_LOCK = new Object();
     private static final long[] ACTIVE_OPERATIONS =
@@ -47,7 +48,7 @@ final class DiagnosticLogSignals {
                 || signal.stage() == DiagnosticsProtocol.Stage.WORKSPACE_CLOSE)) {
             DiagnosticRuntime.bumpSceneGeneration();
         }
-        DiagnosticRuntime.event(operation, signal.stage(), signal.result(), duration);
+        DiagnosticRuntime.event(operation, signal.stage(), signal.result(), duration, signal.code());
         if (frameWorthy(signal.stage())) DiagnosticRuntime.requestFrameBurst();
         if (signal.result() == DiagnosticsProtocol.Result.OK && publishes(signal.stage())) {
             DiagnosticRuntime.requestNormalPublish();
@@ -65,7 +66,55 @@ final class DiagnosticLogSignals {
                 && result != DiagnosticsProtocol.Result.CANCELLED) {
             result = DiagnosticsProtocol.Result.FAILED;
         }
-        return new Signal(stage, result);
+        return new Signal(stage, result, code(message, result));
+    }
+
+    private static DiagnosticsProtocol.Code code(String message, DiagnosticsProtocol.Result result) {
+        if (contains(message, "unlock geometry", "authenticated main geometry")) {
+            if (contains(message, "appended", "applied")) return DiagnosticsProtocol.Code.UNLOCK_GEOMETRY_APPLIED;
+            if (contains(message, "no snapshot")) return DiagnosticsProtocol.Code.UNLOCK_GEOMETRY_NO_SNAPSHOT;
+            if (contains(message, "stale scene", "scene changed")) return DiagnosticsProtocol.Code.UNLOCK_GEOMETRY_STALE_SCENE;
+            if (contains(message, "tuple", "geometry changed", "unavailable"))
+                return DiagnosticsProtocol.Code.UNLOCK_GEOMETRY_TUPLE_CHANGED;
+        }
+        if (contains(message, "single native swap unconfirmed", "live Home promotion unconfirmed")
+                || (contains(message, "unconfirmed")
+                && contains(message, "swap", "promotion", "handoff")))
+            return DiagnosticsProtocol.Code.SWAP_ROLE_UNCONFIRMED;
+        if (contains(message, "swap backfill failed")) return DiagnosticsProtocol.Code.SWAP_BACKFILL_FAILED;
+        if (contains(message, "workspace or native transition still animating"))
+            return DiagnosticsProtocol.Code.SWAP_NOT_IDLE;
+        if (contains(message, "swap", "promotion", "handoff", "flip", "promote", "preflight")
+                && contains(message, "timeout", "timed out"))
+            return DiagnosticsProtocol.Code.SWAP_COMMIT_TIMEOUT;
+        if (contains(message, "swap", "promotion", "handoff", "flip", "promote", "preflight")
+                && contains(message, "refused", "rejected", "failed"))
+            return DiagnosticsProtocol.Code.SWAP_REFUSED;
+        if (contains(message, "unlock") && contains(message, "commit listener unavailable", "commit unavailable"))
+            return DiagnosticsProtocol.Code.UNLOCK_COMMIT_UNAVAILABLE;
+        if (contains(message, "lock window update failed")) return DiagnosticsProtocol.Code.LOCK_WINDOW_FAILED;
+        if (contains(message, "video") && contains(message, "timeout", "timed out"))
+            return DiagnosticsProtocol.Code.VIDEO_TIMEOUT;
+        if (contains(message, "video") && contains(message, "unavailable"))
+            return DiagnosticsProtocol.Code.VIDEO_UNAVAILABLE;
+        if (contains(message, "surface", "leash", "taskview")
+                && contains(message, "unavailable", "failed", "missing"))
+            return DiagnosticsProtocol.Code.SURFACE_UNAVAILABLE;
+        if (contains(message, "frame") && contains(message, "timeout", "timed out"))
+            return DiagnosticsProtocol.Code.FRAME_TIMEOUT;
+        if (contains(message, "hook") && contains(message, "unavailable", "missing"))
+            return DiagnosticsProtocol.Code.HOOK_UNAVAILABLE;
+        if (contains(message, "scene changed", "binding changed"))
+            return DiagnosticsProtocol.Code.SCENE_CHANGED;
+        if (contains(message, "capacity", "cap;", "cap "))
+            return DiagnosticsProtocol.Code.CAPACITY_LIMIT;
+        if (contains(message, "retained", "rollback"))
+            return DiagnosticsProtocol.Code.RECOVERY_RETAINED;
+        if (contains(message, "timeout", "timed out")) return DiagnosticsProtocol.Code.GENERAL_TIMEOUT;
+        if (contains(message, "unavailable", "unsupported", "no method", "missing"))
+            return DiagnosticsProtocol.Code.CAPABILITY_UNAVAILABLE;
+        if (result.abnormal()) return DiagnosticsProtocol.Code.GENERAL_FAILURE;
+        return DiagnosticsProtocol.Code.NONE;
     }
 
     private static DiagnosticsProtocol.Stage messageStage(String message) {
@@ -108,7 +157,8 @@ final class DiagnosticLogSignals {
         if (contains(message, "memory", "trim", "cache", "recycle", "release", "warmup",
                 "listener", "taskview", "surface", "capacity", "idle", "dormant"))
             return DiagnosticsProtocol.Stage.RESOURCE;
-        if (contains(message, "swap", "promotion", "handoff", "collect", "reorder", "replace"))
+        if (contains(message, "swap", "promotion", "handoff", "collect", "reorder", "replace",
+                "flip", "promote", "preflight"))
             return DiagnosticsProtocol.Stage.TASK_SWAP;
         if (contains(message, "adopt", "bind", "launch", "return task", "retained task",
                 "task token", "task profile"))

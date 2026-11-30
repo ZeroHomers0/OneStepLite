@@ -3,6 +3,7 @@ package io.github.zerohomers0.onesteplite;
 import android.content.Context;
 import android.os.Bundle;
 import android.os.Process;
+import android.os.SystemClock;
 import android.util.AtomicFile;
 import java.io.File;
 import java.io.FileInputStream;
@@ -18,7 +19,7 @@ import org.json.JSONObject;
 final class DiagnosticReportStore {
     private static final String FILE_NAME = "run-diagnostics.json";
     private static final long RETENTION_MS = 24L * 60L * 60L * 1000L;
-    private static final int MAX_FILE_BYTES = 256 * 1024;
+    private static final int MAX_FILE_BYTES = 512 * 1024;
     private static final Object LOCK = new Object();
 
     private DiagnosticReportStore() {}
@@ -74,6 +75,8 @@ final class DiagnosticReportStore {
             JSONObject report = new JSONObject();
             report.put("schemaVersion", DiagnosticsProtocol.SCHEMA_VERSION);
             report.put("generatedAtWallMillis", System.currentTimeMillis());
+            report.put("generatedAtUptimeMillis", SystemClock.uptimeMillis());
+            report.put("buildMarker", BuildIdentity.RUNTIME_MARKER);
             report.put("processes", processes);
             report.put("missingRoles", new JSONArray(missing));
             report.put("coverage", DiagnosticJson.coverage());

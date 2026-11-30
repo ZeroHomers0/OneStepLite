@@ -1,6 +1,7 @@
 package io.github.zerohomers0.onesteplite;
 
 import android.animation.ValueAnimator;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.WindowManager;
 import de.robv.android.xposed.XposedHelpers;
@@ -68,10 +69,19 @@ final class WorkspaceKeyguardController {
                 || host.workspaceEntering || host.workspaceAnimator != null || host.mainSideAnimator != null
                 || (host.scene != WorkspaceHost.ACTIVE && host.scene != WorkspaceHost.RESUMING)) return;
         try {
-            if (host.unlockGeometryReplay.append((android.view.SurfaceControl.Transaction) transaction,
-                    host.sceneEpoch, host.layout.mainScale, host.layout.mainOffsetX, host.layout.mainOffsetY))
+            UnlockGeometryReplay.Result replay = host.unlockGeometryReplay.appendDetailed(
+                    (android.view.SurfaceControl.Transaction) transaction, host.sceneEpoch,
+                    host.layout.mainScale, host.layout.mainOffsetX, host.layout.mainOffsetY);
+            if (replay == UnlockGeometryReplay.Result.STALE_GEOMETRY) {
+                WorkspaceHost.log("unlock geometry replay tuple changed; applying authenticated snapshot");
+            } else if (replay == UnlockGeometryReplay.Result.STALE_SCENE) {
+                WorkspaceHost.log("unlock geometry replay stale scene; skipped");
+            } else if (replay == UnlockGeometryReplay.Result.NO_SNAPSHOT) {
+                WorkspaceHost.log("unlock geometry replay failed: no snapshot");
+            } else {
                 WorkspaceHost.log("authenticated main geometry appended atomically to native unlock finish");
-        } catch (Throwable failure) { WorkspaceHost.log("native unlock geometry replay unavailable: " + failure); }
+            }
+        } catch (Throwable failure) { WorkspaceHost.log("unlock geometry replay failed: " + failure); }
     }
 
     boolean setKeyguardWindowHidden(boolean hidden) {
@@ -119,6 +129,7 @@ final class WorkspaceKeyguardController {
             host.unlockHandoff=null;
             if(!WorkspaceHost.isCurrentInstance(host)||host.sceneEpoch!=epoch||!host.retainedForLock||!EntryGuard.canOpen(host.ctx))return;
             host.retainedForLock=false;host.retainedGeometryConfirmed=false;
+            host.unlockGeometryGraceUntil=0L;host.unlockGeometryGraceEpoch=-1L;
             host.keyguardLocked=false;host.screenOn=true;host.keyguardResumeIndex=-1;
             host.zoomSession.setZoomState(false);
             setKeyguardWindowHidden(false); // Root remains GONE before changing window attributes.
@@ -133,6 +144,8 @@ final class WorkspaceKeyguardController {
         host.sideActions.releaseAll();
         host.unlockFinishGate.reset(host.sceneEpoch);
         host.unlockGeometryReplay.clear();
+        host.unlockGeometryGraceUntil = 0L;
+        host.unlockGeometryGraceEpoch = -1L;
         host.mainSide.cancelMainSideSwitch();
         host.retainedGeometryConfirmed = false;
         host.lockExitPending=false;
@@ -222,6 +235,9 @@ final class WorkspaceKeyguardController {
             return;
         }
         host.retainedForLock = false;
+        host.unlockGeometryGraceEpoch = host.sceneEpoch;
+        host.unlockGeometryGraceUntil = SystemClock.uptimeMillis()
+                + WorkspaceHost.UNLOCK_GEOMETRY_GRACE_MS;
         host.publishDesktopSideTasks();
         if (restore && host.root != null && (host.scene == WorkspaceHost.ACTIVE || host.scene == WorkspaceHost.RESUMING)) {
             final int resumeIndex = host.keyguardResumeIndex;

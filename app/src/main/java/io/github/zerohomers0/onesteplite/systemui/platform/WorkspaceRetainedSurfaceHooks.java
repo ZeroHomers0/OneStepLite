@@ -144,17 +144,33 @@ final class WorkspaceRetainedSurfaceHooks {
     }
 
     boolean isUnlockGeometryTransition(Object info) {
-        if (!host.retainedForLock && !host.zoomed) return false;
+        long now = android.os.SystemClock.uptimeMillis();
+        boolean grace = host.unlockGeometryGraceEpoch == host.sceneEpoch
+                && now < host.unlockGeometryGraceUntil;
+        if ((host.scene != WorkspaceHost.ACTIVE && host.scene != WorkspaceHost.RESUMING)
+                || (!host.retainedForLock && !grace)) return false;
         int flags = (Integer) XposedHelpers.callMethod(info, "getFlags");
-        if ((flags & KeyguardTransition.KEYGUARD_GOING_AWAY) != 0) return true;
-        // Shell can deliver the opening main task separately from keyguard.
-        if (!host.retainedForLock || (host.unlockHandoff == null && !EntryGuard.canOpen(host.ctx))) return false;
+        if ((flags & KeyguardTransition.KEYGUARD_GOING_AWAY) != 0) {
+            WorkspaceHost.log("unlock geometry transition marked keyguard retained="
+                    + host.retainedForLock + " grace=" + grace);
+            return true;
+        }
+        // Shell can deliver the opening main task separately from keyguard, including
+        // just after the retained Host frame. Keep the same authenticated replay alive
+        // for a bounded post-reveal window so its finish transaction cannot expose 1f.
+        if ((!host.retainedForLock && !grace)
+                || (host.retainedForLock && host.unlockHandoff == null && !EntryGuard.canOpen(host.ctx))) return false;
         for (Object change : (java.util.List<?>) XposedHelpers.callMethod(info, "getChanges")) {
             Object task = XposedHelpers.callMethod(change, "getTaskInfo");
             if (task != null && host.slotRegistry.ordinaryRoot(task, 1)
                     && !host.slotRegistry.isSideToken(XposedHelpers.getObjectField(task, "token"))
-                    && XposedHelpers.getBooleanField(task, "isFocused")
-                    && host.slotRegistry.mainTaskVisible(task)) return true;
+                    // During keyguard exit the visible main task can still be unfocused for
+                    // one transition. mainTaskVisible already applies the user/focus policy.
+                    && host.slotRegistry.mainTaskVisible(task)) {
+                WorkspaceHost.log("unlock geometry transition marked main retained="
+                        + host.retainedForLock + " grace=" + grace);
+                return true;
+            }
         }
         return false;
     }

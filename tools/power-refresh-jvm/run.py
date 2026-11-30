@@ -120,7 +120,7 @@ __WATCH__
   static final int ACTIVE=1;static Host sInstance;int scene=ACTIVE;boolean screenOn=true,keyguardLocked,lockExitPending,zoomed=true,flip;
   View root=new View();Object layout=new Object(),ctx;Queue main=new Queue();Rail topBar=new Rail();
   class Replay {void clear(){}}Replay unlockGeometryReplay=new Replay();
-  long zoomAnimUntil,lastWorkspaceRepair;Runnable workspaceHeartbeat,reassertZoom;WorkspaceSceneTracker sceneTracker=new WorkspaceSceneTracker();int carrierSlotIndex=-1,leashPocSlot=-1,writes,repairs;class Carriers{int leashPocSlot(){return -1;}}Carriers carriers=new Carriers();ZoomTransport zoomTransport=new ZoomTransport();
+  long zoomAnimUntil,lastWorkspaceRepair,unlockGeometryGraceUntil,unlockGeometryGraceEpoch=-1;Runnable workspaceHeartbeat,reassertZoom;WorkspaceSceneTracker sceneTracker=new WorkspaceSceneTracker();int carrierSlotIndex=-1,leashPocSlot=-1,writes,repairs;class Carriers{int leashPocSlot(){return -1;}}Carriers carriers=new Carriers();ZoomTransport zoomTransport=new ZoomTransport();
   class Slot {boolean carrier,occupied=true,promoting,taskVisible=true;int index=1;}
   static void log(String s){}
   Slot[] slots={new Slot()};Host(){sInstance=this;}

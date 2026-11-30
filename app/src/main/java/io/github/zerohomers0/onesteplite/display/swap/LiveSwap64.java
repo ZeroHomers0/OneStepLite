@@ -258,7 +258,10 @@ final class LiveSwap64 {
                     }
                 }));
             } catch (Throwable failure) { error[0] = failure; }
-            backend.await(() -> error[0] != null || (seen[0] && seen[1]) || (!restoring && cancelled), 900L,
+            // The WMS request itself is bounded at 1500 ms. A shorter local deadline
+            // misclassified slow HyperOS commit callbacks as an unconfirmed swap.
+            backend.await(() -> error[0] != null || (seen[0] && seen[1]) || (!restoring && cancelled),
+                    LiveSwapZoomProtocol.REQUEST_TIMEOUT_MS,
                     complete -> ready.accept(error[0] != null ? error[0]
                             : complete && seen[0] && seen[1] ? null : new IllegalStateException("layout/zoom commit timeout")));
         }

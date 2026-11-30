@@ -33,7 +33,10 @@ final class DiagnosticJson {
         coverage.put("excludedDetails", "APP_IME_SURFACEFLINGER");
         coverage.put("retentionHours", 24);
         coverage.put("memoryRetentionMinutes", 10);
-        coverage.put("historyModel", "LATEST_SNAPSHOT_PER_PROCESS");
+        coverage.put("abnormalRetentionHours", 24);
+        coverage.put("abnormalEventCapacity", DiagnosticsProtocol.MAX_ABNORMAL_EVENTS);
+        coverage.put("clockModel", "WALL_AND_UPTIME_PER_SNAPSHOT");
+        coverage.put("historyModel", "LATEST_SNAPSHOT_PER_PROCESS_WITH_ABNORMAL_HISTORY");
         return coverage;
     }
 
@@ -43,11 +46,14 @@ final class DiagnosticJson {
         DiagnosticsProtocol.Role role = DiagnosticsProtocol.Role.valueOf(value.getString("role"));
         List<DiagnosticEvent> events = events(value.getJSONArray("events"));
         JSONArray issueArray = value.optJSONArray("issueEvents");
+        JSONArray abnormalArray = value.optJSONArray("abnormalEvents");
         List<DiagnosticEvent> issue = issueArray == null ? List.of() : events(issueArray);
+        List<DiagnosticEvent> abnormal = abnormalArray == null ? List.of() : events(abnormalArray);
         return new DiagnosticSnapshot(schema, role, value.getInt("pid"),
                 value.getLong("processGeneration"), value.getLong("generatedAtWallMillis"),
-                value.getLong("sceneGeneration"), value.optLong("abnormalCount", 0L),
-                value.optLong("droppedCount", 0L), events, issue);
+                value.optLong("generatedAtUptimeMillis", 0L), value.getLong("sceneGeneration"),
+                value.optLong("abnormalCount", 0L), value.optLong("droppedCount", 0L),
+                events, issue, abnormal);
     }
 
     static JSONObject snapshot(DiagnosticSnapshot value) throws JSONException {
@@ -57,11 +63,13 @@ final class DiagnosticJson {
         out.put("pid", value.pid());
         out.put("processGeneration", value.processGeneration());
         out.put("generatedAtWallMillis", value.generatedAtWallMillis());
+        out.put("generatedAtUptimeMillis", value.generatedAtUptimeMillis());
         out.put("sceneGeneration", value.sceneGeneration());
         out.put("abnormalCount", value.abnormalCount());
         out.put("droppedCount", value.droppedCount());
         out.put("events", events(value.events()));
         out.put("issueEvents", events(value.issueEvents()));
+        out.put("abnormalEvents", events(value.abnormalEvents()));
         return out;
     }
 
@@ -77,6 +85,7 @@ final class DiagnosticJson {
                     event.optLong("operation", 0L),
                     DiagnosticsProtocol.Stage.valueOf(event.getString("stage")),
                     DiagnosticsProtocol.Result.valueOf(event.getString("result")),
+                    DiagnosticsProtocol.Code.valueOf(event.optString("code", "NONE")),
                     event.optInt("durationMillis", 0), Math.max(1, event.optInt("repeatCount", 1))));
         }
         return events;
@@ -93,6 +102,7 @@ final class DiagnosticJson {
             row.put("operation", event.operation());
             row.put("stage", event.stage().name());
             row.put("result", event.result().name());
+            row.put("code", event.code().name());
             row.put("durationMillis", event.durationMillis());
             row.put("repeatCount", event.repeatCount());
             out.put(row);
