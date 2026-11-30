@@ -16,7 +16,7 @@ final class DesktopLaunchBridge {
     static final String ACTION = Actions.DESKTOP_SIDE_TASKS;
     static final String LAUNCH = Actions.DESKTOP_ICON_LAUNCH;
     static final String PREPARE_TOP = Actions.PREPARE_TOP_VIEWPORT;
-    private static Registry current;
+    private static volatile Registry current;
     private static PendingTop pendingTop;
 
     private static final class PendingTop {
@@ -252,6 +252,12 @@ final class DesktopLaunchBridge {
                 return current == state && state.owner.isBinderAlive() ? state : null;
             }
         } catch (Throwable stale) { return null; }
+    }
+
+    /** Cheap geometry check before the input dispatcher enters the WMS lock. */
+    static boolean mayHitTop(float x, float y) {
+        Registry state = current;
+        return state != null && TopPointerFocus.contains(state.topInput, x, y);
     }
 
     /** Resolve only the current visible TOP registration for a physical pointer DOWN. */

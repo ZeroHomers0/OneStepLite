@@ -92,6 +92,9 @@ public class WordHoldRegression{
  h.liftCandidate=new Bundle();h.moveLiftCandidate(h.pointer);
  check(h.lifts==1,"a late text or image can use movement already observed after the hold");
  h=fresh();h.motion(move);check(!h.liftEligible,"scrolling before long press invalidates a later content offer");
+ h.motion(move);check(h.pointer==null,"continued scrolling does not retain another single-pointer snapshot");
+ two=new MotionEvent(2);two.count=2;h.motion(two);
+ check(h.pointer!=null&&h.fallbackJob!=null,"adding a second finger still enables the word fallback");
  h=fresh();h.window=new Object();h.startingDrag=true;h.motion(new MotionEvent(1));
  check(h.window==null&&!h.startingDrag&&h.pointer==null,"release retires a source waiting for its first frame");
  h=fresh();h.window=new Object();h.startingDrag=true;h.motion(move);

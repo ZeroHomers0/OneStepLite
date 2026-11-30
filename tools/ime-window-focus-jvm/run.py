@@ -92,7 +92,10 @@ public class DisplayContent{
 public class DesktopLaunchBridge{
  static final java.util.Map<Object,Lease> leases=new java.util.IdentityHashMap<>();
  static class Lease{boolean alive=true,fail;}
- static Object topTask;static Object topTaskAt(Object display,float x,float y){return x>=0&&x<1080&&y>=0&&y<622?topTask:null;}static boolean ownsTopTask(Object task){return task!=null&&task==topTask;}
+ static Object topTask;static int topLookups;
+ static boolean mayHitTop(float x,float y){return topTask!=null&&x>=0&&x<1080&&y>=0&&y<622;}
+ static Object topTaskAt(Object display,float x,float y){topLookups++;return mayHitTop(x,y)?topTask:null;}
+ static boolean ownsTopTask(Object task){return task!=null&&task==topTask;}
  static Object recentsLease(Object task){return leases.get(task);}
  static boolean recentsLeaseAlive(Object value){Lease lease=(Lease)value;if(lease.fail)throw new IllegalStateException("lease read failure");return lease.alive;}
 }''',
@@ -205,7 +208,9 @@ public class ImeWindowFocusTest{
   var dispatcher=new PointerEventDispatcher();var event=new android.view.MotionEvent();d.mFocusedApp=mainApp;d.mCurrentFocus=main;
   XposedHelpers.invoke(dispatcher,"onInputEvent",new Class<?>[]{android.view.MotionEvent.class},event);check(d.mFocusedApp==upperApp&&d.mCurrentFocus==upper,"native pointer DOWN failed TOP focus before edge back");
   check(d.localFocusDisplay==-1,"local pointer update preselected default display and skipped native focus scan");
-  d.mFocusedApp=mainApp;d.mCurrentFocus=main;event.y=700;XposedHelpers.invoke(dispatcher,"onInputEvent",new Class<?>[]{android.view.MotionEvent.class},event);check(d.mFocusedApp==mainApp,"main pointer stole TOP focus");
+  int lookups=DesktopLaunchBridge.topLookups;
+  d.mFocusedApp=mainApp;d.mCurrentFocus=main;event.y=700;XposedHelpers.invoke(dispatcher,"onInputEvent",new Class<?>[]{android.view.MotionEvent.class},event);
+  check(d.mFocusedApp==mainApp&&DesktopLaunchBridge.topLookups==lookups,"main pointer never enters the locked TOP lookup");
   event.y=300;event.action=1;XposedHelpers.invoke(dispatcher,"onInputEvent",new Class<?>[]{android.view.MotionEvent.class},event);check(d.mFocusedApp==mainApp,"UP selected TOP");event.action=0;
   event.count=2;XposedHelpers.invoke(dispatcher,"onInputEvent",new Class<?>[]{android.view.MotionEvent.class},event);check(d.mFocusedApp==mainApp,"secondary pointer selected TOP");event.count=1;
   event.display=1;XposedHelpers.invoke(dispatcher,"onInputEvent",new Class<?>[]{android.view.MotionEvent.class},event);check(d.mFocusedApp==mainApp,"foreign display selected TOP");event.display=0;

@@ -124,8 +124,10 @@ final class PortalSource implements AutoCloseable {
         if(event.getPointerCount()>2)validGesture=false;
         if(event.getActionMasked()==MotionEvent.ACTION_UP || event.getActionMasked()==MotionEvent.ACTION_CANCEL
                 || event.getActionMasked()==MotionEvent.ACTION_POINTER_UP)return;
+        if(action==MotionEvent.ACTION_MOVE && event.getPointerCount()==1
+                && !liftEligible && liftCandidate==null)return;
         if(validGesture && event.isFromSource(android.view.InputDevice.SOURCE_TOUCHSCREEN))pointer=MotionEvent.obtainNoHistory(event);
-        if(action==MotionEvent.ACTION_MOVE)moveLiftCandidate(event);
+        if(action==MotionEvent.ACTION_MOVE && (liftEligible || liftCandidate!=null))moveLiftCandidate(event);
         if(event.getPointerCount()==2 && !fallbackIssued && pendingWords==null && selection==null && live()){
             fallbackIssued=true;fallbackX=event.getRawX();fallbackY=event.getRawY();
             int token=generation;

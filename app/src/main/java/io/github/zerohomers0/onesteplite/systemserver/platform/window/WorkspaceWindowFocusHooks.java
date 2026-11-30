@@ -25,11 +25,12 @@ final class WorkspaceWindowFocusHooks {
                             || event.getPointerCount() != 1
                             || !event.isFromSource(android.view.InputDevice.SOURCE_TOUCHSCREEN)) return;
                     try {
+                        float x = event.getRawX(), y = event.getRawY();
+                        if (!DesktopLaunchBridge.mayHitTop(x, y)) return;
                         if (!Integer.valueOf(0).equals(XposedHelpers.callMethod(event, "getDisplayId"))) return;
                         synchronized (target.globalLock) {
                             if (!zoomed.getAsBoolean() || zoomTarget.get() != target) return;
-                            Object task = DesktopLaunchBridge.topTaskAt(
-                                    target.display, event.getRawX(), event.getRawY());
+                            Object task = DesktopLaunchBridge.topTaskAt(target.display, x, y);
                             if (TopPointerFocus.select(task, target.display,
                                     DesktopLaunchBridge::ownsTopTask))
                                 log.accept("workspace TOP pointer selected native back/IME focus");

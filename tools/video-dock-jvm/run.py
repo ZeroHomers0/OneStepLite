@@ -8,6 +8,7 @@ shared=next(ast.literal_eval(n.value) for n in tree.body if isinstance(n,ast.Ass
 files={k:v for k,v in shared.items() if k in ['android/graphics/Rect.java','android/Manifest.java']}
 files['android/graphics/Rect.java']=files['android/graphics/Rect.java'].replace('public int width()', 'public Rect(Rect r){this(r.left,r.top,r.right,r.bottom);}public int width()')
 files.update({
+'android/os/SystemClock.java':'package android.os;public class SystemClock {public static long now;public static long uptimeMillis(){return now;}}',
 'android/graphics/Point.java':'package android.graphics;public class Point {public int x,y;public Point(){}public Point(Point p){x=p.x;y=p.y;}public void offset(int dx,int dy){x+=dx;y+=dy;}}',
 'android/os/RemoteException.java':'package android.os;public class RemoteException extends Exception {}',
 'android/os/Parcelable.java':'package android.os;public interface Parcelable {}',
@@ -55,9 +56,24 @@ public class VideoDockRegression {
  Intent message(String action){return new Intent(action).putExtra("owner",owner).putExtra("identity",new PendingIntent());}
  void open(){context.receiver.onReceive(context,message(VideoDock.HOST).putExtra("sequence",seq++).putExtra("surface",host).putExtra("width",1080).putExtra("height",600).putExtra("active",true));}
  void prepare()throws Exception{synchronized(wms.mGlobalLock){invoke(dock,"prepare");}}
+ void frame()throws Exception{
+  synchronized(wms.mGlobalLock){
+   var frame=VideoDock.class.getDeclaredField("preparingFrame");frame.setAccessible(true);frame.setBoolean(dock,true);
+   try{invoke(dock,"prepare");}finally{frame.setBoolean(dock,false);}
+  }
+ }
  boolean embedded()throws Exception{return field(dock,"source")!=null;}
  void command(String cmd)throws Exception{context.receiver.onReceive(context,message(VideoDock.COMMAND).putExtra("command",cmd).putExtra("source",(Long)field(dock,"sourceId")));}
  public static void main(String[]args)throws Exception{
+  var discovery=new VideoDockRegression();discovery.open();
+  discovery.wms.mRoot.display.tasks.add(new Task());discovery.frame();
+  check(!discovery.embedded(),"empty discovery is not repeated on the next surface pass");
+  android.os.SystemClock.now+=250;discovery.frame();
+  check(discovery.embedded(),"a new source is discovered after the retry interval");
+  EntryGuard.allowed=false;discovery.frame();
+  check(!discovery.embedded(),"an owned source still returns immediately on lock");
+  EntryGuard.allowed=true;discovery.open();
+  check(discovery.embedded(),"a host event discovers immediately during the frame cooldown");
   var media=new VideoDockRegression();var player=new MediaController();media.context.media.players.add(player);media.open();
   Handler worker=(Handler)field(media.dock,"handler");worker.drain();
   check(media.context.media.adds==1&&player.registers==1&&worker.lastDelay==30000L,"media observers replace fast polling with a 30 second watchdog");

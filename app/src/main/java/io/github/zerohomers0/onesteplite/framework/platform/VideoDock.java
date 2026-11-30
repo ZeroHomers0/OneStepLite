@@ -58,6 +58,8 @@ final class VideoDock {
     private long sequence=-1,sourceId;
     private volatile boolean active;
     private boolean preparingFrame;
+    private static final long SOURCE_SCAN_RETRY_MS = 250L;
+    private long nextSourceScanAt;
     private boolean fill;
     private int hostUid=-1;
     private final Binder releaseToken=new Binder(){
@@ -281,11 +283,16 @@ final class VideoDock {
     }
     private Object display(){Object root=field(service,"mRoot");return call(root,"getDisplayContent",0);}
     private void prepare() {
+        // Empty, frame-driven passes need neither a window scan nor an admission check.
+        // Pending native ownership must still be restored on the next pass.
+        if(preparingFrame && source==null && dock==null && suppressedSurfaces.isEmpty()
+                && android.os.SystemClock.uptimeMillis()<nextSourceScanAt)return;
         Object display=display();if(display==null)return;
         if(!active||owner==null||!owner.isBinderAlive()||host==null||!host.isValid()
                 ||!inputReady||!EntryGuard.canOpen(context)) {restore();publish();return;}
         if(source!=null&&!eligible(source.container,source.pip)&&!restore()){publish();return;}
         if(source==null){
+            nextSourceScanAt=android.os.SystemClock.uptimeMillis()+SOURCE_SCAN_RETRY_MS;
             Source found=find(display);
             if(found!=null)try{source=found;sourceId++;dock=newDock(host);inputHandles.clear();refreshInputHandles();requestInput(display);}
             catch(Throwable failure){restore();publish();return;}

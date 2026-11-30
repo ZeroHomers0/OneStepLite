@@ -37,7 +37,6 @@ final class SystemUiEntry {
         HookGuard.run("systemui application lifecycle",HostEntry::log,()->hookApplication(cl));
         HookGuard.run("systemui shell providers",HostEntry::log,()->hookShellProviders(cl));
         HookGuard.run("systemui recents wallpaper",HostEntry::log,()->hookRecentsWallpaper(cl));
-        HookGuard.run("systemui back diagnostics",HostEntry::log,()->hookBackGestureDiagnostics(cl));
         HookGuard.run("systemui transition bounds",HostEntry::log,()->hookTransitionBounds(cl));
     }
 
@@ -64,10 +63,6 @@ final class SystemUiEntry {
             sContext=context;Warmup.start(context,cl);installMemoryCallbacks(context);
             log("captured Context -> " + context);scheduleStart();
         }, HostEntry::log);
-    }
-
-    private static void hookBackGestureDiagnostics(ClassLoader cl) {
-        new BackGestureDiagnostics(() -> HostEntry.sHostZoomed,HostEntry::log).install(cl);
     }
 
     /**
