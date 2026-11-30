@@ -12,12 +12,20 @@ final class WorkspaceMotionSpec {
     static PathInterpolator interpolator() {return CURVE;}
 
     static float frameProgress(long start,long duration,float fallback) {
+        return frameProgress(start, duration, fallback, 0L);
+    }
+
+    static float frameProgress(long start,long duration,float fallback,long presentationLead) {
         if(start<=0 || duration<=0 || !ValueAnimator.areAnimatorsEnabled())return fallback;
         float scaledDuration=duration*ValueAnimator.getDurationScale();
         if(scaledDuration<=0)return fallback;
         // During a frame Android holds this clock at the display's vsync time.
-        long elapsed=AnimationUtils.currentAnimationTimeMillis()-start;
+        long elapsed=AnimationUtils.currentAnimationTimeMillis()-start+presentationLead;
         return CURVE.getInterpolation(Math.max(0f,Math.min(1f,elapsed/scaledDuration)));
+    }
+
+    static long entryPresentationLead(float refreshRate) {
+        return refreshRate >= 30f && refreshRate <= 240f ? Math.round(1_000f / refreshRate) : 0L;
     }
     static void start(ValueAnimator animator, long start, long duration) {
         animator.setDuration(duration);

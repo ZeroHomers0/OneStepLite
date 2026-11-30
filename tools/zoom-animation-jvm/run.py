@@ -85,7 +85,17 @@ public class ZoomAnimationRegression {
   check(sZoomAnimator.seek==300&&Math.abs(sZoomScale-.7f)<.001,"stale queue delivery cannot restart a full-duration animation");
   ValueAnimator.durationScale=1;SystemClock.now=1182;
   check(WorkspaceMotionSpec.frameProgress(1032,300,.2f)==.5f
-      && WorkspaceMotionSpec.frameProgress(1032,300,.8f)==.5f,"native and Host ignore different animator phases on the same display frame");
+      && WorkspaceMotionSpec.frameProgress(1032,300,.8f)==.5f,"native and exit Host ignore different animator phases on the same display frame");
+  for(float rate:new float[]{60f,90f,120f}){
+   long lead=WorkspaceMotionSpec.entryPresentationLead(rate);
+   float presented=WorkspaceMotionSpec.frameProgress(1032,300,.2f,lead);
+   SystemClock.now+=lead;
+   check(presented==WorkspaceMotionSpec.frameProgress(1032,300,.8f),
+       "entry Host samples the native geometry of its presentation frame");
+   SystemClock.now-=lead;
+  }
+  check(WorkspaceMotionSpec.entryPresentationLead(Float.NaN)==0
+      && WorkspaceMotionSpec.entryPresentationLead(0f)==0,"unknown refresh rate keeps the shared clock");
   SystemClock.now=1016;
   check(WorkspaceMotionSpec.frameProgress(1032,300,.8f)==0f,"frame before the shared start remains full size");
   SystemClock.now=1400;

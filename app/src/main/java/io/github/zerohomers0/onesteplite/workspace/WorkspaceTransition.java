@@ -12,13 +12,15 @@ final class WorkspaceTransition {
     private final TransitionSession session;
     private final ValueAnimator animator;
     private long startTime;
+    private long presentationLead;
 
     WorkspaceTransition(float from,float to,BooleanSupplier current,Consumer<Float> frame,Runnable complete) {
         session=new TransitionSession(current);
         animator=ValueAnimator.ofFloat(from,to);
         animator.addUpdateListener(value->{
             if(session.active()) {
-                float progress=WorkspaceMotionSpec.frameProgress(startTime,WorkspaceMotionSpec.DURATION_MS,value.getAnimatedFraction());
+                float progress=WorkspaceMotionSpec.frameProgress(startTime,WorkspaceMotionSpec.DURATION_MS,
+                        value.getAnimatedFraction(),presentationLead);
                 frame.accept(from+(to-from)*progress);
             }
         });
@@ -32,7 +34,11 @@ final class WorkspaceTransition {
     }
 
     ValueAnimator animator() {return animator;}
-    void start(long start) {startTime=start;WorkspaceMotionSpec.start(animator,start,WorkspaceMotionSpec.DURATION_MS);}
+    void start(long start, long lead) {
+        startTime=start;
+        presentationLead=lead;
+        WorkspaceMotionSpec.start(animator,start,WorkspaceMotionSpec.DURATION_MS);
+    }
 
     static RectF mainHole(float progress,int width,int height,float targetScale,
             float targetX,float targetY,float movingX,RectF out) {

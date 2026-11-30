@@ -201,7 +201,12 @@ final class WorkspaceWindowPresentation {
                     host.chrome.updateTopBarState();
                 });
         host.workspaceAnimator=transition.animator();
-        transition.start(host.workspaceZoomStart);
+        // The entry traversal's View buffer reaches the compositor after the WM
+        // surface update. Sample its presentation frame without moving completion.
+        var display = host.root == null ? null : host.root.getDisplay();
+        long lead = entering && display != null
+                ? WorkspaceMotionSpec.entryPresentationLead(display.getRefreshRate()) : 0L;
+        transition.start(host.workspaceZoomStart, lead);
     }
 
     Rect workspaceCellCrop(Slot slot) {

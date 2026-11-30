@@ -63,7 +63,7 @@ methods=(methods.replace('memory.schedule()','scheduleDormantTrim()').replace('m
     .replace('windowLayout.','').replace('WorkspaceNativeHooks.getSurfaceField','getSurfaceField').replace('workspace.','').replace('WorkspaceHost.log','log').replace('WorkspaceHost::log','WorkspaceRegression::log'))
 
 files={
-'android/os/SystemClock.java':'package android.os;public class SystemClock {public static long uptimeMillis(){return 10000;}}',
+'android/os/SystemClock.java':'package android.os;public class SystemClock {public static long now=10000;public static long uptimeMillis(){return now;}}',
 'android/animation/Animator.java':'package android.animation;public class Animator {}',
 'android/animation/AnimatorListenerAdapter.java':'package android.animation;public class AnimatorListenerAdapter {public void onAnimationCancel(Animator a){}public void onAnimationEnd(Animator a){}}',
 'android/animation/ValueAnimator.java':r'''package android.animation;
@@ -71,7 +71,7 @@ import java.util.*;import java.util.function.*;public class ValueAnimator extend
  float from,to,value;List<Consumer<ValueAnimator>>updates=new ArrayList<>();List<AnimatorListenerAdapter>listeners=new ArrayList<>();
  public static ValueAnimator ofFloat(float...f){ValueAnimator v=new ValueAnimator();v.from=f[0];v.to=f[1];v.value=v.from;return v;}
  public long delay;public void setStartDelay(long d){delay=d;}public void setCurrentPlayTime(long t){tick(t/300f);}public void setDuration(long d){}public void setInterpolator(Object i){}public void addUpdateListener(Consumer<ValueAnimator>u){updates.add(u);}public void addListener(AnimatorListenerAdapter l){listeners.add(l);}
- private float fraction;public static boolean areAnimatorsEnabled(){return true;}public static float getDurationScale(){return 0;}
+ private float fraction;public static float durationScale;public static boolean areAnimatorsEnabled(){return true;}public static float getDurationScale(){return durationScale;}
  public Object getAnimatedValue(){return value;}public float getAnimatedFraction(){return fraction;}public void tick(float p){fraction=p;value=from+(to-from)*p;for(var u:updates)u.accept(this);}public void start(){tick(0f);}
  public void cancel(){for(var l:listeners)l.onAnimationCancel(this);for(var l:listeners)l.onAnimationEnd(this);}public void end(){tick(1f);for(var l:listeners)l.onAnimationEnd(this);}
 }''',
@@ -105,6 +105,8 @@ public class WorkspaceRegression {
  static class View {interface OnAttachStateChangeListener {void onViewAttachedToWindow(View v);void onViewDetachedFromWindow(View v);}OnAttachStateChangeListener listener;void addOnAttachStateChangeListener(OnAttachStateChangeListener l){listener=l;}void removeOnAttachStateChangeListener(OnAttachStateChangeListener l){if(listener==l)listener=null;}android.view.ViewGroup.LayoutParams params=new android.view.ViewGroup.LayoutParams();android.view.ViewGroup.LayoutParams getLayoutParams(){return params;}void setLayoutParams(android.view.ViewGroup.LayoutParams p){params=p;}Object getWindowToken(){return this;}static final int VISIBLE=0,GONE=8;float alpha=1,x,y,translationY;int contentCloses;Drawable background=new WallpaperCropDrawable();android.graphics.Rect clip;Drawable getBackground(){return background;}void setAlpha(float v){alpha=v;}void setX(float v){x=v;}void setY(float v){y=v;}void setTranslationY(float v){translationY=v;}void setClipBounds(android.graphics.Rect r){clip=r;}void invalidate(){}void setWorkspaceMainHole(android.graphics.RectF r){if(background instanceof WallpaperCropDrawable)((WallpaperCropDrawable)background).setMainHole(r);}void closeContentUi(){contentCloses++;}}
  static class Observer {Runnable frame;void registerFrameCommitCallback(Runnable r){frame=r;}}
  static class FrameLayout extends View {Observer observer=new Observer();boolean attached=true,hardware=true;int invalidates;
+  static class Display {float getRefreshRate(){return 120f;}}
+  Display getDisplay(){return new Display();}
   boolean isAttachedToWindow(){return attached;}boolean isHardwareAccelerated(){return hardware;}Observer getViewTreeObserver(){return observer;}void invalidate(){invalidates++;}void draw(){Runnable r=observer.frame;observer.frame=null;if(r!=null)r.run();}}
  static class Queue {List<Runnable>q=new ArrayList<>();void post(Runnable r){q.add(r);}void postDelayed(Runnable r,long d){q.add(r);}void flush(){while(!q.isEmpty())q.remove(0).run();}}
  static class Controller {SurfaceControl surface=new SurfaceControl();Object token=new Object();}
@@ -208,6 +210,16 @@ public class WorkspaceRegression {
   check(h.workspaceAnimator==null&&h.retainedHides==1&&h.returns==0&&h.parks==0,"authenticated hidden lock exit has no fade and no unnecessary task handback");
   h=new WorkspaceRegression();h.tabletTools=null;h.beginWorkspaceEntry(null);
   check(h.workspaceAlpha==0,"portrait workspace remains valid without a permanent tablet title");
+  android.animation.ValueAnimator.durationScale=1f;
+  android.os.SystemClock.now=10182;
+  h=new WorkspaceRegression();
+  h.playWorkspaceFade(true,0,null);
+  check(Math.abs(h.workspaceAlpha-158f/300f)<.0001f,"120Hz entry draws one presentation frame ahead");
+  h=new WorkspaceRegression();h.workspaceAlpha=1f;
+  h.playWorkspaceFade(false,0,null);
+  check(h.workspaceAlpha==.5f,"exit draws against the unshifted native geometry");
+  android.animation.ValueAnimator.durationScale=0f;
+  android.os.SystemClock.now=10000;
   for(boolean mainRight:new boolean[]{false,true}) {
    h=new WorkspaceRegression();h.layout.tabletLandscape=true;h.layout.mainOffsetX=mainRight?909:0;
    h.playWorkspaceFade(false,0,null);check(h.workspaceAnimator.delay==32,"Host shares the published monotonic start");
