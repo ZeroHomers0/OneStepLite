@@ -18,6 +18,7 @@ namespace {
 using Hook = int (*)(void*, void*, void**);
 using Unhook = int (*)(void*);
 using Radius = void (*)(void*, const void*, float, float);
+using MiRadius = void (*)(void*, const void*, const float*);
 using Matrix = void (*)(void*, const void*, float, float, float, float);
 using Pointer = const void* (*)(const void*);
 using Integer = int (*)(const void*);
@@ -35,11 +36,14 @@ struct SurfaceFrame {
     float factor = 1.f;
     float rx = 0, ry = 0;
     bool has_radius = false;
+    bool has_mi_radii = false;
+    std::array<float, 8> mi_radii{};
 };
 
 Hook hook;
 Unhook unhook;
 Radius original_radius;
+MiRadius original_mi_radius;
 Matrix original_matrix;
 Pointer original_leash;
 Pointer native_surface, window_config;
@@ -118,6 +122,11 @@ SurfaceFrame* remember_frame(int id) {
     return &frame;
 }
 
+bool startup_leash(const void* surface) {
+    const auto& name = surface_name(surface);
+    return name.compare(0, sizeof("Pre startup opening leash") - 1, "Pre startup opening leash") == 0;
+}
+
 const void* animation_leash(const void* target) {
     const void* leash = original_leash(target);
     if (!leash || !target) return leash;
@@ -132,14 +141,17 @@ const void* animation_leash(const void* target) {
     if (id < 0 || bounds.absent != 0 || bounds.left != 0 || bounds.top != 0) return leash;
     refresh_workspace();
     std::lock_guard<std::mutex> lock(config_lock);
-    if (enabled.load(std::memory_order_relaxed)
-            && bounds.right == display_width && bounds.bottom == display_height) remember_frame(id);
+    if (enabled.load(std::memory_order_relaxed) && !find_frame(id)
+            && bounds.right == display_width && bounds.bottom == display_height) {
+        remember_frame(id);
+        __android_log_print(ANDROID_LOG_DEBUG, "OneStepLiteCorners", "tracked app animation layer %d", id);
+    }
     return leash;
 }
 
 void refresh_startup(const void* surface) {
     if (native_workspace.load(std::memory_order_relaxed)
-            && surface_name(surface) == "Pre startup opening leash") refresh_workspace();
+            && startup_leash(surface)) refresh_workspace();
 }
 
 SurfaceFrame* frame_for(const void* surface) {
@@ -147,8 +159,41 @@ SurfaceFrame* frame_for(const void* surface) {
     if (id < 0) return nullptr;
     if (SurfaceFrame* frame = find_frame(id)) return frame;
     // The desktop pre-startup layer exists before Shell supplies a task target.
-    if (surface_name(surface) == "Pre startup opening leash") return remember_frame(id);
+    if (startup_leash(surface)) return remember_frame(id);
     return nullptr;
+}
+
+std::array<float, 8> scale_mi_radii(const std::array<float, 8>& radii, float factor) {
+    auto result = radii;
+    for (float& value : result) value *= factor;
+    return result;
+}
+
+void mi_corner_radii(void* transaction, const void* leash, const float* values) {
+    if (leash && values && (enabled.load(std::memory_order_acquire) || native_workspace.load())) {
+        const void* surface = native_surface(leash);
+        if (surface) {
+            refresh_startup(surface);
+            std::array<float, 8> adjusted;
+            bool apply = false;
+            {
+                std::lock_guard<std::mutex> lock(config_lock);
+                SurfaceFrame* frame = enabled.load(std::memory_order_relaxed) ? frame_for(surface) : nullptr;
+                if (frame) {
+                    std::copy_n(values, frame->mi_radii.size(), frame->mi_radii.begin());
+                    frame->has_mi_radii = std::all_of(frame->mi_radii.begin(), frame->mi_radii.end(),
+                            [](float value) { return std::isfinite(value) && value >= 0.f; });
+                    apply = frame->has_mi_radii;
+                    if (apply) adjusted = scale_mi_radii(frame->mi_radii, frame->factor);
+                }
+            }
+            if (apply) {
+                original_mi_radius(transaction, leash, adjusted.data());
+                return;
+            }
+        }
+    }
+    original_mi_radius(transaction, leash, values);
 }
 
 void corner_radius(void* transaction, const void* leash, float x, float y) {
@@ -180,6 +225,8 @@ void transform(void* transaction, const void* leash, float xx, float xy, float y
     if (!surface) return;
     refresh_startup(surface);
     float rx, ry;
+    bool has_radius, has_mi_radii;
+    std::array<float, 8> mi_radii;
     {
         std::lock_guard<std::mutex> lock(config_lock);
         if (!enabled.load(std::memory_order_relaxed)) return;
@@ -188,13 +235,16 @@ void transform(void* transaction, const void* leash, float xx, float xy, float y
         const float factor = onesteplite::window_corner_factor(std::hypot(xx, yx), std::hypot(xy, yy));
         if (factor == frame->factor) return;
         frame->factor = factor;
-        if (!frame->has_radius) return;
+        has_radius = frame->has_radius;
+        has_mi_radii = frame->has_mi_radii;
         rx = frame->rx * factor;
         ry = frame->ry * factor;
+        if (has_mi_radii) mi_radii = scale_mi_radii(frame->mi_radii, factor);
     }
     // Some vendor paths stage radius before matrix. Correct it in the same
     // transaction after both properties are known.
-    original_radius(transaction, leash, rx, ry);
+    if (has_radius) original_radius(transaction, leash, rx, ry);
+    if (has_mi_radii) original_mi_radius(transaction, leash, mi_radii.data());
 }
 
 void* symbol(void* library, const char* name) {
@@ -224,15 +274,18 @@ bool install_hooks(void* ui, void* gui, void* app) {
     if (!hook || !unhook || !bind_symbols(ui, gui, app)) return false;
     void* targets[] = {symbol(ui, "SurfaceControlTransaction_set_corner_radius"),
                        symbol(ui, "SurfaceControlTransaction_set_matrix"),
-                       symbol(ui, "RemoteAnimationTarget_leash")};
-    if (!targets[0] || !targets[1] || !targets[2]) return false;
+                       symbol(ui, "RemoteAnimationTarget_leash"),
+                       symbol(ui, "SurfaceControlTransaction_set_mi_corner_radii")};
+    for (const void* target : targets) if (!target) return false;
     void* replacements[] = {reinterpret_cast<void*>(corner_radius),
                            reinterpret_cast<void*>(transform),
-                           reinterpret_cast<void*>(animation_leash)};
+                           reinterpret_cast<void*>(animation_leash),
+                           reinterpret_cast<void*>(mi_corner_radii)};
     void** originals[] = {reinterpret_cast<void**>(&original_radius),
                           reinterpret_cast<void**>(&original_matrix),
-                          reinterpret_cast<void**>(&original_leash)};
-    for (size_t i = 0; i < 3; ++i) {
+                          reinterpret_cast<void**>(&original_leash),
+                          reinterpret_cast<void**>(&original_mi_radius)};
+    for (size_t i = 0; i < std::size(targets); ++i) {
         if (hook(targets[i], replacements[i], originals[i]) != 0) {
             while (i > 0) unhook(targets[--i]);
             return false;
