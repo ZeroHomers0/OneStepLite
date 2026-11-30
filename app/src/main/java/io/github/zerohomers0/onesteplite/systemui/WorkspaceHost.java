@@ -101,6 +101,8 @@ public final class WorkspaceHost {
     BroadcastReceiver wallpaperReceiver;
     UnlockHandoff unlockHandoff;
     final FinishTransactions<Long> keyguardTransactions = new FinishTransactions<>(16);
+    final FinishTransactions<WorkspaceRetainedSurfaceHooks.UnlockAnimationRoot> unlockAnimationStarts =
+            new FinishTransactions<>(16);
     final UnlockGeometryReplay unlockGeometryReplay = new UnlockGeometryReplay();
     final UnlockFinishGate unlockFinishGate = new UnlockFinishGate();
     final FinishTransactions<Long> unlockFinishTransactions = new FinishTransactions<>(16);

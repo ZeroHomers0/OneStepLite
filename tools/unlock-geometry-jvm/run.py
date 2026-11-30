@@ -14,7 +14,14 @@ while depth:
     depth += (host[end] == '{') - (host[end] == '}'); end += 1
 hooks = (src / 'WorkspaceRetainedSurfaceHooks.java').read_text(encoding='utf-8')
 admission = hooks[hooks.index('    boolean isUnlockGeometryTransition('):hooks.index('    private void trackRetainedSurfaces(')]
+animation_root = hooks[hooks.index('    record UnlockAnimationRoot('):hooks.index('    boolean isUnlockGeometryTransition(')]
 files = {
+'android/graphics/Point.java': r'''package android.graphics;
+public class Point {
+ public final int x,y;
+ public Point(int x,int y){this.x=x;this.y=y;}
+ public Point(Point point){this(point.x,point.y);}
+}''',
 'android/os/SystemClock.java': r'''package android.os;
 public class SystemClock { public static long now=100000; public static long uptimeMillis(){return now;} }''',
 'android/os/Parcel.java': r'''package android.os;
@@ -93,6 +100,50 @@ public class UnlockGeometryRegression {
   WorkspaceRetainedSurfaceHooks hooks=new WorkspaceRetainedSurfaceHooks(h);
   var main=new XposedHelpers.Task(true,true,true,"main");
   var ordinary=new XposedHelpers.Info(0,List.of(new XposedHelpers.Change(main)));
+  var opening=new XposedHelpers.Change(main,0,3,"area",null,0,0);
+  var area=new XposedHelpers.Change(null,1<<23,3,null,"area",0,0);
+  var wallpaper=new XposedHelpers.Change(null,2,4,null,null,0,0);
+  check(hooks.usesDetachedUnlockRoot(new XposedHelpers.Info(0x108,List.of(opening,area,wallpaper))),
+      "native application animation detached from its display area needs the workspace transform");
+  check(!hooks.usesDetachedUnlockRoot(new XposedHelpers.Info(0x108,List.of(area,wallpaper))),
+      "desktop-only transition keeps native animation geometry");
+  check(!hooks.usesDetachedUnlockRoot(new XposedHelpers.Info(0x108,List.of(opening))),
+      "standalone task may already inherit the display area's workspace transform");
+  var otherArea=new XposedHelpers.Change(null,1<<23,3,null,"other",0,0);
+  var otherDisplay=new XposedHelpers.Change(null,2,4,null,null,1,0);
+  var rotating=new XposedHelpers.Change(null,2,4,null,null,0,1);
+  var systemWindow=new XposedHelpers.Change(null,1<<16,4,null,null,0,0);
+  var side=new XposedHelpers.Change(new XposedHelpers.Task(true,true,true,"side"),0,3,"area",null,0,0);
+  for(var changes:List.of(List.of(opening,otherArea), List.of(opening,area,otherDisplay),
+      List.of(opening,area,rotating), List.of(opening,area,systemWindow), List.of(side,area),
+      List.of(opening,area,opening)))
+   check(!hooks.usesDetachedUnlockRoot(new XposedHelpers.Info(0x108,changes)),
+        "unrelated transition root must keep its native coordinate space");
+  check(!hooks.usesDetachedUnlockRoot(new XposedHelpers.Info(0,List.of(opening,area))),
+      "only keyguard exit may claim the temporary root");
+  check(!hooks.usesDetachedUnlockRoot(new XposedHelpers.Info(0x108,List.of(opening,area),2)),
+      "a multi-root transition may include unrelated display geometry");
+  h.retainedForLock=true;
+  var nativeStart=new XposedHelpers.Info(0x108,List.of(opening,area,wallpaper));
+  try(Transaction shell=new Transaction(); Transaction remote=new Transaction()){
+   hooks.trackUnlockAnimationRoot(nativeStart,shell);
+   remote.merge(shell);
+   h.unlockAnimationStarts.merge(remote,shell);
+   hooks.appendUnlockAnimationRoots(remote);
+   check(remote.ops.equals(Map.of("root.scale",.75f,"root.x",6f,"root.y",632f)),
+       "animation root composes the native origin with the workspace transform after a merge");
+   remote.ops.clear();hooks.appendUnlockAnimationRoots(remote);
+   check(remote.ops.isEmpty(),"a consumed start cannot write into a reused transaction");
+   hooks.trackUnlockAnimationRoot(nativeStart,shell);
+   hooks.invalidateUnlockAnimationRoots();
+   hooks.appendUnlockAnimationRoots(shell);
+   check(shell.ops.isEmpty(),"a relock invalidates the old animation root even in the same scene");
+   h.workspaceOptions.keepOnLock=false;
+   hooks.trackUnlockAnimationRoot(nativeStart,shell);
+   hooks.appendUnlockAnimationRoots(shell);
+   check(shell.ops.isEmpty(),"disabled restoration preserves the native fullscreen animation");
+  }
+  h.retainedForLock=false;
   check(!hooks.isUnlockGeometryTransition(ordinary),"ordinary transition outside retained unlock");
   h.retainedForLock=true;
   check(!hooks.isUnlockGeometryTransition(ordinary),"main change before authentication");
@@ -123,7 +174,10 @@ import java.util.*;
 class WorkspaceHost {
  static final int ACTIVE=2,RESUMING=1;Object root,workspaceAnimator,mainSideAnimator,unlockHandoff;
  boolean screenOn,keyguardLocked,keyguardWindowHidden,zoomed,workspaceEntering,retainedForLock;long sceneEpoch;int scene;
- static class Geometry {float mainScale=.75f,mainOffsetX=0,mainOffsetY=620;}Geometry layout;
+ WorkspaceLayout layout;
+ final FinishTransactions<WorkspaceRetainedSurfaceHooks.UnlockAnimationRoot> unlockAnimationStarts =
+      new FinishTransactions<>(16);
+ static class Options {boolean keepOnLock=true;} final Options workspaceOptions=new Options();
  final UnlockGeometryReplay unlockGeometryReplay=new UnlockGeometryReplay();WorkspaceHost(){reset();}
  boolean ctx;
  final Registry slotRegistry=new Registry();
@@ -133,31 +187,54 @@ class WorkspaceHost {
   boolean mainTaskVisible(Object t){return ((de.robv.android.xposed.XposedHelpers.Task)t).visible();}
  }
  long unlockGeometryGraceUntil;long unlockGeometryGraceEpoch=-1;
- void reset(){root=new Object();layout=new Geometry();workspaceAnimator=mainSideAnimator=null;screenOn=zoomed=true;
+ void reset(){root=new Object();layout=new WorkspaceLayout();workspaceAnimator=mainSideAnimator=null;screenOn=zoomed=true;
  keyguardLocked=keyguardWindowHidden=workspaceEntering=false;sceneEpoch=7;scene=ACTIVE;
  unlockGeometryGraceUntil=0;unlockGeometryGraceEpoch=-1;}
  static void log(String s){}void apply(Object t,List<Long> epochs){appendUnlockGeometry(t,epochs);}
  ACTUAL
 }'''.replace('ACTUAL', host[start:end]),
 'io/github/zerohomers0/onesteplite/WorkspaceRetainedSurfaceHooks.java': r'''package io.github.zerohomers0.onesteplite;
+import android.graphics.Point;
 import de.robv.android.xposed.XposedHelpers;
 class KeyguardTransition {static final int KEYGUARD_GOING_AWAY=0x100;}
 class EntryGuard {static boolean canOpen(boolean context){return context;}}
+class WorkspaceLayout {float mainScale=.75f,mainOffsetX=0,mainOffsetY=620;}
 class WorkspaceRetainedSurfaceHooks {
  final WorkspaceHost host;
+ private volatile long unlockAnimationGeneration;
  WorkspaceRetainedSurfaceHooks(WorkspaceHost host){this.host=host;}
  ACTUAL
-}'''.replace('ACTUAL', admission),
+}'''.replace('ACTUAL', animation_root.replace('private void trackUnlockAnimationRoot', 'void trackUnlockAnimationRoot')
+             .replace('private void appendUnlockAnimationRoots', 'void appendUnlockAnimationRoots') + admission),
 'de/robv/android/xposed/XposedHelpers.java': r'''package de.robv.android.xposed;
 import java.util.List;
 public class XposedHelpers {
  public record Task(boolean ordinary,boolean focused,boolean visible,String token){}
- public record Change(Task task){}
- public record Info(int flags,List<Change> changes){}
- public static Object callMethod(Object target,String name){return switch(name){
-  case "getFlags" -> ((Info)target).flags();
+ public record Change(Task task,int flags,int mode,String parent,String container,int display,int rotation){
+  public Change(Task task){this(task,0,0,null,null,0,0);}
+ }
+ public record Info(int flags,List<Change> changes,int roots){
+  public Info(int flags,List<Change> changes){this(flags,changes,1);}
+ }
+ public static Object callMethod(Object target,String name,Object... args){return switch(name){
+  case "getFlags" -> target instanceof Info info ? info.flags() : ((Change)target).flags();
   case "getChanges" -> ((Info)target).changes();
+  case "getRootCount" -> ((Info)target).roots();
   case "getTaskInfo" -> ((Change)target).task();
+  case "getStartDisplayId" -> 0;
+  case "getEndDisplayId" -> ((Change)target).display();
+  case "getStartRotation" -> 0;
+  case "getEndRotation" -> ((Change)target).rotation();
+  case "getMode" -> ((Change)target).mode();
+  case "getParent" -> ((Change)target).parent();
+  case "getContainer" -> ((Change)target).container();
+  case "getRoot", "getLeash" -> target;
+  case "getDisplayId" -> 0;
+  case "getOffset" -> new android.graphics.Point(8,16);
+  case "isValid" -> true;
+  case "setMatrix" -> ((android.view.SurfaceControl.Transaction)target).put("root.scale",(Float)args[1]);
+  case "setPosition" -> ((android.view.SurfaceControl.Transaction)target)
+      .put("root.x",(Float)args[1]).put("root.y",(Float)args[2]);
   default -> throw new AssertionError(name);
  };}
  public static Object getObjectField(Object target,String name){
@@ -172,6 +249,7 @@ paths=[]
 for name, body in files.items():
     p=out/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(body,encoding='utf-8');paths.append(str(p))
 paths.append(str(src/'UnlockGeometryReplay.java'))
+paths.append(str(src/'FinishTransactions.java'))
 jdk=Path(os.environ['ONESTEPLITE_JAVA_BIN'])
 subprocess.run([str(jdk/'javac.exe'),'-encoding','UTF-8','--release','17','-d',str(out),*paths],check=True)
 subprocess.run([str(jdk/'java.exe'),'-cp',str(out),'io.github.zerohomers0.onesteplite.UnlockGeometryRegression'],check=True)

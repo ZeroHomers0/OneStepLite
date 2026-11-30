@@ -1,5 +1,6 @@
 package io.github.zerohomers0.onesteplite;
 
+import android.graphics.Point;
 import android.view.View;
 import java.lang.reflect.Proxy;
 import java.util.concurrent.Executor;
@@ -11,6 +12,7 @@ import de.robv.android.xposed.XposedHelpers;
 final class WorkspaceRetainedSurfaceHooks {
     private static boolean surfaceHooksReady;
     private final WorkspaceHost host;
+    private volatile long unlockAnimationGeneration;
     private static final int MAX_OVERLAY_REFRESH_ATTEMPTS = 24;
     private Object surfaceObserver;
     private boolean overlayRefreshScheduled;
@@ -30,8 +32,10 @@ final class WorkspaceRetainedSurfaceHooks {
                 if (installed.size() < 3) throw new IllegalStateException("missing finish transaction hooks");
                 KeyguardTransition.installNativeStart(cl, (info, start) -> {
                     WorkspaceHost h = WorkspaceHost.currentInstance();
-                    if (h != null && h.retainedForLock && h.keyguardWindowHidden)
+                    if (h != null && h.retainedForLock && h.keyguardWindowHidden) {
                         h.keyguardTransactions.mark(start, java.util.Collections.singletonList(h.sceneEpoch));
+                        h.retainedSurfaces.trackUnlockAnimationRoot(info, start);
+                    }
                 });
                 surfaceHooksReady = true;
             } catch (Throwable error) {
@@ -53,6 +57,7 @@ final class WorkspaceRetainedSurfaceHooks {
                     h.nativeObservations.merge(p.thisObject, p.args[0]);
                     h.keyguardTransactions.merge(p.thisObject, p.args[0]);
                     h.unlockFinishTransactions.merge(p.thisObject, p.args[0]);
+                    h.unlockAnimationStarts.merge(p.thisObject, p.args[0]);
                 }
             }
         }));
@@ -66,6 +71,7 @@ final class WorkspaceRetainedSurfaceHooks {
                 if (!frames.isEmpty()) h.retainedSurfaces.appendRetainedSurfaces(p.thisObject, frames);
                 h.retainedSurfaces.appendWorkspaceSurfaces(p.thisObject, h.workspaceFinishes.take(p.thisObject));
                 h.keyguard.appendUnlockGeometry(p.thisObject, unlockEpochs);
+                h.retainedSurfaces.appendUnlockAnimationRoots(p.thisObject);
                 h.retainedSurfaces.appendTopTransitionSurfaces(p.thisObject);
                 h.keyguard.appendUnlockFinishCommit(p.thisObject);
                 java.util.List<NativeObservation> checks = h.nativeObservations.take(p.thisObject);
@@ -91,6 +97,7 @@ final class WorkspaceRetainedSurfaceHooks {
                     h.nativeObservations.forget(p.thisObject);
                     h.keyguardTransactions.forget(p.thisObject);
                     h.unlockFinishTransactions.forget(p.thisObject);
+                    h.unlockAnimationStarts.forget(p.thisObject);
                 }
             }
         }));
@@ -119,6 +126,7 @@ final class WorkspaceRetainedSurfaceHooks {
                                     host.keyguardTransactions.mark(args[2], java.util.Collections.singletonList(host.sceneEpoch));
                                     host.keyguardTransactions.mark(args[3], java.util.Collections.singletonList(host.sceneEpoch));
                                     host.keyguard.trackUnlockFinish(args[3]);
+                                    trackUnlockAnimationRoot(args[1], args[2]);
                                 }
                                 SwapTrace trace = host.debug.swapTrace();
                                 if (trace != null) trace.transition(args[1], args[2], args[3]);
@@ -141,6 +149,83 @@ final class WorkspaceRetainedSurfaceHooks {
             XposedHelpers.callMethod(shellTransitions, "registerObserver", surfaceObserver);
             WorkspaceHost.log("retained surface observer registered; restore only in marked final apply");
         } catch (Throwable error) { WorkspaceHost.log("surface observer unavailable: " + error); }
+    }
+
+    record UnlockAnimationRoot(long epoch, long generation, Object leash, Point offset) {}
+
+    void invalidateUnlockAnimationRoots() {
+        unlockAnimationGeneration++;
+    }
+
+    private void trackUnlockAnimationRoot(Object info, Object start) {
+        if (!host.retainedForLock || !host.workspaceOptions.keepOnLock || start == null) return;
+        try {
+            if (!usesDetachedUnlockRoot(info)) return;
+            Object root = XposedHelpers.callMethod(info, "getRoot", 0);
+            if (!Integer.valueOf(0).equals(XposedHelpers.callMethod(root, "getDisplayId"))) return;
+            Object leash = XposedHelpers.callMethod(root, "getLeash");
+            Point offset = (Point) XposedHelpers.callMethod(root, "getOffset");
+            if (leash != null && offset != null)
+                host.unlockAnimationStarts.mark(start, java.util.List.of(
+                        new UnlockAnimationRoot(host.sceneEpoch, unlockAnimationGeneration, leash, new Point(offset))));
+        } catch (Throwable error) {
+            WorkspaceHost.log("unlock animation root unavailable: " + error);
+        }
+    }
+
+    boolean usesDetachedUnlockRoot(Object info) {
+        int flags = (Integer) XposedHelpers.callMethod(info, "getFlags");
+        if ((flags & KeyguardTransition.KEYGUARD_GOING_AWAY) == 0
+                || !Integer.valueOf(1).equals(XposedHelpers.callMethod(info, "getRootCount"))) return false;
+        Object openingParent = null;
+        Object displayArea = null;
+        for (Object change : (java.util.List<?>) XposedHelpers.callMethod(info, "getChanges")) {
+            if (!Integer.valueOf(0).equals(XposedHelpers.callMethod(change, "getStartDisplayId"))
+                    || !Integer.valueOf(0).equals(XposedHelpers.callMethod(change, "getEndDisplayId"))
+                    || !XposedHelpers.callMethod(change, "getStartRotation")
+                            .equals(XposedHelpers.callMethod(change, "getEndRotation"))) return false;
+            Object task = XposedHelpers.callMethod(change, "getTaskInfo");
+            int changeFlags = (Integer) XposedHelpers.callMethod(change, "getFlags");
+            if (task != null) {
+                int mode = (Integer) XposedHelpers.callMethod(change, "getMode");
+                if (openingParent != null || (mode != 1 && mode != 3)
+                        || !host.slotRegistry.ordinaryRoot(task, 1)
+                        || host.slotRegistry.isSideToken(XposedHelpers.getObjectField(task, "token")))
+                    return false;
+                openingParent = XposedHelpers.callMethod(change, "getParent");
+                if (openingParent == null) return false;
+            } else if ((changeFlags & (1 << 23)) != 0) { // FLAG_IS_TASK_DISPLAY_AREA
+                if (displayArea != null) return false;
+                displayArea = XposedHelpers.callMethod(change, "getContainer");
+                if (displayArea == null) return false;
+            } else if ((changeFlags & 2) == 0) { // FLAG_IS_WALLPAPER
+                return false;
+            }
+        }
+        return displayArea != null && displayArea.equals(openingParent);
+    }
+
+    private void appendUnlockAnimationRoots(Object transaction) {
+        java.util.List<UnlockAnimationRoot> roots = host.unlockAnimationStarts.take(transaction);
+        var geometry = host.layout;
+        if (roots.isEmpty() || geometry == null || !host.retainedForLock || !host.workspaceOptions.keepOnLock
+                || (host.scene != WorkspaceHost.ACTIVE && host.scene != WorkspaceHost.RESUMING)) return;
+        for (UnlockAnimationRoot root : roots) {
+            if (root.epoch() != host.sceneEpoch || root.generation() != unlockAnimationGeneration) continue;
+            try {
+                if (!Boolean.TRUE.equals(XposedHelpers.callMethod(root.leash(), "isValid"))) continue;
+                // Shell creates the app's animation leash under this temporary root, outside
+                // the magnified display area. Compose above the animator's own matrix.
+                float scale = geometry.mainScale;
+                XposedHelpers.callMethod(transaction, "setMatrix", root.leash(), scale, 0f, 0f, scale);
+                XposedHelpers.callMethod(transaction, "setPosition", root.leash(),
+                        geometry.mainOffsetX + scale * root.offset().x,
+                        geometry.mainOffsetY + scale * root.offset().y);
+                WorkspaceHost.log("workspace geometry applied to native unlock animation root");
+            } catch (Throwable error) {
+                WorkspaceHost.log("unlock animation root geometry skipped: " + error);
+            }
+        }
     }
 
     boolean isUnlockGeometryTransition(Object info) {

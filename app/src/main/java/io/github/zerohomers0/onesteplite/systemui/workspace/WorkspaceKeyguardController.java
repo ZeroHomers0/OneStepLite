@@ -143,6 +143,7 @@ final class WorkspaceKeyguardController {
     boolean retainWorkspaceForLock() {
         host.sideActions.releaseAll();
         host.unlockFinishGate.reset(host.sceneEpoch);
+        host.retainedSurfaces.invalidateUnlockAnimationRoots();
         host.unlockGeometryReplay.clear();
         host.unlockGeometryGraceUntil = 0L;
         host.unlockGeometryGraceEpoch = -1L;
