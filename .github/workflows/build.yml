@@ -73,7 +73,7 @@ jobs:
           name: OneStepLite-apk
           path: dist/apk/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 10
       - name: Build and verify the API 102 APK
         env:
           ONESTEPLITE_KEY_ALIAS: ${{ secrets.ONESTEPLITE_KEY_ALIAS }}
@@ -87,7 +87,7 @@ jobs:
             dist/*-api102*.apk
             dist/SHA256SUMS-api102.txt
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 10
 
   # The offline suite drives PowerShell scripts and the JDK through the
   # ONESTEPLITE_JAVA_BIN directory, so it runs on the Windows image where the
