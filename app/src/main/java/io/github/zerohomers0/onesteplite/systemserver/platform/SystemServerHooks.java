@@ -34,16 +34,22 @@ final class SystemServerHooks {
      * 与锤子OneStepLite的 MagnificationSpecSmt / applyZoomedMatrixSmt 是同一机制的官方版本。
      */
     void install(ClassLoader cl) {
+        DiagnosticRuntime.configure(DiagnosticsProtocol.Role.SYSTEM_SERVER);
+        DiagnosticRuntime.event(DiagnosticsProtocol.Stage.MODULE_LOAD, DiagnosticsProtocol.Result.STARTED);
         log("=== attached to system_server (android) " + RUNTIME_MARKER);
         HookGuard.run("systemserver recents",HostEntry::log,()->Recents.install(cl));
         HookGuard.run("systemserver raw input",HostEntry::log,NativeRawInputBridge::install);
-        if(!installDisplayContentHook(cl))return;
+        if(!installDisplayContentHook(cl)){
+            DiagnosticRuntime.event(DiagnosticsProtocol.Stage.MODULE_LOAD, DiagnosticsProtocol.Result.FAILED);
+            return;
+        }
         HookGuard.run("systemserver input",HostEntry::log,()->installInputHooks(cl));
         HookGuard.run("systemserver keyguard",HostEntry::log,()->installKeyguardHooks(cl));
         HookGuard.run("systemserver rotation and focus",HostEntry::log,()->installRotationAndFocusHooks(cl));
         HookGuard.run("systemserver context",HostEntry::log,()->captureSystemContext(cl));
         HookGuard.run("systemserver desktop launch",HostEntry::log,()->installDesktopIconLaunchBridge(cl));
         HookGuard.run("systemserver zoom observer",HostEntry::log,()->{installZoomFileObserver();startZoomFileWatcher();});
+        DiagnosticRuntime.event(DiagnosticsProtocol.Stage.MODULE_LOAD, DiagnosticsProtocol.Result.OK);
     }
     private boolean installDisplayContentHook(ClassLoader cl){
         return HookGuard.install("DisplayContent surface capture",cl,HostEntry::log,hooks->{
@@ -153,7 +159,10 @@ final class SystemServerHooks {
             Class<?> at=XposedHelpers.findClass("android.app.ActivityThread",cl);
             Object thread=XposedHelpers.callStaticMethod(at,"currentActivityThread");
             Object context=thread==null?null:XposedHelpers.callMethod(thread,"getSystemContext");
-            sSystemContext=context;log("system context -> "+context);
+            sSystemContext=context;
+            if(context instanceof Context)DiagnosticPublisher.attach((Context)context,
+                    DiagnosticsProtocol.Role.SYSTEM_SERVER);
+            log("system context -> "+context);
         }catch(Throwable failure){log("system context failed: "+failure);}
     }
 

@@ -20,6 +20,8 @@ final class SystemUiEntry {
     private static volatile boolean sStarted;
 
     static void install(ClassLoader cl) {
+        DiagnosticRuntime.configure(DiagnosticsProtocol.Role.SYSTEM_UI);
+        DiagnosticRuntime.event(DiagnosticsProtocol.Stage.MODULE_LOAD, DiagnosticsProtocol.Result.STARTED);
         log("=== attached to " + Packages.SYSTEM_UI + " " + HostEntry.RUNTIME_MARKER);
         HookGuard.run("systemui native multiwindow",HostEntry::log,()->NativeMultiWindowUnlock.install(cl,false));
         HookGuard.run("systemui recents",HostEntry::log,()->NativeRecents.install(cl));
@@ -38,6 +40,7 @@ final class SystemUiEntry {
         HookGuard.run("systemui shell providers",HostEntry::log,()->hookShellProviders(cl));
         HookGuard.run("systemui recents wallpaper",HostEntry::log,()->hookRecentsWallpaper(cl));
         HookGuard.run("systemui transition bounds",HostEntry::log,()->hookTransitionBounds(cl));
+        DiagnosticRuntime.event(DiagnosticsProtocol.Stage.MODULE_LOAD, DiagnosticsProtocol.Result.OK);
     }
 
     private static void installMemoryCallbacks(Context context) {
@@ -61,6 +64,7 @@ final class SystemUiEntry {
     private static void hookApplication(ClassLoader cl) {
         SystemUiHooks.install(cl, context -> {
             sContext=context;Warmup.start(context,cl);installMemoryCallbacks(context);
+            DiagnosticPublisher.attach(context,DiagnosticsProtocol.Role.SYSTEM_UI);
             log("captured Context -> " + context);scheduleStart();
         }, HostEntry::log);
     }

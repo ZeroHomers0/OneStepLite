@@ -78,7 +78,9 @@ final class PanelInput {
                 });
             }
             XposedBridge.log("OneStepLite: native panel raw axes follow their rotated window during dispatch");
+            DiagnosticHookSignals.focusReady();
         } catch (Throwable error) {
+            DiagnosticHookSignals.focusUnsupported();
             XposedBridge.log("OneStepLite: native panel input unavailable: " + error);
         }
     }

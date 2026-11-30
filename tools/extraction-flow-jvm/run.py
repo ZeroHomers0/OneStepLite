@@ -143,7 +143,7 @@ paths=[]
 for name,body in files.items():
     p=out/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(body,encoding='utf-8');paths.append(str(p))
 paths += [str(src/'SystemExtractHooks.java'),str(src/'SystemExtractPayload.java'),
-str(src/'ContentProtocol.java'),str(src/'PortalHooks.java'),str(src/'ShareDiagnostics.java'),str(src/'ContentSharePolicy.java'),str(src/'ContentCapturePolicy.java')]
+str(src/'ContentProtocol.java'),str(src/'PortalHooks.java'),str(src/'ShareDiagnostics.java'),str(src/'ContentSharePolicy.java'),str(src/'ContentCapturePolicy.java'),str(src/'ShareDiagnosticSink.java')]
 jdk=Path(os.environ['ONESTEPLITE_JAVA_BIN'])
 subprocess.run([str(jdk/'javac.exe'),'-encoding','UTF-8','--release','17','-d',str(out),*paths],check=True)
 subprocess.run([str(jdk/'java.exe'),'-cp',str(out),'io.github.zerohomers0.onesteplite.ExtractionRegression'],check=True)

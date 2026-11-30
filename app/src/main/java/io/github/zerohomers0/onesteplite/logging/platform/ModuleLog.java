@@ -13,6 +13,7 @@ final class ModuleLog {
     /** Routine traffic stays in logcat; high-frequency messages must not enter the Xposed bridge. */
     static void info(String scope, String message) {
         if (!RoutineLog.allow(message)) return;
+        DiagnosticLogSignals.observe(scope, message, false);
         logcat(Log.INFO, scope, message, null, false);
     }
 
@@ -22,14 +23,17 @@ final class ModuleLog {
 
     /** Explicit one-off diagnostics are mirrored to the Xposed log for device-side troubleshooting. */
     static void diagnostic(String scope, String message) {
+        DiagnosticLogSignals.observe(scope, message, false);
         logcat(Log.INFO, scope, message, null, true);
     }
 
     static void warn(String scope, String message) {
+        DiagnosticLogSignals.observe(scope, message, true);
         logcat(Log.WARN, scope, message, null, true);
     }
 
     static void error(String scope, String message, Throwable failure) {
+        DiagnosticLogSignals.observe(scope, message, true);
         logcat(Log.ERROR, scope, message, failure, true);
     }
 

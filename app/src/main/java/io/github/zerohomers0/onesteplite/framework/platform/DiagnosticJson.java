@@ -1,0 +1,102 @@
+package io.github.zerohomers0.onesteplite;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** Whitelisted JSON wire format shared by the reporter and provider store. */
+final class DiagnosticJson {
+    private DiagnosticJson() {}
+
+    static String snapshotString(DiagnosticSnapshot snapshot) {
+        try {
+            return snapshot(snapshot).toString();
+        } catch (JSONException impossible) {
+            throw new IllegalStateException("Diagnostic snapshot serialization failed", impossible);
+        }
+    }
+
+    static JSONObject sanitize(String value) throws JSONException {
+        if (value == null || value.isEmpty()
+                || value.length() > DiagnosticsProtocol.MAX_SNAPSHOT_CHARS) return null;
+        JSONObject incoming = new JSONObject(value);
+        DiagnosticSnapshot parsed = fromJson(incoming);
+        return snapshot(parsed);
+    }
+
+    static JSONObject coverage() throws JSONException {
+        JSONObject coverage = new JSONObject();
+        coverage.put("frameSignal", "HOST_CHOREOGRAPHER");
+        coverage.put("frameSampling", "EVENT_BURST_VISIBLE_UNLOCKED");
+        coverage.put("excludedDetails", "APP_IME_SURFACEFLINGER");
+        coverage.put("retentionHours", 24);
+        coverage.put("memoryRetentionMinutes", 10);
+        coverage.put("historyModel", "LATEST_SNAPSHOT_PER_PROCESS");
+        return coverage;
+    }
+
+    static DiagnosticSnapshot fromJson(JSONObject value) throws JSONException {
+        int schema = value.getInt("schemaVersion");
+        if (schema != DiagnosticsProtocol.SCHEMA_VERSION) throw new JSONException("Unsupported schema");
+        DiagnosticsProtocol.Role role = DiagnosticsProtocol.Role.valueOf(value.getString("role"));
+        List<DiagnosticEvent> events = events(value.getJSONArray("events"));
+        JSONArray issueArray = value.optJSONArray("issueEvents");
+        List<DiagnosticEvent> issue = issueArray == null ? List.of() : events(issueArray);
+        return new DiagnosticSnapshot(schema, role, value.getInt("pid"),
+                value.getLong("processGeneration"), value.getLong("generatedAtWallMillis"),
+                value.getLong("sceneGeneration"), value.optLong("abnormalCount", 0L),
+                value.optLong("droppedCount", 0L), events, issue);
+    }
+
+    static JSONObject snapshot(DiagnosticSnapshot value) throws JSONException {
+        JSONObject out = new JSONObject();
+        out.put("schemaVersion", value.schemaVersion());
+        out.put("role", value.role().name());
+        out.put("pid", value.pid());
+        out.put("processGeneration", value.processGeneration());
+        out.put("generatedAtWallMillis", value.generatedAtWallMillis());
+        out.put("sceneGeneration", value.sceneGeneration());
+        out.put("abnormalCount", value.abnormalCount());
+        out.put("droppedCount", value.droppedCount());
+        out.put("events", events(value.events()));
+        out.put("issueEvents", events(value.issueEvents()));
+        return out;
+    }
+
+    private static List<DiagnosticEvent> events(JSONArray values) throws JSONException {
+        if (values.length() > DiagnosticsProtocol.MAX_EVENTS) {
+            throw new JSONException("Too many diagnostic events");
+        }
+        List<DiagnosticEvent> events = new ArrayList<>(values.length());
+        for (int i = 0; i < values.length(); i++) {
+            JSONObject event = values.getJSONObject(i);
+            events.add(new DiagnosticEvent(event.getLong("sequence"), event.getLong("uptimeMillis"),
+                    event.getLong("processGeneration"), event.getLong("sceneGeneration"),
+                    event.optLong("operation", 0L),
+                    DiagnosticsProtocol.Stage.valueOf(event.getString("stage")),
+                    DiagnosticsProtocol.Result.valueOf(event.getString("result")),
+                    event.optInt("durationMillis", 0), Math.max(1, event.optInt("repeatCount", 1))));
+        }
+        return events;
+    }
+
+    private static JSONArray events(List<DiagnosticEvent> values) throws JSONException {
+        JSONArray out = new JSONArray();
+        for (DiagnosticEvent event : values) {
+            JSONObject row = new JSONObject();
+            row.put("sequence", event.sequence());
+            row.put("uptimeMillis", event.uptimeMillis());
+            row.put("processGeneration", event.processGeneration());
+            row.put("sceneGeneration", event.sceneGeneration());
+            row.put("operation", event.operation());
+            row.put("stage", event.stage().name());
+            row.put("result", event.result().name());
+            row.put("durationMillis", event.durationMillis());
+            row.put("repeatCount", event.repeatCount());
+            out.put(row);
+        }
+        return out;
+    }
+}

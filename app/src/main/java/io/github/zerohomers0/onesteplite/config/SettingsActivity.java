@@ -20,16 +20,20 @@ import android.widget.TextView;
 /** Workspace settings opened by the native system Settings entry. */
 public final class SettingsActivity extends Activity {
     private static final int PICK_WORKSPACE_BACKGROUND = 41;
+    private static final int CREATE_DIAGNOSTICS = 42;
     private WorkspaceSettingsPage settings;
     private TextView pageTitle;
     private Resources systemSettingsResources;
     private boolean updatingBackground;
+    private boolean showingDiagnostics;
     private boolean checkingRelease;
     private String installedVersion = "";
     private String latestRelease = "";
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        DiagnosticRuntime.configure(DiagnosticsProtocol.Role.MODULE);
+        DiagnosticRuntime.event(DiagnosticsProtocol.Stage.MODULE_LOAD, DiagnosticsProtocol.Result.OK);
         try {
             String version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             if (version != null) installedVersion = version;
@@ -168,8 +172,90 @@ public final class SettingsActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == PICK_WORKSPACE_BACKGROUND && result == RESULT_OK
-                && data != null && data.getData() != null) updateWorkspaceBackground(data.getData());
+        if (data == null || data.getData() == null) return;
+        if (request == PICK_WORKSPACE_BACKGROUND && result == RESULT_OK) {
+            updateWorkspaceBackground(data.getData());
+        } else if (request == CREATE_DIAGNOSTICS && result == RESULT_OK) {
+            writeDiagnosticReport(data.getData());
+        }
+    }
+
+    void showDiagnostics() {
+        if (showingDiagnostics) return;
+        showingDiagnostics = true;
+        releaseMessage("正在读取运行诊断");
+        android.content.Context application = getApplicationContext();
+        BackgroundExecutor.execute(() -> {
+            DiagnosticExport.Summary summary = null;
+            try {
+                summary = DiagnosticExport.summary(application);
+            } catch (java.io.IOException | RuntimeException unavailable) {
+                // The result is reported on the UI thread below.
+            }
+            final DiagnosticExport.Summary value = summary;
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                if (value == null) {
+                    showingDiagnostics = false;
+                    releaseMessage("无法读取运行诊断");
+                    return;
+                }
+                String missing = value.missingRoles().isEmpty() ? "完整" : value.missingRoles().replace("\"", "");
+                String age = value.snapshotAgeSeconds() < 0L ? "无"
+                        : value.snapshotAgeSeconds() < 60L ? value.snapshotAgeSeconds() + " 秒"
+                        : (value.snapshotAgeSeconds() / 60L) + " 分钟";
+                String message = "最近事件：" + value.events()
+                        + "\n异常事件：" + value.abnormal()
+                        + "\n进程来源：" + value.processes()
+                        + "\n最近阶段：" + value.latestEvent()
+                        + "\n缺失来源：" + missing
+                        + "\n快照年龄：" + age
+                        + "\n保留：本地事件 10 分钟，最近跨进程快照 24 小时"
+                        + "\n\n仅保存诊断码、耗时和计数；不包含消息正文、"
+                        + "任务标识、坐标或文件 URI。";
+                android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+                        .setTitle("运行诊断")
+                        .setMessage(message)
+                        .setNegativeButton("关闭", null)
+                        .setPositiveButton("导出", (ignored, which) -> exportDiagnostics())
+                        .create();
+                dialog.setOnDismissListener(ignored -> showingDiagnostics = false);
+                dialog.show();
+            });
+        });
+    }
+
+    void exportDiagnostics() {
+        Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/json")
+                .putExtra(Intent.EXTRA_TITLE,
+                        "onesteplite-diagnostics-" + System.currentTimeMillis() + ".json");
+        try {
+            startActivityForResult(create, CREATE_DIAGNOSTICS);
+        } catch (android.content.ActivityNotFoundException unavailable) {
+            releaseMessage("无法打开诊断保存位置");
+        }
+    }
+
+    private void writeDiagnosticReport(Uri destination) {
+        releaseMessage("正在整理运行诊断");
+        android.content.Context application = getApplicationContext();
+        BackgroundExecutor.execute(() -> {
+            boolean saved;
+            try {
+                String report = DiagnosticExport.createReport(application);
+                DiagnosticExport.write(application, destination, report);
+                saved = true;
+            } catch (java.io.IOException | RuntimeException unavailable) {
+                saved = false;
+            }
+            final boolean success = saved;
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                releaseMessage(success ? "运行诊断已保存" : "运行诊断导出失败");
+            });
+        });
     }
 
     void updateWorkspaceBackground(Uri uri) {

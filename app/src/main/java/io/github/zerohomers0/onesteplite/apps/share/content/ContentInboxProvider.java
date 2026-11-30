@@ -26,6 +26,7 @@ public final class ContentInboxProvider extends ContentProvider {
     private static final long RETENTION=24L*60*60*1000;
 
     @Override public boolean onCreate(){
+        if(getContext()!=null)DiagnosticPublisher.attach(getContext(),DiagnosticsProtocol.Role.MODULE);
         if(getContext()!=null)try{
             DragCacheStore.cleanup(getContext());
             MediaStoreImageBridge.cleanupAsync(getContext());
@@ -43,10 +44,18 @@ public final class ContentInboxProvider extends ContentProvider {
     }
 
     @Override public Bundle call(String method,String arg,Bundle extras) {
+        if(DiagnosticsProtocol.CALL_APPEND.equals(method)){
+            Bundle result=new Bundle();result.putBoolean(DiagnosticsProtocol.EXTRA_SAVED,
+                    DiagnosticReportStore.append(getContext(),extras,Binder.getCallingUid()));return result;
+        }
         if(method!=null && method.startsWith("portal_"))return PortalRelay.call(getContext(),method,arg,extras);
         if("paste_register".equals(method))return EditorPasteCompat.relay(getContext(),method,extras);
         enforceHost();
         if(Binder.getCallingUid()/100000!=android.os.Process.myUid()/100000)throw new SecurityException("Different content user");
+        if(DiagnosticsProtocol.CALL_REPORT.equals(method)){
+            Bundle result=new Bundle();result.putString(DiagnosticsProtocol.EXTRA_REPORT,
+                    DiagnosticReportStore.report(getContext(),DiagnosticJson.snapshotString(DiagnosticRuntime.snapshot())));return result;
+        }
         if("share_diagnostics".equals(method)){Bundle result=new Bundle();result.putString("events",ShareDiagnostics.snapshot());return result;}
         if("conversation_list".equals(method))return EditorPasteCompat.relay(getContext(),method,extras);
         if(method!=null && method.startsWith("shelf_")) {

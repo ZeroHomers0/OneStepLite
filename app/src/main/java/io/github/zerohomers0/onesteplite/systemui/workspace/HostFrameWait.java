@@ -12,7 +12,7 @@ final class HostFrameWait {
     static void await(View root, Handler handler, long timeoutMs, Runnable requestFrame,
             Runnable committed, Runnable timedOut, Consumer<Throwable> failed) {
         ViewTreeObserver observer = root.getViewTreeObserver();
-        final class Wait {
+        final class Wait implements View.OnAttachStateChangeListener {
             boolean finished;
             final Runnable frame = () -> handler.post(() -> finish(committed));
             final Runnable timeout = () -> finish(timedOut);
@@ -21,12 +21,20 @@ final class HostFrameWait {
                 if (finished) return;
                 finished = true;
                 handler.removeCallbacks(timeout);
+                root.removeOnAttachStateChangeListener(this);
                 if (observer.isAlive()) observer.unregisterFrameCommitCallback(frame);
                 completion.run();
+            }
+
+            @Override public void onViewAttachedToWindow(View view) { }
+
+            @Override public void onViewDetachedFromWindow(View view) {
+                finish(() -> failed.accept(new IllegalStateException("Host detached before frame commit")));
             }
         }
         Wait wait = new Wait();
         try {
+            root.addOnAttachStateChangeListener(wait);
             observer.registerFrameCommitCallback(wait.frame);
             handler.postDelayed(wait.timeout, timeoutMs);
             requestFrame.run();

@@ -285,6 +285,8 @@ final class WorkspaceSettingsPage extends FrameLayout {
         menu(links, "源码地址", null, () -> activity.openAboutLink(ReleaseUpdates.REPOSITORY));
         divider(links);
         releaseMenu(links, "检查更新", activity::checkForUpdate);
+        divider(links);
+        menu(links, "运行诊断", "查看最近事件并导出，不含消息正文", activity::showDiagnostics);
         add(links, 24, 0);
     }
 

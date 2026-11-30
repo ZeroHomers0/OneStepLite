@@ -200,12 +200,15 @@ final class WorkspaceDisplayController {
         else log.accept("display geometry changed while host inactive; skip zoom/task reassert");
         final long geometryScene = host.sceneEpoch;
         final var appliedLayout = host.layout;
+        boolean sideBoundsChanged = old[0] != host.screenW || old[1] != host.screenH;
         boolean queued = activeRoot && host.executeOnShell(() -> {
             if (host.scene != WorkspaceHost.ACTIVE || host.keyguardLocked || !host.screenOn
                     || host.sceneEpoch != geometryScene || host.layout != appliedLayout) return;
             for (Slot slot : host.slots) {
                 if (slot.index > WorkspaceHost.SLOT_MAIN && slot.occupied && !slot.carrier
-                        && !slot.promoting && !slot.launching) host.scales.applyFullscreenBounds(slot);
+                        && !slot.promoting && !slot.launching
+                        && (sideBoundsChanged || slot.index == WorkspaceHost.SLOT_TOP))
+                    host.scales.applyFullscreenBounds(slot);
             }
         });
         host.main.postDelayed(() -> {

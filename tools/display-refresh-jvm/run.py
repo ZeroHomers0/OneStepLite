@@ -93,7 +93,8 @@ public class DisplayRefreshRegression {
  void applyRect(Slot s){}void updateTouchRegion(Slot s){}void updateHint(Slot s){}
  int sideSegmentTop(int i){return 0;}int sideSegmentHeight(int i){return 0;}
  void applyWallpaperBackdrops(){}void reassertCarrier(){}void writeZoom(boolean value){writes++;}
- boolean executeOnShell(Runnable r){return true;}void applyFullscreenBounds(Slot s){}void reapplyScale(Slot s){}
+ Runnable shellWork;int boundsWrites;
+ boolean executeOnShell(Runnable r){shellWork=r;return true;}void applyFullscreenBounds(Slot s){boundsWrites++;}void reapplyScale(Slot s){}
  int[] slotBounds(Slot slot){return layout.cellBounds(slot.index-1);}
  '''+methods+'''
  static DisplayRefreshRegression live(){return new DisplayRefreshRegression();}
@@ -124,6 +125,13 @@ public class DisplayRefreshRegression {
    DisplayRefreshRegression fullscreen=live();fullscreen.promotion=null;fullscreen.displayRotation=0;fullscreen.sampleRotation=1;fullscreen.landscapeSuspended=true;fullscreen.scene=SUSPENDED;fullscreen.refreshDisplayGeometry();
    check(fullscreen.resumes==0&&fullscreen.rebuilds==0,"landscape display does not restore workspace early");
   DeviceProfile.tablet=true;
+  DisplayRefreshRegression angle=live();angle.promotion=null;angle.sampleRotation=2;
+  angle.slots[1].index=1;angle.slots[1].occupied=true;
+  angle.slots[2].index=SLOT_TOP;angle.slots[2].occupied=true;
+  angle.refreshDisplayGeometry();angle.shellWork.run();
+  check(angle.boundsWrites==1,"same-size rotation reconfigures TOP without resizing ordinary side panes");
+  angle.sceneEpoch++;angle.shellWork.run();
+  check(angle.boundsWrites==1,"old queued rotation cannot write bounds in a new scene");
   DisplayRefreshRegression tablet=live();tablet.promotion=null;tablet.sampleW=3048;tablet.sampleH=2032;tablet.sampleRotation=1;tablet.refreshDisplayGeometry();
   check(tablet.screenW==1200&&tablet.screenH==2608&&tablet.suspends==1,"tablet direction change exits before changing capacity");
   tablet.refreshDisplayGeometry();check(tablet.screenW==3048&&tablet.screenH==2032&&tablet.rebuilds==1&&tablet.writes==0,"tablet suspended geometry can be rebuilt before explicit entry");

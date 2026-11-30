@@ -19,6 +19,7 @@ final class SystemServerZoomBridge {
         try {
             final Context context = (Context) XposedHelpers.getObjectField(service, "mContext");
             sWmsContext = context;
+            DiagnosticPublisher.attach(context,DiagnosticsProtocol.Role.SYSTEM_SERVER);
             VideoDock.install(service,context,service.getClass().getClassLoader());
             startZoomSettingsWatcher();
             if (sZoomBridgeArmed) return;

@@ -173,7 +173,7 @@ final class Warmup {
                 needWallpaper = cacheUser != user || !wallpaperPrepared;
             }
             List<QuickApp> loaded = needApps
-                    ? Collections.unmodifiableList(new ArrayList<>(QuickApp.load(context))) : null;
+                    ? Collections.unmodifiableList(new ArrayList<>(QuickApp.load(context, user))) : null;
             List<PendingApps> callbacks = new ArrayList<>();
             List<QuickApp> ready;
             int observedUser = currentUser();

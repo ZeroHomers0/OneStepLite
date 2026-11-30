@@ -44,9 +44,10 @@ final class WorkspaceExitController {
         host.root.setVisibility(View.GONE);
         host.carriers.setMirrorLayerVisible(false);
         host.scene = WorkspaceHost.SUSPENDED;
-        if (dormantTaskRelease == null)
-            dormantTaskRelease = () -> releaseHiddenRetainedTasks(1);
-        host.main.removeCallbacks(dormantTaskRelease);
+        if (dormantTaskRelease != null) host.main.removeCallbacks(dormantTaskRelease);
+        dormantTaskRelease = () -> {
+            if (host.sceneEpoch == epoch) releaseHiddenRetainedTasks(1);
+        };
         host.main.postDelayed(dormantTaskRelease, 60_000L);
         host.publishDesktopSideTasks();
         host.lockExitPending=false;
@@ -64,6 +65,7 @@ final class WorkspaceExitController {
     private void releaseHiddenRetainedTasks(int fromIndex) {
         if (host.scene != WorkspaceHost.SUSPENDED || !host.retainedOnExit || host.retainedForLock
                 || host.transferBusy || host.promotion != null) return;
+        final long releaseEpoch = host.sceneEpoch;
         for (int index = Math.max(1, fromIndex); index < host.slots.length; index++) {
             Slot slot = host.slots[index];
             if (slot == null || !slot.occupied || slot.parked || slot.promoting
@@ -77,7 +79,9 @@ final class WorkspaceExitController {
                 if (slot.taskId == taskId && token.equals(slot.taskToken)) host.slotLifecycle.clearSlot(slot);
                 host.retainedOnExit = hasBoundTasks();
                 host.publishDesktopSideTasks();
-                host.main.postDelayed(() -> releaseHiddenRetainedTasks(next), 50L);
+                host.main.postDelayed(() -> {
+                    if (host.sceneEpoch == releaseEpoch) releaseHiddenRetainedTasks(next);
+                }, 50L);
             }, error -> WorkspaceHost.log("hidden retained task return stopped task=" + taskId + ": " + error));
             return;
         }

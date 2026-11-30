@@ -71,8 +71,13 @@ final class WorkspaceSlotLifecycle {
         final int index = slot.index;
         try {
             View view = (View) taskViewObj;
+            if (!WorkspaceHost.boundsHooksReady) throw new IllegalStateException("logical bounds hooks unavailable");
+            if (!ShellCompat.hasMethod(view.getClass(), "setEnableSurfaceClipping", boolean.class))
+                throw new IllegalStateException("TaskView surface clipping unavailable");
+            Object controller = ShellCompat.taskViewController(view);
+            if (controller == null) throw new IllegalStateException("TaskView controller unavailable");
             slot.view = view;
-            slot.controller = ShellCompat.taskViewController(view);
+            slot.controller = controller;
             WorkspaceRuntimeCounters.TASK_VIEWS_CREATED.incrementAndGet();
             slot.rect = host.slotRegistry.slotBounds(slot);
 
@@ -81,7 +86,6 @@ final class WorkspaceSlotLifecycle {
 
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                     slot.rect[2] - slot.rect[0], slot.rect[3] - slot.rect[1]);
-            if (!WorkspaceHost.boundsHooksReady) throw new IllegalStateException("logical bounds hooks unavailable");
             // ViewGroup clipping does not constrain separately composed task surfaces.
             XposedHelpers.callMethod(view,"setEnableSurfaceClipping",true);
             if (!DeviceProfile.isTablet(host.ctx)
@@ -121,6 +125,11 @@ final class WorkspaceSlotLifecycle {
             host.chrome.updateTouchRegion(slot);
             WorkspaceHost.log("slot " + index + " attached rect=" + java.util.Arrays.toString(slot.rect));
         } catch (Throwable t) {
+            if (taskViewObj instanceof View failedView && failedView.getParent() == null) {
+                slot.view = null;
+                slot.controller = null;
+                releaseDetachedTaskView(failedView);
+            }
             WorkspaceHost.log("onTaskViewCreated slot=" + index + " FAILED: " + t);
             XposedBridge.log(t);
         }

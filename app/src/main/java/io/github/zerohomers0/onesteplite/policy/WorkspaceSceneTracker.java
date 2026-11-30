@@ -1,18 +1,38 @@
 package io.github.zerohomers0.onesteplite;
 
+import java.util.function.IntConsumer;
+
 /** Passive scene transition validator used by diagnostics without changing Host behavior. */
 final class WorkspaceSceneTracker {
     static final int ACTIVE = 0, SUSPENDING = 1, SUSPENDED = 2, RESUMING = 3;
+    private static volatile IntConsumer observer;
     private int observed = -1;
     private String lastViolation;
 
-    synchronized String observe(int next) {
-        String violation = null;
-        if (observed >= 0 && !allowed(observed, next)) {
-            violation = "unexpected workspace scene transition " + name(observed) + " -> " + name(next);
-            lastViolation = violation;
+    static void installObserver(IntConsumer next) {
+        observer = next;
+    }
+
+    String observe(int next) {
+        String violation;
+        boolean changed;
+        synchronized (this) {
+            violation = null;
+            if (observed >= 0 && !allowed(observed, next)) {
+                violation = "unexpected workspace scene transition " + name(observed) + " -> " + name(next);
+                lastViolation = violation;
+            }
+            changed = observed != next;
+            observed = next;
         }
-        observed = next;
+        IntConsumer current = observer;
+        if (changed && current != null) {
+            try {
+                current.accept(next);
+            } catch (RuntimeException ignored) {
+                // Diagnostics must not affect workspace transitions.
+            }
+        }
         return violation;
     }
 

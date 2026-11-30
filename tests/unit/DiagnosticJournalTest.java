@@ -1,0 +1,67 @@
+package io.github.zerohomers0.onesteplite;
+
+public final class DiagnosticJournalTest {
+    private static int checks;
+    private static void check(boolean value, String name) {
+        if (!value) throw new AssertionError(name);
+        checks++;
+    }
+
+    public static void main(String[] args) {
+        DiagnosticJournal coalesced = new DiagnosticJournal();
+        coalesced.record(1000L, 1L, 2L, 0L, DiagnosticsProtocol.Stage.FRAME,
+                DiagnosticsProtocol.Result.OK, 4);
+        DiagnosticEvent merged = coalesced.record(1500L, 1L, 2L, 0L,
+                DiagnosticsProtocol.Stage.FRAME, DiagnosticsProtocol.Result.OK, 9);
+        check(coalesced.events().size() == 1, "normal high-frequency event coalesces");
+        check(merged.repeatCount() == 2 && merged.durationMillis() == 9,
+                "coalesced event preserves count and maximum duration");
+
+        DiagnosticJournal issue = new DiagnosticJournal();
+        issue.record(2000L, 2L, 8L, 7L, DiagnosticsProtocol.Stage.TASK_SWAP,
+                DiagnosticsProtocol.Result.TIMEOUT, 3500);
+        issue.record(2100L, 2L, 8L, 7L, DiagnosticsProtocol.Stage.TASK_SWAP,
+                DiagnosticsProtocol.Result.OK, 120);
+        DiagnosticSnapshot snapshot = issue.snapshot(DiagnosticsProtocol.Role.SYSTEM_UI,
+                99, 2L, 5000L, 8L, 2100L);
+        check(snapshot.abnormalCount() == 1, "timeout is counted as abnormal");
+        check(snapshot.issueEvents().size() >= 2,
+                "issue snapshot includes the following context window");
+        check(snapshot.events().get(0).result() == DiagnosticsProtocol.Result.TIMEOUT,
+                "abnormal result remains in the recent window");
+
+        DiagnosticJournal bounded = new DiagnosticJournal();
+        for (int i = 0; i < DiagnosticsProtocol.MAX_EVENTS + 10; i++) {
+            bounded.record(3000L + i, 3L, i, 0L, DiagnosticsProtocol.Stage.RESOURCE,
+                    DiagnosticsProtocol.Result.OK, 0);
+        }
+        snapshot = bounded.snapshot(DiagnosticsProtocol.Role.SYSTEM_SERVER, 100, 3L, 6000L, 0L,
+                3000L + DiagnosticsProtocol.MAX_EVENTS + 10L);
+        check(snapshot.events().size() == DiagnosticsProtocol.MAX_EVENTS,
+                "event ring stays at the fixed capacity");
+        check(snapshot.droppedCount() == 10, "evictions are counted");
+        check(snapshot.events().get(0).sequence() == 11,
+                "oldest overflow event is discarded without renumbering");
+
+        DiagnosticJournal stale = new DiagnosticJournal();
+        stale.record(1000L, 4L, 1L, 0L, DiagnosticsProtocol.Stage.SYSTEM,
+                DiagnosticsProtocol.Result.OK, 0);
+        snapshot = stale.snapshot(DiagnosticsProtocol.Role.MODULE, 101, 4L, 7000L, 1L,
+                1000L + DiagnosticJournal.MAX_AGE_MS + 1L);
+        check(snapshot.events().isEmpty(), "events expire after the in-memory retention window");
+
+        ShareDiagnostics.Stage[] delivered = new ShareDiagnostics.Stage[1];
+        ShareDiagnosticSink.install((stage, code) -> delivered[0] = stage);
+        ShareDiagnosticSink.event(ShareDiagnostics.Stage.READ, ShareDiagnostics.Code.FAILED);
+        check(delivered[0] == ShareDiagnostics.Stage.READ, "share codes reach the unified sink");
+        ShareDiagnosticSink.install(null);
+        ShareDiagnosticSink.event(ShareDiagnostics.Stage.READ, ShareDiagnostics.Code.FAILED);
+        check(delivered[0] == ShareDiagnostics.Stage.READ, "missing sink is a no-op");
+
+        check(DiagnosticsProtocol.Result.FAILED.abnormal(), "failure is abnormal");
+        check(DiagnosticsProtocol.Result.REJECTED.abnormal(), "rejection is abnormal");
+        check(DiagnosticsProtocol.Result.TIMEOUT.abnormal(), "timeout is abnormal");
+        check(!DiagnosticsProtocol.Result.CANCELLED.abnormal(), "expected cancellation is not abnormal");
+        System.out.println("DiagnosticJournal checks=" + checks + " passed");
+    }
+}

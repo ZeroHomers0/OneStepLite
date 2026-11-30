@@ -1,0 +1,32 @@
+package io.github.zerohomers0.onesteplite;
+
+/** Locks diagnostic wire names and empty-state classification. */
+public final class DiagnosticsProtocolTest {
+    private static int checks;
+    private static void check(boolean value, String name) {
+        if (!value) throw new AssertionError(name);
+        checks++;
+    }
+
+    public static void main(String[] args) {
+        check(DiagnosticsProtocol.SCHEMA_VERSION == 1, "diagnostic schema starts at version one");
+        check(DiagnosticsProtocol.MAX_EVENTS == 192, "event ring capacity stays bounded");
+        check("append_diagnostics".equals(DiagnosticsProtocol.CALL_APPEND),
+                "append call remains wire compatible");
+        check("run_diagnostics".equals(DiagnosticsProtocol.CALL_REPORT),
+                "report call remains wire compatible");
+        check("protocolVersion".equals(DiagnosticsProtocol.EXTRA_PROTOCOL_VERSION),
+                "diagnostic protocol version uses the shared key");
+        check(DiagnosticsProtocol.Role.SYSTEM_UI.name().equals("SYSTEM_UI"),
+                "SystemUI role is stable");
+        check(DiagnosticsProtocol.Role.SYSTEM_SERVER.name().equals("SYSTEM_SERVER"),
+                "system_server role is stable");
+        check(DiagnosticsProtocol.Stage.TASK_SWAP.name().equals("TASK_SWAP"),
+                "task swap stage is stable");
+        check(DiagnosticsProtocol.Stage.SCREENSHOT_CROP_TOKEN.name().equals("SCREENSHOT_CROP_TOKEN"),
+                "crop window token stage is stable");
+        check(DiagnosticsProtocol.Result.TIMEOUT.name().equals("TIMEOUT"),
+                "timeout result is stable");
+        System.out.println("DiagnosticsProtocol checks=" + checks + " passed");
+    }
+}

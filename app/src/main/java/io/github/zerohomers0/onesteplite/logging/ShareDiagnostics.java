@@ -21,6 +21,7 @@ final class ShareDiagnostics {
         last.put(key,now);String value=now+" "+key;
         if(recent.size()==64)recent.removeFirst();recent.addLast(value);
         android.util.Log.i("OneStepLiteShare",value);
+        ShareDiagnosticSink.event(stage,code);
     }
     static synchronized String snapshot(){return String.join("\n",recent);}
 }

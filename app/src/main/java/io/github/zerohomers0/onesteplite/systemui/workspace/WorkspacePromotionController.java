@@ -341,6 +341,11 @@ final class WorkspacePromotionController {
 
     void finishPromotionFocus(Promotion ticket, Runnable complete, int attempt) {
         if (host.promotion != ticket || ticket.cancelled) return;
+        if (host.scene != WorkspaceHost.ACTIVE || host.suspendRequested || !host.screenOn || host.keyguardLocked) {
+            ticket.liveMainFocusResult = FocusResult.UNAVAILABLE;
+            complete.run();
+            return;
+        }
         if (ticket.liveMainFocusPrepared && (ticket.liveMainFocusResult == FocusResult.FOCUSED
                 || ticket.liveMainFocusResult == FocusResult.UNAVAILABLE)) {
             // A confirmed focus or a deliberate native fallback needs no repeat request.
@@ -353,10 +358,6 @@ final class WorkspacePromotionController {
         final int focusId = home == null ? ticket.taskId : home.id;
         final Object focusToken = home == null ? ticket.token : home.token;
         final int focusUser = ticket.liveMainUserId >= 0 ? ticket.liveMainUserId : host.slotRegistry.currentUserId();
-        if (host.scene != WorkspaceHost.ACTIVE || host.suspendRequested || !host.screenOn || host.keyguardLocked) {
-            complete.run();
-            return;
-        }
         if (!host.executeOnShell(() -> {
             FocusResult result = FocusResult.UNAVAILABLE;
             try {

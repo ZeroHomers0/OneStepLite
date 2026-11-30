@@ -89,7 +89,7 @@ System.out.println("Production image preparation and grant lifecycle checks="+ch
 paths=[]
 for name,body in files.items():
     p=out/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(body,encoding='utf-8');paths.append(str(p))
-paths += [str(src/'ShareImageInfo.java'),str(src/'ShareContentPreparation.java'),str(src/'SharePayload.java'),str(src/'ContentSharePolicy.java'),str(src/'ShareDiagnostics.java')]
+paths += [str(src/'ShareImageInfo.java'),str(src/'ShareContentPreparation.java'),str(src/'SharePayload.java'),str(src/'ContentSharePolicy.java'),str(src/'ShareDiagnostics.java'),str(src/'ShareDiagnosticSink.java')]
 jdk=Path(os.environ['ONESTEPLITE_JAVA_BIN'])
 subprocess.run([str(jdk/'javac.exe'),'-encoding','UTF-8','--release','17','-d',str(out),*paths],check=True)
 subprocess.run([str(jdk/'java.exe'),'-cp',str(out),'io.github.zerohomers0.onesteplite.PreparationRegression',str(out)],check=True)

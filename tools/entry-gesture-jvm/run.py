@@ -27,6 +27,7 @@ files = {
 'de/robv/android/xposed/XposedBridge.java':'package de.robv.android.xposed;public class XposedBridge {public static void log(String s){}}',
 'android/os/Looper.java': 'package android.os;public class Looper {static final Looper main=new Looper();public static Looper myLooper(){return main;}public static Looper getMainLooper(){return main;}}',
 'android/os/SystemClock.java': 'package android.os;public class SystemClock {public static long now;public static long uptimeMillis(){return now;}}',
+'android/os/Process.java': 'package android.os;public class Process {public static int myPid(){return 1;}}',
 'android/os/Handler.java': '''package android.os;import java.util.*;public class Handler {
  public static List<Runnable>pending=new ArrayList<>();public List<Runnable>delayed=new ArrayList<>();public Handler(){}public Handler(Looper l){}
  public Looper getLooper(){return Looper.myLooper();}public boolean post(Runnable r){r.run();return true;}
@@ -349,7 +350,8 @@ paths=[]
 for name, text in files.items():
     p=out/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text,encoding='utf-8');paths.append(str(p))
 paths += [str(src/n) for n in ['CornerSwipe.java','BottomCenterSwipe.java','WorkspaceOptions.java',
-          'EntryGesturePolicy.java','EntryGestureSettings.java','HotZoneGesture.java','Actions.java','Tags.java','RoutineLog.java','ModuleLog.java']]
+          'EntryGesturePolicy.java','EntryGestureSettings.java','HotZoneGesture.java','Actions.java','Tags.java','RoutineLog.java','ModuleLog.java',
+          'DiagnosticsProtocol.java','DiagnosticEvent.java','DiagnosticSnapshot.java','DiagnosticJournal.java','DiagnosticRuntime.java','DiagnosticLogSignals.java']]
 subprocess.run([str(jdk/'javac.exe'),'-encoding','UTF-8','--release','17','-cp',str(out),'-d',str(out),*paths],check=True)
 subprocess.run([str(jdk/'java.exe'),'-cp',str(out),'io.github.zerohomers0.onesteplite.EntryGestureRegression'],check=True)
 subprocess.run([str(jdk/'java.exe'),'-Donesteplite.legacyReceiver=true','-cp',str(out),'io.github.zerohomers0.onesteplite.EntryGestureRegression'],check=True)

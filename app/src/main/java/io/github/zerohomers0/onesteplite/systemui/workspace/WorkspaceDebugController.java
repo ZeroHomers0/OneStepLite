@@ -108,6 +108,8 @@ final class WorkspaceDebugController {
             log(WorkspaceRuntimeCounters.snapshot());
             log(BackgroundExecutor.diagnostics());
             WorkspaceDiagnostics.dumpViewTree(surfaces.root(), WorkspaceDebugController::log);
+            DiagnosticRuntime.event(DiagnosticsProtocol.Stage.RESOURCE, DiagnosticsProtocol.Result.OK);
+            DiagnosticPublisher.requestPublish();
         });
     }
 

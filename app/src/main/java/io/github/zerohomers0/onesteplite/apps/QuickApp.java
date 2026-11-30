@@ -32,18 +32,21 @@ final class QuickApp {
         return new QuickApp(label,component,icon);
     }
 
-    static List<QuickApp> load(Context ctx) {
-        List<QuickApp> list = launcherEntries(ctx);
+    static List<QuickApp> load(Context ctx, int user) {
+        QuickAppIconCache cache = null;
+        try { cache = new QuickAppIconCache(ctx, user); }
+        catch (RuntimeException unavailable) { /* Use PackageManager if storage is unavailable. */ }
+        List<QuickApp> list = launcherEntries(ctx, cache);
         return sortByUsage(ctx,list);
     }
 
     static List<QuickApp> loadAlphabetical(Context ctx) {
-        List<QuickApp> list = launcherEntries(ctx);
+        List<QuickApp> list = launcherEntries(ctx, null);
         list.sort((a,b)->a.label.compareToIgnoreCase(b.label));
         return list;
     }
 
-    private static List<QuickApp> launcherEntries(Context ctx) {
+    private static List<QuickApp> launcherEntries(Context ctx, QuickAppIconCache cache) {
         PackageManager pm = ctx.getPackageManager();
         Intent main = new Intent(Intent.ACTION_MAIN);
         main.addCategory(Intent.CATEGORY_LAUNCHER);
@@ -61,7 +64,14 @@ final class QuickApp {
             CharSequence label = ri.loadLabel(pm);
             Drawable icon;
             try {
-                icon = ri.loadIcon(pm);
+                int index = list.size();
+                android.util.AtomicFile entry = cache == null || index >= QuickAppIconCache.LIMIT
+                        ? null : cache.entry(component, ri.getIconResource(), index);
+                icon = entry == null ? null : cache.read(entry);
+                if (icon == null) {
+                    icon = ri.loadIcon(pm);
+                    if (entry != null) cache.write(entry, icon, index);
+                }
             } catch (Throwable error) {
                 icon = null;
             }

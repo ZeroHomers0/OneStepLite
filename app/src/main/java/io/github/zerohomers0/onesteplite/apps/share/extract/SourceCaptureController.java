@@ -5,6 +5,7 @@ import android.content.ClipData;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Insets;
 import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -16,6 +17,7 @@ import android.view.DragEvent;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -111,7 +113,7 @@ final class SourceCaptureController implements AutoCloseable {
                     Rect full=new Rect(0,0,captured.getWidth(),captured.getHeight());
                     WORKER.execute(()->encode(token,full,true));return;
                 }
-                try{showCrop();}catch(RuntimeException unavailable){message("无法打开框选页面");close();}
+                try{showCrop();}catch(RuntimeException unavailable){DiagnosticRuntime.event(DiagnosticsProtocol.Stage.SCREENSHOT_CROP_WINDOW,DiagnosticsProtocol.Result.FAILED);message("无法打开框选页面");close();}
             });
         } catch(Throwable unavailable) {
             android.util.Log.w(Tags.PROBE,"source capture failed",unavailable);
@@ -138,12 +140,73 @@ final class SourceCaptureController implements AutoCloseable {
         dialog.setOnDismissListener(d->close());Window window=dialog.getWindow();if(window==null){close();return;}
         window.setType(WindowTypes.SYSTEM_UI_DIALOG);window.setBackgroundDrawable(new ColorDrawable(android.graphics.Color.TRANSPARENT));
         WindowManager.LayoutParams attrs=window.getAttributes();attrs.setTitle("OneStepLiteContentPanel");
-        attrs.gravity=Gravity.TOP|Gravity.START;attrs.y=requested.top;
-        boolean rtl=context.getResources().getConfiguration().getLayoutDirection()==View.LAYOUT_DIRECTION_RTL;
-        attrs.x=rtl?context.getResources().getDisplayMetrics().widthPixels-requested.right:requested.left;
-        HostWindowPolicy.configure(attrs);window.setAttributes(attrs);window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-        window.setDecorFitsSystemWindows(false);dialog.show();WorkspacePopupStyle.glassWindow(window,themed);window.setLayout(requested.width(),requested.height());
+        attrs.flags=(attrs.flags|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
+                & ~WindowManager.LayoutParams.FLAG_DIM_BEHIND;
+        attrs.setFitInsetsTypes(0);
+        attrs.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        HostWindowPolicy.configure(attrs);window.setAttributes(attrs);
+        window.setDecorFitsSystemWindows(false);
+        positionDialog(window,themed,true);
+        DiagnosticRuntime.event(DiagnosticsProtocol.Stage.SCREENSHOT_CROP_WINDOW, DiagnosticsProtocol.Result.STARTED);
+        dialog.show();WorkspacePopupStyle.glassWindow(window,themed);
+        diagnoseCropWindow(window);
         island=new ModalIslandLease(body);island.start();
+    }
+
+    private void diagnoseCropWindow(Window window) {
+        View decor=window.getDecorView();
+        decor.post(() -> decor.post(() -> {
+            Dialog current=dialog;
+            if(current==null || !current.isShowing() || !decor.isAttachedToWindow()) {
+                DiagnosticRuntime.event(DiagnosticsProtocol.Stage.SCREENSHOT_CROP_WINDOW, DiagnosticsProtocol.Result.UNKNOWN);
+                DiagnosticRuntime.event(DiagnosticsProtocol.Stage.SCREENSHOT_CROP_TOKEN, DiagnosticsProtocol.Result.UNKNOWN);
+                DiagnosticRuntime.event(DiagnosticsProtocol.Stage.SCREENSHOT_CROP_GEOMETRY, DiagnosticsProtocol.Result.UNKNOWN);
+                return;
+            }
+            WindowManager.LayoutParams attrs=window.getAttributes();
+            android.view.Display windowDisplay=decor.getDisplay();
+            boolean sameDisplay=windowDisplay!=null && anchor.getDisplay()!=null
+                    && windowDisplay.getDisplayId()==anchor.getDisplay().getDisplayId();
+            DiagnosticRuntime.event(DiagnosticsProtocol.Stage.SCREENSHOT_CROP_WINDOW,
+                    attrs.type==WindowTypes.SYSTEM_UI_DIALOG && sameDisplay
+                            ? DiagnosticsProtocol.Result.OK : DiagnosticsProtocol.Result.UNSUPPORTED);
+            android.os.IBinder token=decor.getWindowToken();
+            android.os.IBinder anchorToken=anchor.getRootView().getWindowToken();
+            DiagnosticRuntime.event(DiagnosticsProtocol.Stage.SCREENSHOT_CROP_TOKEN,
+                    token==null || anchorToken==null ? DiagnosticsProtocol.Result.UNKNOWN
+                            : token==anchorToken ? DiagnosticsProtocol.Result.REJECTED
+                            : DiagnosticsProtocol.Result.OK);
+            int tolerance=dp(1);
+            DiagnosticRuntime.event(DiagnosticsProtocol.Stage.SCREENSHOT_CROP_GEOMETRY,
+                    (decor.getWidth()<=0 || decor.getHeight()<=0) ? DiagnosticsProtocol.Result.UNKNOWN
+                            : ((attrs.width>0 && decor.getWidth()<attrs.width-tolerance)
+                            || (attrs.height>0 && decor.getHeight()<attrs.height-tolerance)
+                            ? DiagnosticsProtocol.Result.REJECTED : DiagnosticsProtocol.Result.OK));
+        }));
+    }
+
+    private void positionDialog(Window window,Context themed,boolean choosing) {
+        WindowManager manager=themed.getSystemService(WindowManager.class);
+        android.view.WindowMetrics metrics=manager.getMaximumWindowMetrics();
+        Rect display=metrics.getBounds();
+        Rect area=new Rect(requested);
+        if(choosing){
+            Insets safe=metrics.getWindowInsets().getInsetsIgnoringVisibility(
+                    WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+            area.set(display.left+safe.left,display.top+safe.top,
+                    display.right-safe.right,display.bottom-safe.bottom);
+            int margin=dp(12);
+            if(area.width()>margin*2 && area.height()>margin*2)area.inset(margin,margin);
+            if(area.isEmpty())area.set(requested);
+        }
+        boolean rtl=themed.getResources().getConfiguration().getLayoutDirection()==View.LAYOUT_DIRECTION_RTL;
+        WindowManager.LayoutParams attrs=window.getAttributes();
+        attrs.gravity=Gravity.TOP|Gravity.START;
+        attrs.x=rtl?display.right-area.right:area.left-display.left;
+        attrs.y=area.top-display.top;
+        attrs.width=area.width();
+        attrs.height=area.height();
+        window.setAttributes(attrs);
     }
 
     private LinearLayout createCropPage(Context themed) {
@@ -159,7 +222,9 @@ final class SourceCaptureController implements AutoCloseable {
     }
 
     private void prepare() {
-        if(busy || crop==null || closed)return;Rect selection=crop.selectedPixels();
+        if(busy || crop==null || closed)return;
+        if(!valid(generation)){close();return;}
+        Rect selection=crop.selectedPixels();
         if(!ContentCapturePolicy.validCrop(selection.left,selection.top,selection.right,selection.bottom,snapshot.getWidth(),snapshot.getHeight())) {
             message("选区太小，请重新框选");return;
         }
@@ -239,6 +304,7 @@ final class SourceCaptureController implements AutoCloseable {
             return event.getAction()!=DragEvent.ACTION_DROP;
         });
         dialog.setContentView(body);
+        positionDialog(dialog.getWindow(),themed,false);
         crop=null;confirmCrop=null;
         if(island!=null)island.close();island=new ModalIslandLease(body);island.start();
     }

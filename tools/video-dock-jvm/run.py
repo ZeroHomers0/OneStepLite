@@ -9,6 +9,7 @@ files={k:v for k,v in shared.items() if k in ['android/graphics/Rect.java','andr
 files['android/graphics/Rect.java']=files['android/graphics/Rect.java'].replace('public int width()', 'public Rect(Rect r){this(r.left,r.top,r.right,r.bottom);}public int width()')
 files.update({
 'android/os/SystemClock.java':'package android.os;public class SystemClock {public static long now;public static long uptimeMillis(){return now;}}',
+'android/os/Process.java':'package android.os;public class Process {public static int myPid(){return 1;}}',
 'android/graphics/Point.java':'package android.graphics;public class Point {public int x,y;public Point(){}public Point(Point p){x=p.x;y=p.y;}public void offset(int dx,int dy){x+=dx;y+=dy;}}',
 'android/os/RemoteException.java':'package android.os;public class RemoteException extends Exception {}',
 'android/os/Parcelable.java':'package android.os;public interface Parcelable {}',
@@ -130,5 +131,5 @@ for name,body in files.items():
  p=out/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(body,encoding='utf-8')
 assert 'setWindowingMode' not in (src/'VideoDock.java').read_text(encoding='utf-8')
 assert 'setScreenSizeDp' not in (src/'VideoDock.java').read_text(encoding='utf-8')
-jdk=Path(os.environ['ONESTEPLITE_JAVA_BIN']);subprocess.run([str(jdk/'javac.exe'),'-encoding','UTF-8','--release','17','-d',str(out),*[str(out/n) for n in files],str(src/'VideoDock.java'),str(src/'Actions.java'),str(src/'Packages.java'),str(src/'Tags.java'),str(src/'PlaybackStateRefreshPolicy.java'),str(src/'WorkspaceRuntimeCounters.java'),str(src/'RoutineLog.java'),str(src/'ModuleLog.java')],check=True)
+jdk=Path(os.environ['ONESTEPLITE_JAVA_BIN']);subprocess.run([str(jdk/'javac.exe'),'-encoding','UTF-8','--release','17','-d',str(out),*[str(out/n) for n in files],str(src/'VideoDock.java'),str(src/'Actions.java'),str(src/'Packages.java'),str(src/'Tags.java'),str(src/'PlaybackStateRefreshPolicy.java'),str(src/'WorkspaceRuntimeCounters.java'),str(src/'RoutineLog.java'),str(src/'ModuleLog.java'),str(src/'DiagnosticsProtocol.java'),str(src/'DiagnosticEvent.java'),str(src/'DiagnosticSnapshot.java'),str(src/'DiagnosticJournal.java'),str(src/'DiagnosticRuntime.java'),str(src/'DiagnosticLogSignals.java')],check=True)
 subprocess.run([str(jdk/'java.exe'),'-cp',str(out),'io.github.zerohomers0.onesteplite.VideoDockRegression'],check=True)

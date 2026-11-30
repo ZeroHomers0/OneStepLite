@@ -14,6 +14,8 @@ def method(sig, host=host):
     return host[a:b]
 files={
 'android/os/Looper.java':'''package android.os;public class Looper{public static final Looper MAIN=new Looper();public static boolean onMain=true;public static Looper myLooper(){return onMain?MAIN:null;}}''',
+'android/os/SystemClock.java':'package android.os;public class SystemClock{public static long uptimeMillis(){return 100;}}',
+'android/os/Process.java':'package android.os;public class Process{public static int myPid(){return 1;}}',
 'android/os/UserHandle.java':'''package android.os;public class UserHandle{public int id;public UserHandle(int i){id=i;}public int getIdentifier(){return id;}}''',
 'android/content/ComponentName.java':'''package android.content;public class ComponentName{String p;public ComponentName(String s){p=s;}public String getPackageName(){return p;}}''',
 'android/content/Intent.java':'''package android.content;public class Intent{public ComponentName component;public Object extras;public ComponentName getComponent(){return component;}}''',
@@ -75,7 +77,7 @@ public class NotificationRouteTest{
 for name,text in files.items():
  p=out/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text,encoding='utf-8')
 jdk=Path(os.environ["ONESTEPLITE_JAVA_BIN"])
-subprocess.run([str(jdk/'javac.exe'),'-encoding','UTF-8','-d',str(out),*[str(out/x) for x in files],str(source/'RoutineLog.java'),str(source/'ModuleLog.java'),str(source/'Tags.java')],check=True)
+subprocess.run([str(jdk/'javac.exe'),'-encoding','UTF-8','-d',str(out),*[str(out/x) for x in files],str(source/'RoutineLog.java'),str(source/'ModuleLog.java'),str(source/'Tags.java'),str(source/'DiagnosticsProtocol.java'),str(source/'DiagnosticEvent.java'),str(source/'DiagnosticSnapshot.java'),str(source/'DiagnosticJournal.java'),str(source/'DiagnosticRuntime.java'),str(source/'DiagnosticLogSignals.java')],check=True)
 subprocess.run([str(jdk/'java.exe'),'-cp',str(out),'io.github.zerohomers0.onesteplite.NotificationRouteTest'],check=True)
 fail=method('void failPromotion(', promotion_source)
 s=(package_dir(root)/'WorkspaceLiveHandoffController.java').read_text(encoding='utf-8')
