@@ -46,8 +46,11 @@ Radius original_radius;
 MiRadius original_mi_radius;
 Matrix original_matrix;
 Pointer original_leash;
+Pointer original_change_leash;
 Pointer native_surface, window_config;
 Integer layer_id, target_mode, task_id, activity_type, window_mode;
+Integer change_mode, change_display;
+Pointer change_container, change_task_info, change_start_bounds, change_end_bounds;
 Name surface_name;
 Bounds screen_bounds;
 std::atomic<bool> enabled{false};
@@ -145,6 +148,32 @@ const void* animation_leash(const void* target) {
             && bounds.right == display_width && bounds.bottom == display_height) {
         remember_frame(id);
         __android_log_print(ANDROID_LOG_DEBUG, "OneStepLiteCorners", "tracked app animation layer %d", id);
+    }
+    return leash;
+}
+
+const void* pre_startup_change_leash(const void* change) {
+    const void* leash = original_change_leash(change);
+    // HyperOS represents its opening snapshot as an OPEN change with no
+    // task or container token, using the same full-display bounds at both ends.
+    if (!leash || change_mode(change) != 1 || change_container(change) || change_task_info(change))
+        return leash;
+    const int display = change_display(change);
+    if (display != 0 && display != -1) return leash;
+    const auto* start = static_cast<const int*>(change_start_bounds(change));
+    const auto* end = static_cast<const int*>(change_end_bounds(change));
+    if (!start || !end || start[0] != 0 || start[1] != 0
+            || !std::equal(start, start + 4, end)) return leash;
+    const void* surface = native_surface(leash);
+    if (!surface) return leash;
+    const int id = layer_id(surface);
+    if (id < 0) return leash;
+    refresh_workspace();
+    std::lock_guard<std::mutex> lock(config_lock);
+    if (enabled.load(std::memory_order_relaxed) && !find_frame(id)
+            && end[2] == display_width && end[3] == display_height) {
+        remember_frame(id);
+        __android_log_print(ANDROID_LOG_DEBUG, "OneStepLiteCorners", "tracked pre-startup layer %d", id);
     }
     return leash;
 }
@@ -266,8 +295,15 @@ bool bind_symbols(void* ui, void* gui, void* app) {
     activity_type = resolve<Integer>(app ? app : ui, "WindowConfiguration_get_activity_type");
     window_mode = resolve<Integer>(app ? app : ui, "WindowConfiguration_get_windowing_mode");
     screen_bounds = resolve<Bounds>(ui, "RemoteAnimationTarget_screen_space_bounds");
+    change_mode = resolve<Integer>(ui, "Change_mode");
+    change_display = resolve<Integer>(ui, "Change_end_display_id");
+    change_container = resolve<Pointer>(ui, "Change_container");
+    change_task_info = resolve<Pointer>(ui, "Change_task_info");
+    change_start_bounds = resolve<Pointer>(ui, "Change_start_abs_bounds");
+    change_end_bounds = resolve<Pointer>(ui, "Change_end_abs_bounds");
     return native_surface && layer_id && surface_name && window_config && target_mode && task_id
-            && activity_type && window_mode && screen_bounds;
+            && activity_type && window_mode && screen_bounds && change_mode && change_display
+            && change_container && change_task_info && change_start_bounds && change_end_bounds;
 }
 
 bool install_hooks(void* ui, void* gui, void* app) {
@@ -275,16 +311,19 @@ bool install_hooks(void* ui, void* gui, void* app) {
     void* targets[] = {symbol(ui, "SurfaceControlTransaction_set_corner_radius"),
                        symbol(ui, "SurfaceControlTransaction_set_matrix"),
                        symbol(ui, "RemoteAnimationTarget_leash"),
-                       symbol(ui, "SurfaceControlTransaction_set_mi_corner_radii")};
+                       symbol(ui, "SurfaceControlTransaction_set_mi_corner_radii"),
+                       symbol(ui, "Change_leash")};
     for (const void* target : targets) if (!target) return false;
     void* replacements[] = {reinterpret_cast<void*>(corner_radius),
                            reinterpret_cast<void*>(transform),
                            reinterpret_cast<void*>(animation_leash),
-                           reinterpret_cast<void*>(mi_corner_radii)};
+                           reinterpret_cast<void*>(mi_corner_radii),
+                           reinterpret_cast<void*>(pre_startup_change_leash)};
     void** originals[] = {reinterpret_cast<void**>(&original_radius),
                           reinterpret_cast<void**>(&original_matrix),
                           reinterpret_cast<void**>(&original_leash),
-                          reinterpret_cast<void**>(&original_mi_radius)};
+                          reinterpret_cast<void**>(&original_mi_radius),
+                          reinterpret_cast<void**>(&original_change_leash)};
     for (size_t i = 0; i < std::size(targets); ++i) {
         if (hook(targets[i], replacements[i], originals[i]) != 0) {
             while (i > 0) unhook(targets[--i]);
