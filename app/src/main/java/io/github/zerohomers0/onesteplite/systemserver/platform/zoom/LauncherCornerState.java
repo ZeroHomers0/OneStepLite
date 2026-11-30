@@ -13,10 +13,9 @@ final class LauncherCornerState {
     private static final int QUERY = 0x004f5343;
     private static final String INTERFACE = "android.view.IWindowManager";
 
-    static void install(ClassLoader loader) {
-        try {
-            Class<?> stub = XposedHelpers.findClass(INTERFACE + "$Stub", loader);
-            XposedBridge.hookAllMethods(stub, "onTransact", new XC_MethodHook() {
+    static void install(ClassLoader loader, String launcherPackage) {
+        HookGuard.install("launcher corner state", loader, XposedBridge::log, hooks ->
+            hooks.hookAllMethods(hooks.findClass(INTERFACE + "$Stub"), "onTransact", new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam call) {
                     if ((int) call.args[0] != QUERY) return;
                     call.setResult(true);
@@ -24,18 +23,15 @@ final class LauncherCornerState {
                     if (reply == null) return;
                     try {
                         ((Parcel) call.args[1]).enforceInterface(INTERFACE);
-                        reply.writeLong(dimensions());
+                        reply.writeLong(dimensions(launcherPackage));
                     } catch (RuntimeException failure) {
                         reply.writeLong(0);
                     }
                 }
-            });
-        } catch (Throwable unavailable) {
-            XposedBridge.log("OneStepLiteProbe: launcher corner state unavailable: " + unavailable);
-        }
+            }));
     }
 
-    private static long dimensions() {
+    private static long dimensions(String launcherPackage) {
         Context context = HostEntry.sWmsContext;
         Object display = HostEntry.sDisplayContent;
         float scale = HostEntry.sZoomScale;
@@ -44,7 +40,7 @@ final class LauncherCornerState {
                 || !(scale > 0f && scale < 1f) || HostEntry.sKeyguardZoom.sleeping()
                 || !HostEntry.sZoomHostLease.alive()) return 0;
         String[] names = context.getPackageManager().getPackagesForUid(caller);
-        if (names == null || !Arrays.asList(names).contains(Packages.LAUNCHER)) return 0;
+        if (names == null || !Arrays.asList(names).contains(launcherPackage)) return 0;
         Object info = XposedHelpers.callMethod(display, "getDisplayInfo");
         int width = XposedHelpers.getIntField(info, "logicalWidth");
         int height = XposedHelpers.getIntField(info, "logicalHeight");

@@ -50,7 +50,7 @@ public class HostEntry {
     private final ZoomTransactions zoomTransactions = new ZoomTransactions(this);
 
     void installSystemServer(ClassLoader loader) {
-        LauncherCornerState.install(loader);
+        LauncherCornerState.install(loader, Packages.LAUNCHER);
         ContentPermissionBridge.install(loader,()->sZoomScale>0 && sZoomScale<1f && !sKeyguardZoom.sleeping());
         PortalDragInput.install(loader,()->sDisplayContent,HostEntry::dragShareActive);
         EditorPasteCompat.install(loader,()->sDisplayContent,
