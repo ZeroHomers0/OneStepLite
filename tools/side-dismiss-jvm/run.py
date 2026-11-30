@@ -33,7 +33,7 @@ public class SideDismissRegression {
   void closeAfterFrame(View v){}
  }
  static class SideDismiss{
-  boolean tracking=true;float dx;final Consumer<Boolean> cb;SideDismiss(View r,Object v,float distance,java.util.function.BooleanSupplier c,Consumer<Boolean>b,Consumer<String>l){cb=b;}
+  boolean tracking=true;float dx;final Consumer<Boolean> cb;final Object target;SideDismiss(View r,Object v,float distance,java.util.function.BooleanSupplier c,Consumer<Boolean>b,Consumer<String>l){cb=b;target=v;}
   boolean isTracking(){return tracking;}void follow(float x){dx=x;}void settle(boolean commit){tracking=false;cb.accept(commit);}void close(){}
  }
  Rect liveSideStrip(WorkspaceLayout g){return new Rect();}Object liveHostRootSurface(){return new Object();}
@@ -42,7 +42,7 @@ public class SideDismissRegression {
  static class Slot {int touchAxis;
   int index=1,taskId=42;long taskEpoch=2,touchTaskEpoch,touchSceneEpoch;
   boolean occupied=true,promoting,launching,closing,frozen,parked,injecting,carrier;
-  Object taskToken=new Object(),controller=new Object(),view=new Object(),hint=new Object();int[] rect={814,600,1080,1200};MotionEvent bufferedDown;
+  Object taskToken=new Object(),controller=new Object();View view=new View(),hint=new View(),pausedPreview;int[] rect={814,600,1080,1200};MotionEvent bufferedDown;
  }
  static class Metrics{float density=2.75f;}static class Resources{Metrics getDisplayMetrics(){return new Metrics();}}
  static class Context{Resources getResources(){return new Resources();}}
@@ -83,6 +83,10 @@ public class SideDismissRegression {
   check(h.sideDismiss!=null&&h.sideDismiss.dx==50&&h.returns==0,"MOVE follows before UP without handback");
   h.event(2,1020,902,1000);check(h.sideDismiss.dx==80&&h.returns==0,"own MOVE still routes while transfer busy");
   h.event(3,1020,902,1200);check(h.sideDismiss==null&&h.returns==0&&!h.transferBusy,"CANCEL releases tracking without handback");
+  h=new SideDismissRegression();h.slots[1].pausedPreview=new View();h.swipe(110,0,400);
+  check(h.sideDismiss!=null&&h.sideDismiss.target==h.slots[1].pausedPreview,"paused preview owns outward animation");
+  h=new SideDismissRegression();h.swipe(110,0,400);
+  check(h.sideDismiss!=null&&h.sideDismiss.target==h.slots[1].view,"running task owns outward animation");
   h=new SideDismissRegression();h.swipe(110,140,400);check(h.returns==0&&h.taps==0,"vertical drag rejected");
   h=new SideDismissRegression();h.swipe(65,0,400);check(h.returns==0&&h.taps==0,"short drag rejected");
   h=new SideDismissRegression();h.swipe(110,0,1500);check(h.returns==1,"slow deliberate outward gesture accepted");

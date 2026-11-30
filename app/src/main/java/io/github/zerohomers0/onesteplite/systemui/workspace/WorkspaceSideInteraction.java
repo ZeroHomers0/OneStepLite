@@ -161,6 +161,10 @@ final class WorkspaceSideInteraction {
         final long binding = slot.taskEpoch;
         final long epoch = host.sceneEpoch;
         final View hostRoot = host.root;
+        // While paused the real TaskView is hidden; the gray preview is the visible
+        // surface, so it must own the outward translation until handback completes.
+        final View animatedView = slot.pausedPreview != null ? slot.pausedPreview : slot.view;
+        if (animatedView == null) return;
         WorkspaceHost.log("side outward swipe -> background task=" + taskId + " slot=" + slot.index);
         LiveBackdrop preparing = null;
         LiveSwapVisualLease preparingVisuals = null;
@@ -191,7 +195,7 @@ final class WorkspaceSideInteraction {
             };
             float distance = (host.mainOnRight ? -1f : 1f)
                     * (slot.rect[2] - slot.rect[0] + HyperOsStyle.dp(host.ctx, 8f));
-            run[0] = new SideDismiss(hostRoot, slot.view, distance,
+            run[0] = new SideDismiss(hostRoot, animatedView, distance,
                     () -> host.root == hostRoot && host.sceneEpoch == epoch && host.scene == WorkspaceHost.ACTIVE
                             && host.slotRegistry.isActive(slot) && slot.taskEpoch == binding && slot.taskId == taskId,
                     reachedEdge -> {

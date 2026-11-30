@@ -143,6 +143,7 @@ final class WorkspaceSideActions {
                 oldRight, oldBottom) -> place(slot);
         Pause pause = new Pause(binding, slot.taskToken, plate, image, owner, layout);
         slot.userPaused = true;
+        slot.pausedPreview = plate;
         pauses.put(slot, pause);
         host.root.addView(plate);
         if (owner != null) owner.addOnLayoutChangeListener(layout);
@@ -185,6 +186,7 @@ final class WorkspaceSideActions {
 
     private void removePreview(Slot slot, Pause pause) {
         if (!pauses.remove(slot, pause)) return;
+        if (slot.pausedPreview == pause.plate) slot.pausedPreview = null;
         if (pause.owner != null) pause.owner.removeOnLayoutChangeListener(pause.layout);
         remove(pause.plate);
         pause.image.setImageDrawable(null);

@@ -8,6 +8,8 @@ final class Slot implements SlotPositions.Entry {
     int index;
     View view;
     View hint;
+    // Visible paused frame while the real task surface is hidden.
+    View pausedPreview;
     Object controller;
     int taskId = -1;
     Object taskToken;
