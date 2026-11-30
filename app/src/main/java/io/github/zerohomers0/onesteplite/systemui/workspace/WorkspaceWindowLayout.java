@@ -84,11 +84,12 @@ final class WorkspaceWindowLayout {
                 canvas.restoreToCount(backdropSave);
             }
             super.dispatchDraw(canvas);
-            if (host.layout == null || host.workspaceAlpha < 1f || host.workspaceAnimator != null || host.mainSideAnimator != null) return;
+            if (host.layout == null || host.workspaceAlpha < 1f || host.workspaceAnimator != null) return;
             int saved = canvas.save();
             android.graphics.RectF main = host.windowPresentation.workspaceMainHole();
             canvas.clipOutRect(main);
-            WorkspaceDividers.draw(canvas, host.layout, HyperOsStyle.dp(host.ctx, 1f), host.workspaceAlpha, divider);
+            WorkspaceDividers.draw(canvas, host.layout, HyperOsStyle.dp(host.ctx, 1f),
+                    host.workspaceAlpha, divider, host.mainSide.sideOffset());
             canvas.restoreToCount(saved);
 
         }

@@ -51,7 +51,7 @@ final class WorkspaceChromeController {
             Slot slot = host.slots[i];
             if (slot != null && slot.index != SLOT_TOP && slot.hint != null && slot.rect != null)
                 clipChromeBesideMain(slot.hint,
-                        new int[]{slot.rect[0], slot.rect[1],
+                        new int[]{Math.round(slot.hint.getX()), slot.rect[1],
                                 slot.rect[2] - slot.rect[0], slot.rect[3] - slot.rect[1]}, side);
         }
     }

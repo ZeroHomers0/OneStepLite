@@ -51,7 +51,12 @@ public class LiveLayoutRegression {
  int screenW=1200,screenH=2608,wallpapers,zoomWrites,topGeometryChanges,scene=ACTIVE;boolean mainOnRight,workspaceEntering;
  WorkspaceLayout layout=WorkspaceLayout.of(screenW,screenH,false,2.75f);FrameLayout root=new FrameLayout();Bar topBar=new Bar();
  LiveLayoutRegression(){for(int i=1;i<SLOT_COUNT;i++){slots[i]=new Slot();slots[i].index=i;sideBackingViews[i]=new View();slots[i].rect=layout.cellBounds(i-1);}}
- void log(String value){}void applyWallpaperBackdrops(){wallpapers++;}
+ void log(String value){}void applyWallpaperBackdrops(){
+  wallpapers++;
+  if(root!=null) for(int i=1;i<CELL_SLOT_COUNT;i++)
+   if(slots[i].rect[0]!=layout.cellBounds(i-1)[0])
+    throw new AssertionError("retained wallpaper sampled the previous side");
+ }
  void writeZoom(boolean on){check(on,"side change requests workspace zoom only");zoomWrites++;}
  void updateTopTaskGeometry(){topGeometryChanges++;}
  WorkspaceLayout makeAdaptiveLayout(boolean right){return WorkspaceLayout.of(screenW,screenH,right,2.5f,layout.tabletLandscape);}

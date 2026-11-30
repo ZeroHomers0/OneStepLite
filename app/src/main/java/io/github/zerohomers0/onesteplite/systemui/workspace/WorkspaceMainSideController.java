@@ -10,6 +10,7 @@ import android.widget.FrameLayout;
 /** Owns main/side orientation animation and the host-only layout commit. */
 final class WorkspaceMainSideController {
     private final WorkspaceHost host;
+    private float sideOffset;
 
     WorkspaceMainSideController(WorkspaceHost host) {
         this.host = host;
@@ -21,6 +22,7 @@ final class WorkspaceMainSideController {
     }
 
     private void translateSidePresentation(float offset) {
+        sideOffset = offset;
         for(Slot slot:host.slots) {
             if(slot==null||slot.index<=WorkspaceHost.SLOT_MAIN||slot.index==WorkspaceHost.SLOT_TOP)continue;
             // setX is also used by the steady slot layout. Its translation is
@@ -33,6 +35,8 @@ final class WorkspaceMainSideController {
             if(slot.index<host.sideBackingViews.length&&host.sideBackingViews[slot.index]!=null)host.sideBackingViews[slot.index].setTranslationX(0);
         }
     }
+
+    float sideOffset() { return sideOffset; }
 
     private void updateMainSideFrame(float offset, float mainX) {
         host.mainSideFrameX = mainX;
@@ -85,7 +89,12 @@ final class WorkspaceMainSideController {
             final float toMainX=host.layout.mainOffsetX;
             updateMainSideFrame(incoming,fromMainX);
             ValueAnimator enter=ValueAnimator.ofFloat(0,1);host.mainSideAnimator=enter;
-            enter.addUpdateListener(frame->{if(host.mainSideAnimator==enter&&generation==host.mainSideSwitchGeneration)updateMainSideFrame(incoming*(1-(Float)frame.getAnimatedValue()),fromMainX+(toMainX-fromMainX)*(Float)frame.getAnimatedValue());});
+            enter.addUpdateListener(frame -> {
+                if (host.mainSideAnimator != enter || generation != host.mainSideSwitchGeneration) return;
+                float progress = WorkspaceMotionSpec.frameProgress(host.workspaceZoomStart,
+                        WorkspaceHost.ZOOM_ANIM_MS, frame.getAnimatedFraction());
+                updateMainSideFrame(incoming * (1f - progress), fromMainX + (toMainX - fromMainX) * progress);
+            });
             enter.addListener(new AnimatorListenerAdapter(){@Override public void onAnimationEnd(Animator animation){
                 if(host.mainSideAnimator!=enter||generation!=host.mainSideSwitchGeneration)return;
                 host.mainSideAnimator=null;settleMainSidePresentation();host.resumes.finishPendingSuspend();
@@ -116,8 +125,10 @@ final class WorkspaceMainSideController {
         StatusBarSampling.geometryChanged();
         if (host.topBar != null) host.topBar.setMainOnRight(host.mainOnRight);
         WorkspaceHost.log("main side layout: " + (host.mainOnRight ? "right" : "left") + " " + host.layout.describe());
-        host.wallpapers.applyWallpaperBackdrops();
-        if (host.root == null) return;
+        if (host.root == null) {
+            host.wallpapers.applyWallpaperBackdrops();
+            return;
+        }
         if (host.layout.tabletLandscape) host.topPresentationHost.updateTopTaskGeometry();
         host.sideRows.layoutAll();
         for (int i = 1; i < host.CELL_SLOT_COUNT; i++) {
@@ -138,6 +149,8 @@ final class WorkspaceMainSideController {
             params.height = host.chrome.sideSegmentHeight(i);
             backing.setLayoutParams(params);
         }
+        // The retained hints still carry the old slot rectangles until placement.
+        host.wallpapers.applyWallpaperBackdrops();
         host.root.requestLayout();
         host.root.invalidate();
         // A side switch moves the main task to the other edge, so the chrome cut
