@@ -20,6 +20,8 @@ using Unhook = int (*)(void*);
 using Radius = void (*)(void*, const void*, float, float);
 using MiRadius = void (*)(void*, const void*, const float*);
 using Matrix = void (*)(void*, const void*, float, float, float, float);
+using StartSfAnimation = void (*)(void*, const void*, const float*, size_t,
+        int, const void*, const int*, size_t, int);
 using Pointer = const void* (*)(const void*);
 using Integer = int (*)(const void*);
 using Name = const std::string& (*)(const void*);
@@ -37,6 +39,7 @@ struct SurfaceFrame {
     float rx = 0, ry = 0;
     bool has_radius = false;
     bool has_mi_radii = false;
+    bool pre_startup = false;
     std::array<float, 8> mi_radii{};
 };
 
@@ -44,6 +47,7 @@ Hook hook;
 Unhook unhook;
 Radius original_radius;
 MiRadius original_mi_radius;
+StartSfAnimation original_sf_start;
 Matrix original_matrix;
 Pointer original_leash;
 Pointer original_change_leash;
@@ -170,12 +174,65 @@ const void* pre_startup_change_leash(const void* change) {
     if (id < 0) return leash;
     refresh_workspace();
     std::lock_guard<std::mutex> lock(config_lock);
-    if (enabled.load(std::memory_order_relaxed) && !find_frame(id)
+    if (enabled.load(std::memory_order_relaxed)
             && end[2] == display_width && end[3] == display_height) {
-        remember_frame(id);
-        __android_log_print(ANDROID_LOG_DEBUG, "OneStepLiteCorners", "tracked pre-startup layer %d", id);
+        auto* frame = remember_frame(id);
+        if (!frame->pre_startup) {
+            frame->pre_startup = true;
+            __android_log_print(ANDROID_LOG_DEBUG, "OneStepLiteCorners", "tracked pre-startup layer %d", id);
+        }
     }
     return leash;
+}
+
+bool adjust_opening_spring(float* params, size_t size) {
+    size_t spring = 0;
+    size_t adjusted = 0;
+    for (size_t i = 0; i < size;) {
+        const float kind = params[i];
+        const size_t stride = kind == -1.f ? 2 : kind == 1.f ? 5
+                : kind == 2.f || kind == 3.f ? 9 : 0;
+        if (stride == 0 || stride > size - i) return false;
+        if (kind == 2.f) {
+            // OPEN's spring list has the common radius at index 6, followed
+            // by the eight individual corner axes at indices 9 through 16.
+            if (spring == 6 || (spring >= 9 && spring <= 16)) {
+                float& end = params[i + 2];
+                float& response = params[i + 6];
+                if (!(end >= 0.f && end <= 1.f && response > 0.f && response <= 1.f))
+                    return false;
+                end = 0.f;
+                response *= .7f;
+                ++adjusted;
+            }
+            ++spring;
+        }
+        i += stride;
+    }
+    return adjusted == 9;
+}
+
+void start_sf_animation(void* transaction, const void* leash, const float* params, size_t size,
+        int type, const void* optional, const int* options, size_t options_size, int session) {
+    std::array<float, 256> adjusted;
+    if (type == 2 && leash && params && size <= adjusted.size()
+            && enabled.load(std::memory_order_acquire)) {
+        const void* surface = native_surface(leash);
+        bool pre_startup = false;
+        if (surface) {
+            std::lock_guard<std::mutex> lock(config_lock);
+            SurfaceFrame* frame = find_frame(layer_id(surface));
+            pre_startup = enabled.load(std::memory_order_relaxed) && frame && frame->pre_startup;
+        }
+        if (pre_startup) {
+            std::copy_n(params, size, adjusted.begin());
+            if (adjust_opening_spring(adjusted.data(), size)) {
+                params = adjusted.data();
+                __android_log_print(ANDROID_LOG_DEBUG, "OneStepLiteCorners", "adjusted pre-startup corner springs");
+            }
+        }
+    }
+    original_sf_start(transaction, leash, params, size, type, optional, options, options_size, session);
 }
 
 void refresh_startup(const void* surface) {
@@ -312,18 +369,21 @@ bool install_hooks(void* ui, void* gui, void* app) {
                        symbol(ui, "SurfaceControlTransaction_set_matrix"),
                        symbol(ui, "RemoteAnimationTarget_leash"),
                        symbol(ui, "SurfaceControlTransaction_set_mi_corner_radii"),
-                       symbol(ui, "Change_leash")};
+                       symbol(ui, "Change_leash"),
+                       symbol(ui, "SurfaceControlTransaction_start_sf_animation")};
     for (const void* target : targets) if (!target) return false;
     void* replacements[] = {reinterpret_cast<void*>(corner_radius),
                            reinterpret_cast<void*>(transform),
                            reinterpret_cast<void*>(animation_leash),
                            reinterpret_cast<void*>(mi_corner_radii),
-                           reinterpret_cast<void*>(pre_startup_change_leash)};
+                           reinterpret_cast<void*>(pre_startup_change_leash),
+                           reinterpret_cast<void*>(start_sf_animation)};
     void** originals[] = {reinterpret_cast<void**>(&original_radius),
                           reinterpret_cast<void**>(&original_matrix),
                           reinterpret_cast<void**>(&original_leash),
                           reinterpret_cast<void**>(&original_mi_radius),
-                          reinterpret_cast<void**>(&original_change_leash)};
+                          reinterpret_cast<void**>(&original_change_leash),
+                          reinterpret_cast<void**>(&original_sf_start)};
     for (size_t i = 0; i < std::size(targets); ++i) {
         if (hook(targets[i], replacements[i], originals[i]) != 0) {
             while (i > 0) unhook(targets[--i]);
