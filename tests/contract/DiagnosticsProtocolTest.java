@@ -31,6 +31,10 @@ public final class DiagnosticsProtocolTest {
                         .equals("SWAP_ROLE_UNCONFIRMED"), "swap failure code is stable");
         check(DiagnosticsProtocol.Code.UNLOCK_GEOMETRY_TUPLE_CHANGED.name()
                         .equals("UNLOCK_GEOMETRY_TUPLE_CHANGED"), "unlock geometry code is stable");
+        check(DiagnosticsProtocol.Code.WALLPAPER_RESOURCE_FAILED.name()
+                        .equals("WALLPAPER_RESOURCE_FAILED"), "wallpaper failure code is stable");
+        check(DiagnosticsProtocol.Code.OVERLAY_RESOURCE_FAILED.name()
+                        .equals("OVERLAY_RESOURCE_FAILED"), "overlay failure code is stable");
         System.out.println("DiagnosticsProtocol checks=" + checks + " passed");
     }
 }

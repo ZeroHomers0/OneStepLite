@@ -61,6 +61,12 @@ public final class DiagnosticLogSignalsTest {
                 DiagnosticsProtocol.Result.OK);
         code("single native swap unconfirmed; original side retained",
                 DiagnosticsProtocol.Code.SWAP_ROLE_UNCONFIRMED);
+        code("video handoff playback timed out", DiagnosticsProtocol.Code.VIDEO_TIMEOUT);
+        code("video host isolation unavailable", DiagnosticsProtocol.Code.VIDEO_UNAVAILABLE);
+        code("wallpaper blur failed: decoder", DiagnosticsProtocol.Code.WALLPAPER_RESOURCE_FAILED);
+        code("workspace wallpaper parent timeout", DiagnosticsProtocol.Code.WALLPAPER_RESOURCE_FALLBACK);
+        code("host window resize refresh failed: sampler", DiagnosticsProtocol.Code.WINDOW_RESOURCE_FAILED);
+        code("overlay refresh failed: transaction", DiagnosticsProtocol.Code.OVERLAY_RESOURCE_FAILED);
         code("64 preflight refused: controller already active",
                 DiagnosticsProtocol.Code.SWAP_REFUSED);
         code("unlock geometry replay tuple changed; applying authenticated snapshot",

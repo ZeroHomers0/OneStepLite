@@ -66,37 +66,54 @@ final class DiagnosticLogSignals {
                 && result != DiagnosticsProtocol.Result.CANCELLED) {
             result = DiagnosticsProtocol.Result.FAILED;
         }
-        return new Signal(stage, result, code(message, result));
+        return new Signal(stage, result, code(message, stage, result));
     }
 
-    private static DiagnosticsProtocol.Code code(String message, DiagnosticsProtocol.Result result) {
-        if (contains(message, "unlock geometry", "authenticated main geometry")) {
-            if (contains(message, "appended", "applied")) return DiagnosticsProtocol.Code.UNLOCK_GEOMETRY_APPLIED;
-            if (contains(message, "no snapshot")) return DiagnosticsProtocol.Code.UNLOCK_GEOMETRY_NO_SNAPSHOT;
-            if (contains(message, "stale scene", "scene changed")) return DiagnosticsProtocol.Code.UNLOCK_GEOMETRY_STALE_SCENE;
-            if (contains(message, "tuple", "geometry changed", "unavailable"))
-                return DiagnosticsProtocol.Code.UNLOCK_GEOMETRY_TUPLE_CHANGED;
+    private static DiagnosticsProtocol.Code code(String message, DiagnosticsProtocol.Stage stage,
+            DiagnosticsProtocol.Result result) {
+        // Stage-specific codes come first. A video handoff timeout must remain a
+        // video timeout even if the log also mentions "handoff" or "swap".
+        if (stage == DiagnosticsProtocol.Stage.VIDEO) {
+            if (contains(message, "timeout", "timed out"))
+                return DiagnosticsProtocol.Code.VIDEO_TIMEOUT;
+            if (contains(message, "unavailable", "unsupported", "missing", "no method"))
+                return DiagnosticsProtocol.Code.VIDEO_UNAVAILABLE;
         }
-        if (contains(message, "single native swap unconfirmed", "live Home promotion unconfirmed")
-                || (contains(message, "unconfirmed")
-                && contains(message, "swap", "promotion", "handoff")))
-            return DiagnosticsProtocol.Code.SWAP_ROLE_UNCONFIRMED;
-        if (contains(message, "swap backfill failed")) return DiagnosticsProtocol.Code.SWAP_BACKFILL_FAILED;
+        if (stage == DiagnosticsProtocol.Stage.UNLOCK) {
+            if (contains(message, "unlock geometry", "authenticated main geometry")) {
+                if (contains(message, "appended", "applied")) return DiagnosticsProtocol.Code.UNLOCK_GEOMETRY_APPLIED;
+                if (contains(message, "no snapshot")) return DiagnosticsProtocol.Code.UNLOCK_GEOMETRY_NO_SNAPSHOT;
+                if (contains(message, "stale scene", "scene changed")) return DiagnosticsProtocol.Code.UNLOCK_GEOMETRY_STALE_SCENE;
+                if (contains(message, "tuple", "geometry changed", "unavailable"))
+                    return DiagnosticsProtocol.Code.UNLOCK_GEOMETRY_TUPLE_CHANGED;
+            }
+            if (contains(message, "commit listener unavailable", "commit unavailable"))
+                return DiagnosticsProtocol.Code.UNLOCK_COMMIT_UNAVAILABLE;
+        }
         if (contains(message, "workspace or native transition still animating"))
             return DiagnosticsProtocol.Code.SWAP_NOT_IDLE;
-        if (contains(message, "swap", "promotion", "handoff", "flip", "promote", "preflight")
-                && contains(message, "timeout", "timed out"))
-            return DiagnosticsProtocol.Code.SWAP_COMMIT_TIMEOUT;
-        if (contains(message, "swap", "promotion", "handoff", "flip", "promote", "preflight")
-                && contains(message, "refused", "rejected", "failed"))
-            return DiagnosticsProtocol.Code.SWAP_REFUSED;
-        if (contains(message, "unlock") && contains(message, "commit listener unavailable", "commit unavailable"))
-            return DiagnosticsProtocol.Code.UNLOCK_COMMIT_UNAVAILABLE;
+        if (stage == DiagnosticsProtocol.Stage.TASK_SWAP
+                || contains(message, "swap", "promotion", "handoff", "flip", "promote", "preflight")) {
+            if (contains(message, "single native swap unconfirmed", "live Home promotion unconfirmed")
+                    || contains(message, "unconfirmed"))
+                return DiagnosticsProtocol.Code.SWAP_ROLE_UNCONFIRMED;
+            if (contains(message, "swap backfill failed")) return DiagnosticsProtocol.Code.SWAP_BACKFILL_FAILED;
+            if (contains(message, "timeout", "timed out"))
+                return DiagnosticsProtocol.Code.SWAP_COMMIT_TIMEOUT;
+            if (contains(message, "refused", "rejected", "failed"))
+                return DiagnosticsProtocol.Code.SWAP_REFUSED;
+        }
         if (contains(message, "lock window update failed")) return DiagnosticsProtocol.Code.LOCK_WINDOW_FAILED;
-        if (contains(message, "video") && contains(message, "timeout", "timed out"))
-            return DiagnosticsProtocol.Code.VIDEO_TIMEOUT;
-        if (contains(message, "video") && contains(message, "unavailable"))
-            return DiagnosticsProtocol.Code.VIDEO_UNAVAILABLE;
+        if (contains(message, "wallpaper")) {
+            if (contains(message, "blur failed", "parent rejected", "wallpaper unavailable"))
+                return DiagnosticsProtocol.Code.WALLPAPER_RESOURCE_FAILED;
+            if (contains(message, "timeout", "timed out", "deadline reached", "retained", "unavailable"))
+                return DiagnosticsProtocol.Code.WALLPAPER_RESOURCE_FALLBACK;
+        }
+        if (contains(message, "host window resize refresh failed"))
+            return DiagnosticsProtocol.Code.WINDOW_RESOURCE_FAILED;
+        if (contains(message, "overlay refresh failed"))
+            return DiagnosticsProtocol.Code.OVERLAY_RESOURCE_FAILED;
         if (contains(message, "surface", "leash", "taskview")
                 && contains(message, "unavailable", "failed", "missing"))
             return DiagnosticsProtocol.Code.SURFACE_UNAVAILABLE;
