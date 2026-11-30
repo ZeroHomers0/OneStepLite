@@ -58,6 +58,8 @@ OneStepLite 是面向小米 HyperOS 的 LSPosed 多任务模块。工作区包�
 
 构建需要 JDK 21、Android SDK 和 Python 3。运行 `./gradlew :app:lintRelease :app:stageRelease :app:testDebugUnitTest` 和 `./test.ps1`，产物位于 `dist/`。正式 APK 由仓库 CI 签名发布。
 
+默认 APK 使用旧版 Xposed 入口。对支持现代 libxposed 的框架，可用 `./gradlew -PmodernXposed=true :app:lintRelease :app:stageRelease :app:testDebugUnitTest` 构建带 `-api102` 后缀的 APK。两种 APK 共用应用包名和设置，按框架能力选择其中一个。
+
 - [项目结构与代码规范](docs/项目结构与代码规范.md)
 - [界面与交互规范](docs/界面与交互规范.md)
 - [系统与平台规范](docs/系统与平台规范.md)

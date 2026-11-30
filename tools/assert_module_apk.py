@@ -12,8 +12,9 @@ import sys
 import zipfile
 from pathlib import Path
 
-ENTRY_CLASS = 'io.github.zerohomers0.onesteplite.HostEntry'
-ENTRY_DESCRIPTOR = b'Lio/github/zerohomers0/onesteplite/HostEntry;'
+ENTRY_CLASS = 'io.github.zerohomers0.onesteplite.LegacyEntry'
+MODERN_ENTRY = 'io.github.zerohomers0.onesteplite.ModernEntry'
+MODERN_METADATA = 'META-INF/xposed/'
 NATIVE_ENTRY = 'libonesteplite_raw.so'
 NATIVE_LIBRARY = 'lib/arm64-v8a/libonesteplite_raw.so'
 LICENSES = (
@@ -51,30 +52,38 @@ def main():
     parser.add_argument('target', help='APK file, or a directory holding one APK')
     parser.add_argument('--require-native', action='store_true')
     parser.add_argument('--require-compressed-dex', action='store_true')
+    parser.add_argument('--modern-xposed', action='store_true')
     options = parser.parse_args()
 
     apk = resolve(options.target)
     with zipfile.ZipFile(apk) as archive:
-        for name in ('AndroidManifest.xml', 'classes.dex', 'assets/xposed_init'):
+        entry_path = MODERN_METADATA + 'java_init.list' if options.modern_xposed else 'assets/xposed_init'
+        expected_entry = MODERN_ENTRY if options.modern_xposed else ENTRY_CLASS
+        for name in ('AndroidManifest.xml', 'classes.dex', entry_path):
             single(archive, name)
 
-        entry_class = archive.read('assets/xposed_init').decode('utf-8').strip()
-        if entry_class != ENTRY_CLASS:
+        entry_class = archive.read(entry_path).decode('utf-8').strip()
+        if entry_class != expected_entry:
             raise SystemExit(f'Unexpected Xposed entry: {entry_class}')
 
         dex = single(archive, 'classes.dex')
-        if options.require_compressed_dex:
-            for entry in archive.infolist():
-                if re.fullmatch(r'classes(?:[0-9]+)?\.dex', entry.filename):
-                    if entry.compress_type != zipfile.ZIP_DEFLATED:
-                        raise SystemExit(f'Module release requires a deflated {entry.filename}.')
-        if ENTRY_DESCRIPTOR not in archive.read('classes.dex'):
-            raise SystemExit('The Xposed entry descriptor is missing from classes.dex.')
+        dex_entries = [entry for entry in archive.infolist()
+                       if re.fullmatch(r'classes(?:[0-9]+)?\.dex', entry.filename)]
+        if options.require_compressed_dex and any(
+                entry.compress_type != zipfile.ZIP_DEFLATED for entry in dex_entries):
+            raise SystemExit('Module release requires deflated dex files.')
+        payloads = [archive.read(entry) for entry in dex_entries]
+        descriptor = ('L' + expected_entry.replace('.', '/') + ';').encode('ascii')
+        if not any(descriptor in payload for payload in payloads):
+            raise SystemExit('The Xposed entry descriptor is missing from APK dex files.')
+        if options.modern_xposed:
+            verify_modern(archive, payloads)
 
         if options.require_native:
-            for name in ('assets/native_init', NATIVE_LIBRARY):
+            native_path = MODERN_METADATA + 'native_init.list' if options.modern_xposed else 'assets/native_init'
+            for name in (native_path, NATIVE_LIBRARY):
                 single(archive, name)
-            native_entry = archive.read('assets/native_init').decode('utf-8').strip()
+            native_entry = archive.read(native_path).decode('utf-8').strip()
             if native_entry != NATIVE_ENTRY:
                 raise SystemExit(f'Unexpected native entry: {native_entry}')
             library = single(archive, NATIVE_LIBRARY)
@@ -93,6 +102,22 @@ def main():
         print(f'dexPackedBytes: {dex.compress_size}')
         print('startupPackaging: passed')
         print(f"nativePackaging: {'passed' if options.require_native else 'not requested'}")
+
+
+def verify_modern(archive, payloads):
+    for name in ('module.prop', 'scope.list'):
+        single(archive, MODERN_METADATA + name)
+    properties = archive.read(MODERN_METADATA + 'module.prop').decode().splitlines()
+    if 'targetApiVersion=102' not in properties:
+        raise SystemExit('Modern module must target Xposed API 102.')
+    scopes = set(archive.read(MODERN_METADATA + 'scope.list').decode().splitlines())
+    if not {'system', 'com.android.systemui', 'com.android.settings',
+            'com.miui.contentcatcher', 'com.miui.contentextension'} <= scopes:
+        raise SystemExit('Modern module misses required Xposed scopes.')
+    if {'assets/xposed_init', 'assets/native_init'} & set(archive.namelist()):
+        raise SystemExit('Legacy loader assets leaked into the modern module.')
+    if any(b'Lde/robv/android/xposed/' in payload for payload in payloads):
+        raise SystemExit('Legacy Xposed API references leaked into the modern module.')
 
 
 if __name__ == '__main__':

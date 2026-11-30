@@ -12,6 +12,18 @@ val versionInfo = JsonSlurper().parseText(providers.fileContents(versionFile).as
 val appVersionName = versionInfo["name"] as String
 val appVersionCode = (versionInfo["code"] as Number).toInt()
 val identitySources = layout.buildDirectory.dir("generated/buildIdentity")
+val modernXposed = providers.gradleProperty("modernXposed").map(String::toBoolean).orElse(false).get()
+if (modernXposed) layout.buildDirectory.set(layout.projectDirectory.dir("build/modern"))
+val modernSources = layout.buildDirectory.dir("generated/modernSources")
+val generateModernSources by tasks.registering(Exec::class) {
+    val source = layout.projectDirectory.dir("src/main")
+    val script = rootProject.file("tools/generate_modern_sources.py")
+    inputs.dir(source)
+    inputs.file(script)
+    outputs.dir(modernSources)
+    val python = if (System.getProperty("os.name").lowercase().contains("windows")) "python" else "python3"
+    commandLine(python, script.absolutePath, source.asFile.absolutePath, modernSources.get().asFile.absolutePath)
+}
 val generateBuildIdentity by tasks.registering(Exec::class) {
     inputs.file(versionFile)
     inputs.file(rootProject.file("tools/generate_build_identity.py"))
@@ -22,7 +34,16 @@ val generateBuildIdentity by tasks.registering(Exec::class) {
 }
 
 android {
-    sourceSets.getByName("main").java.srcDir(identitySources.get().asFile)
+    sourceSets.getByName("main").apply {
+        if (modernXposed) {
+            java.setSrcDirs(listOf(modernSources.get().dir("java").asFile, "src/modern/java"))
+            assets.setSrcDirs(listOf(modernSources.get().dir("assets").asFile))
+            manifest.srcFile(modernSources.get().file("AndroidManifest.xml").asFile)
+            resources.srcDir("src/modern/resources")
+            res.srcDir("src/modern/res")
+        }
+        java.srcDir(identitySources.get().asFile)
+    }
     namespace = "io.github.zerohomers0.onesteplite"
     compileSdk = 37
 
@@ -86,6 +107,7 @@ android {
     }
 
     sourceSets.getByName("test").java.srcDir(rootProject.file("tests/junit"))
+    if (modernXposed) sourceSets.getByName("test").java.srcDir(rootProject.file("tests/modern"))
     testOptions.unitTests.isReturnDefaultValues = true
 
     packaging {
@@ -99,11 +121,19 @@ android {
     }
 }
 
-tasks.named("preBuild") { dependsOn(generateBuildIdentity) }
+tasks.named("preBuild") {
+    dependsOn(generateBuildIdentity)
+    if (modernXposed) dependsOn(generateModernSources)
+}
 
 dependencies {
     // Provided by the Xposed framework at runtime; never packaged into the APK.
-    compileOnly(files("../libs/xposed-api-82.jar"))
+    if (modernXposed) {
+        compileOnly("io.github.libxposed:api:102.0.0")
+        testImplementation("io.github.libxposed:api:102.0.0")
+    } else {
+        compileOnly(files("../libs/xposed-api-82.jar"))
+    }
     testImplementation("junit:junit:4.13.2")
 }
 
@@ -121,6 +151,7 @@ val verifyApk by tasks.registering(Exec::class) {
         "--require-native",
         "--require-compressed-dex",
     )
+    if (modernXposed) args("--modern-xposed")
 }
 
 // Copies the verified APK to dist/ with the checksum manifest used by releases.
@@ -130,16 +161,18 @@ val stageRelease by tasks.registering {
     val dist = rootProject.layout.projectDirectory.dir("dist")
     val versionName = android.defaultConfig.versionName
     val signed = System.getenv("ONESTEPLITE_KEYSTORE") != null
+    val variantSuffix = if (modernXposed) "-api102" else ""
     doLast {
         val source = output.get().asFile.resolve(if (signed) "app-release.apk" else "app-release-unsigned.apk")
-        val name = "OneStepLite-$versionName" + if (signed) ".apk" else "-unsigned.apk"
+        val name = "OneStepLite-$versionName$variantSuffix" + if (signed) ".apk" else "-unsigned.apk"
         val target = dist.file(name).asFile
         target.parentFile.mkdirs()
         source.copyTo(target, overwrite = true)
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(target.readBytes())
             .joinToString("") { byte -> "%02x".format(byte) }
-        dist.file("SHA256SUMS.txt").asFile.writeText("$digest  ${target.name}\n")
+        val checksums = if (variantSuffix.isEmpty()) "SHA256SUMS.txt" else "SHA256SUMS-api102.txt"
+        dist.file(checksums).asFile.writeText("$digest  ${target.name}\n")
         logger.lifecycle("Staged ${target.name} ($digest)")
     }
 }

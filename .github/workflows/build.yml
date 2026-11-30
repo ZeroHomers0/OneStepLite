@@ -74,6 +74,20 @@ jobs:
           path: dist/apk/
           if-no-files-found: error
           retention-days: 30
+      - name: Build and verify the API 102 APK
+        env:
+          ONESTEPLITE_KEY_ALIAS: ${{ secrets.ONESTEPLITE_KEY_ALIAS }}
+          ONESTEPLITE_STORE_PASSWORD: ${{ secrets.ONESTEPLITE_STORE_PASSWORD }}
+          ONESTEPLITE_KEY_PASSWORD: ${{ secrets.ONESTEPLITE_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon --console=plain -PmodernXposed=true :app:lintRelease :app:stageRelease :app:testDebugUnitTest
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OneStepLite-api102-apk
+          path: |
+            dist/*-api102*.apk
+            dist/SHA256SUMS-api102.txt
+          if-no-files-found: error
+          retention-days: 30
 
   # The offline suite drives PowerShell scripts and the JDK through the
   # ONESTEPLITE_JAVA_BIN directory, so it runs on the Windows image where the

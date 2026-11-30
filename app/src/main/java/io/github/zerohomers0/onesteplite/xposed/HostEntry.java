@@ -18,9 +18,7 @@ import android.view.animation.PathInterpolator;
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.Optional;
-import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XposedHelpers;
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /**
  * OneStepLite宿主模块。
@@ -35,7 +33,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
  *                任务边界直发 WCT、热区提到宿主窗口之上。
  * 规格：research/rea分析/10-最少实现规格冻结.md、11-体验移植路线图.md；仍只启动我们自己的新任务。
  */
-public class HostEntry implements IXposedHookLoadPackage {
+public class HostEntry {
 
     static final String TAG = Tags.PROBE;
 
@@ -51,44 +49,43 @@ public class HostEntry implements IXposedHookLoadPackage {
     private final SystemServerHooks systemServer = new SystemServerHooks(this, rotations);
     private final ZoomTransactions zoomTransactions = new ZoomTransactions(this);
 
-    @Override
-    public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
-        if (SystemExtractHooks.PACKAGE.equals(lpparam.packageName)) {
-            SystemExtractHooks.install(lpparam.classLoader);
+    void installSystemServer(ClassLoader loader) {
+        ContentPermissionBridge.install(loader,()->sZoomScale>0 && sZoomScale<1f && !sKeyguardZoom.sleeping());
+        PortalDragInput.install(loader,()->sDisplayContent,HostEntry::dragShareActive);
+        EditorPasteCompat.install(loader,()->sDisplayContent,
+                ()->sZoomScale>0 && sZoomScale<1f && !sKeyguardZoom.sleeping());
+        NativeContentDragCard.install(loader,()->sDisplayContent,HostEntry::dragShareActive);
+        NativeMultiWindowUnlock.install(loader, true);
+        systemServer.install(loader);
+    }
+
+    void installPackage(String packageName, ClassLoader loader, int uid) {
+        if (SystemExtractHooks.PACKAGE.equals(packageName)) {
+            SystemExtractHooks.install(loader);
             return;
         }
-        if (PortalWire.PACKAGE.equals(lpparam.packageName)) {
-            PortalHooks.install(lpparam.classLoader);
+        if (PortalWire.PACKAGE.equals(packageName)) {
+            PortalHooks.install(loader);
             return;
         }
-        if (Packages.SETTINGS.equals(lpparam.packageName)) {
-            SystemSettingsEntry.install(lpparam.classLoader);
+        if (Packages.SETTINGS.equals(packageName)) {
+            SystemSettingsEntry.install(loader);
             return;
         }
-        if ("android".equals(lpparam.packageName)) {
-            ContentPermissionBridge.install(lpparam.classLoader,()->sZoomScale>0 && sZoomScale<1f && !sKeyguardZoom.sleeping());
-            PortalDragInput.install(lpparam.classLoader,()->sDisplayContent,HostEntry::dragShareActive);
-            EditorPasteCompat.install(lpparam.classLoader,()->sDisplayContent,
-                    ()->sZoomScale>0 && sZoomScale<1f && !sKeyguardZoom.sleeping());
-            NativeContentDragCard.install(lpparam.classLoader,()->sDisplayContent,HostEntry::dragShareActive);
-            NativeMultiWindowUnlock.install(lpparam.classLoader, true);
-            systemServer.install(lpparam.classLoader);
-            return;
-        }
-        if ("com.xiaomi.type".equals(lpparam.packageName)) {
+        if ("com.xiaomi.type".equals(packageName)) {
             // Optional keyboard policy only; ordinary app layout/input uses the system hooks.
-            hookMiTypeAutoFloating(lpparam.classLoader);
+            hookMiTypeAutoFloating(loader);
             return;
         }
-        if (!SYSTEMUI.equals(lpparam.packageName)) {
-            if (lpparam.appInfo != null && ViewImageSource.supportsUid(lpparam.appInfo.uid)
-                    && !HostEntry.class.getPackageName().equals(lpparam.packageName)) {
+        if (!SYSTEMUI.equals(packageName)) {
+            if (uid >= 0 && ViewImageSource.supportsUid(uid)
+                    && !HostEntry.class.getPackageName().equals(packageName)) {
                 try { ViewImageSource.install(); }
                 catch (Throwable unavailable) { log("View content source unavailable: " + unavailable); }
             }
             return;
         }
-        SystemUiEntry.install(lpparam.classLoader);
+        SystemUiEntry.install(loader);
     }
 
     static void hookMiTypeAutoFloating(ClassLoader cl) {
