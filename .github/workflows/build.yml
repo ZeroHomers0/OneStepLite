@@ -165,11 +165,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh run download "$GITHUB_RUN_ID" --pattern 'OneStepLite-apk' --dir dist
+          gh run download "$GITHUB_RUN_ID" --pattern 'OneStepLite-apk' --pattern 'OneStepLite-api102-apk' --dir dist
           shopt -s dotglob
           gh release create "$GITHUB_REF_NAME" dist/*/* --verify-tag \
             --title "OneStepLite $GITHUB_REF_NAME" \
-            --generate-notes
+            --notes-from-tag
 
   notify:
     name: Notify Beacon
