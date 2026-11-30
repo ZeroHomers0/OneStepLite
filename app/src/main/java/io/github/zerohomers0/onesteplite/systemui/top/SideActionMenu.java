@@ -2,7 +2,6 @@ package io.github.zerohomers0.onesteplite;
 
 import android.content.Context;
 import android.graphics.Rect;
-import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -35,7 +34,7 @@ final class SideActionMenu extends FrameLayout {
         buttons.setOrientation(LinearLayout.VERTICAL);
         IconButton playback = IconButton.topControl(context, paused ? IconButton.PLAY : IconButton.PAUSE,
                 paused ? "继续小窗" : "暂停小窗", TOUCH_DP, PLATE_DP, GLYPH_DP, pause);
-        IconButton audio = IconButton.topControl(context, muted ? IconButton.SOUND : IconButton.MUTE,
+        IconButton audio = IconButton.topControl(context, muted ? IconButton.MUTE : IconButton.SOUND,
                 muted ? "解除小窗静音" : audioAvailable ? "小窗静音" : "当前小窗音频不可单独控制",
                 TOUCH_DP, PLATE_DP, GLYPH_DP, mute);
         audio.setEnabled(audioAvailable || muted);
@@ -53,10 +52,7 @@ final class SideActionMenu extends FrameLayout {
 
     private View shade(Context context, int[] slot, int width, int height, int top) {
         View dim = new View(context);
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(0x33000000);
-        background.setCornerRadius(HyperOsStyle.dp(context, 14));
-        dim.setBackground(background);
+        dim.setBackgroundColor(0x4D000000);
         dim.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         int slotWidth = Math.max(0, slot[2] - slot[0]), slotHeight = Math.max(0, slot[3] - slot[1]);
         LayoutParams position = new LayoutParams(slotWidth, slotHeight, Gravity.TOP | Gravity.LEFT);

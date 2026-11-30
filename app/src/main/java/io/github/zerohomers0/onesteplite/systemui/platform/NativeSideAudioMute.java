@@ -25,7 +25,8 @@ final class NativeSideAudioMute {
         @Override public void onPlaybackConfigChanged(List<AudioPlaybackConfiguration> players) {
             for (Slot slot : List.copyOf(muted.keySet())) {
                 Mute lease = muted.get(slot);
-                if (slot.taskEpoch != lease.binding || !exclusive(slot) || !apply(lease, players)) release(slot);
+                if (slot.taskEpoch != lease.binding || exclusiveUid(slot) != lease.uid || !apply(lease, players))
+                    release(slot);
             }
         }
     };
@@ -38,29 +39,38 @@ final class NativeSideAudioMute {
 
     boolean canMute(Slot slot) {
         Context context = host.ctx;
-        if (slot.taskUid < 10000 || slot.pkg == null || context.checkSelfPermission(
-                "android.permission.MODIFY_AUDIO_ROUTING") != PackageManager.PERMISSION_GRANTED) return false;
-        String[] packages = context.getPackageManager().getPackagesForUid(slot.taskUid);
-        if (packages == null || packages.length != 1 || !slot.pkg.equals(packages[0])) return false;
-        for (Slot peer : host.slots) {
-            if (peer != null && peer != slot && peer.occupied && peer.taskUid == slot.taskUid) return false;
-        }
-        return true;
+        return slot.pkg != null && context.checkSelfPermission(
+                "android.permission.MODIFY_AUDIO_ROUTING") == PackageManager.PERMISSION_GRANTED;
     }
 
-    private boolean exclusive(Slot slot) {
-        if (!canMute(slot)) return false;
+    private int exclusiveUid(Slot slot) {
+        if (!canMute(slot) || slot.taskToken == null) return -1;
         try {
+            List<?> roots = host.slotRegistry.rootInfos();
+            int user = -1;
+            for (Object info : roots) {
+                if (slot.taskToken.equals(XposedHelpers.getObjectField(info, "token"))
+                        && XposedHelpers.getIntField(info, "taskId") == slot.taskId) {
+                    user = XposedHelpers.getIntField(info, "userId");
+                    break;
+                }
+            }
+            if (user < 0) return -1;
+            PackageManager packages = host.ctx.getPackageManager();
+            int uid = (Integer) XposedHelpers.callMethod(packages, "getPackageUidAsUser", slot.pkg, 0, user);
+            String[] names = packages.getPackagesForUid(uid);
+            if (uid < 10000 || uid / 100000 != user || names == null
+                    || names.length != 1 || !slot.pkg.equals(names[0])) return -1;
             int matches = 0;
-            for (Object info : host.slotRegistry.rootInfos()) {
+            for (Object info : roots) {
                 ComponentName component = (ComponentName) XposedHelpers.getObjectField(info, "baseActivity");
                 if (component == null || !slot.pkg.equals(component.getPackageName())) continue;
-                if (XposedHelpers.getIntField(info, "userId") != slot.taskUid / 100000) continue;
-                if (XposedHelpers.getIntField(info, "taskId") != slot.taskId) return false;
+                if (XposedHelpers.getIntField(info, "userId") != user) continue;
+                if (XposedHelpers.getIntField(info, "taskId") != slot.taskId) return -1;
                 matches++;
             }
-            return matches == 1;
-        } catch (Throwable unavailable) { return false; }
+            return matches == 1 ? uid : -1;
+        } catch (Throwable unavailable) { return -1; }
     }
 
     boolean toggle(Slot slot) {
@@ -68,7 +78,8 @@ final class NativeSideAudioMute {
             release(slot);
             return true;
         }
-        if (!exclusive(slot)) return false;
+        int uid = exclusiveUid(slot);
+        if (uid < 0) return false;
         try {
             if (manager == null) manager = host.ctx.getSystemService(AudioManager.class);
             if (manager == null) return false;
@@ -80,7 +91,7 @@ final class NativeSideAudioMute {
                 restoreShape = XposedHelpers.newInstance(VolumeShaper.Configuration.class, SHAPER_ID);
             }
             if (muted.isEmpty()) manager.registerAudioPlaybackCallback(playback, host.main);
-            Mute lease = new Mute(slot.taskEpoch, slot.taskUid, new HashMap<>());
+            Mute lease = new Mute(slot.taskEpoch, uid, new HashMap<>());
             muted.put(slot, lease);
             if (apply(lease, manager.getActivePlaybackConfigurations()) && !lease.players.isEmpty()) return true;
         } catch (Throwable unavailable) {
@@ -94,8 +105,9 @@ final class NativeSideAudioMute {
         try {
             Map<Integer, Object> current = new HashMap<>();
             for (AudioPlaybackConfiguration config : configurations) {
+                int usage = config.getAudioAttributes().getUsage();
                 if ((Integer) XposedHelpers.callMethod(config, "getClientUid") != lease.uid
-                        || config.getAudioAttributes().getUsage() != AudioAttributes.USAGE_MEDIA) continue;
+                        || (usage != AudioAttributes.USAGE_MEDIA && usage != AudioAttributes.USAGE_GAME)) continue;
                 int id = (Integer) XposedHelpers.callMethod(config, "getPlayerInterfaceId");
                 Object player = XposedHelpers.callMethod(config, "getPlayerProxy");
                 if (player == null) return false;

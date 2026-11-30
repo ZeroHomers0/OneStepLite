@@ -58,6 +58,8 @@ public class SideDismissRegression {
  boolean isActive(Slot s){return s==slots[1];} static void log(String s){}
  void onSlotTapped(int i){taps++;}void compactCells(){compactions++;}
  void startSideReorder(Slot s){}
+ void armSideActions(Slot s){}
+ boolean finishSideActions(Slot s,boolean keep){return false;}
  void showSideActions(Slot s){}
  boolean resumeSideAction(Slot s){return false;}
  void refreshFrameRateHint(Slot s){}

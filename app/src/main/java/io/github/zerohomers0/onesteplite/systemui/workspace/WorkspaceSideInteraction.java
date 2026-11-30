@@ -13,6 +13,8 @@ final class WorkspaceSideInteraction {
     private android.graphics.drawable.GradientDrawable quickDropOutline;
     private static final String SIDE_REORDER_MIME="application/vnd.onesteplite.side-reorder";
     private Slot sideDismissSlot;
+    private Slot heldMenuSlot;
+    private Runnable pendingHold;
 
     WorkspaceSideInteraction(WorkspaceHost host) {
         this.host = host;
@@ -30,9 +32,7 @@ final class WorkspaceSideInteraction {
             slot.injecting = false;
             return true;
         }
-        if (!slot.occupied || slot.view == null) {
-            return false;
-        }
+        if (!slot.occupied || slot.view == null) return false;
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: {
                 recycleBuffered(slot);
@@ -42,6 +42,7 @@ final class WorkspaceSideInteraction {
                 slot.touchAxis = SideGestureAxis.UNDECIDED;
                 slot.injecting = false;
                 host.scales.refreshFrameRateHint(slot);
+                host.sideInteraction.armSideActions(slot);
                 return true;
             }
             case MotionEvent.ACTION_MOVE: {
@@ -71,6 +72,7 @@ final class WorkspaceSideInteraction {
             }
             case MotionEvent.ACTION_POINTER_DOWN:
             case MotionEvent.ACTION_POINTER_UP:
+                host.sideInteraction.finishSideActions(slot, false);
                 recycleBuffered(slot);
                 slot.injecting = true;
                 host.scales.refreshFrameRateHint(slot);
@@ -95,6 +97,7 @@ final class WorkspaceSideInteraction {
                         e.getEventTime() - down.getEventTime());
                 boolean stationary = current && !slot.injecting && Math.abs(dx) <= slop && Math.abs(dy) <= slop;
                 boolean menu = stationary && e.getEventTime() - down.getEventTime() >= ViewConfiguration.getLongPressTimeout();
+                boolean opened = host.sideInteraction.finishSideActions(slot, menu);
                 recycleBuffered(slot);
                 slot.injecting = false;
                 host.scales.refreshFrameRateHint(slot);
@@ -104,9 +107,9 @@ final class WorkspaceSideInteraction {
                         host.sideDismiss.follow(dx);
                         host.sideDismiss.settle(true);
                     }
-                } else if (menu) {
+                } else if (menu && !opened) {
                     host.sideInteraction.showSideActions(slot);
-                } else if (stationary) {
+                } else if (stationary && !menu) {
                     if (!host.sideInteraction.resumeSideAction(slot)) host.mainTaskActions.onSlotTapped(slotIndex);
                 }
                 if (host.cells.pending()) host.cells.compactCells();
@@ -223,9 +226,9 @@ final class WorkspaceSideInteraction {
     void startSideReorder(Slot slot) {
         MotionEvent down=slot.bufferedDown;
         if (down == null) return;
+        finishSideActions(slot, false);
         SideReorderDrag drag=new SideReorderDrag(slot,slot.index,slot.taskEpoch,host.sceneEpoch,down.getDownTime());
         if (!canReorderFrom(drag)) return;
-        host.sideActions.closeMenu();
         android.content.ClipData clip=new android.content.ClipData("小窗排序",
                 new String[]{SIDE_REORDER_MIME},new android.content.ClipData.Item(""));
         try {
@@ -253,6 +256,34 @@ final class WorkspaceSideInteraction {
 
     void showSideActions(Slot slot) {
         if (isReorderableSide(slot) && !host.sideRows.isCaptured()) host.sideActions.show(slot);
+    }
+
+    void armSideActions(Slot slot) {
+        if (pendingHold != null) host.main.removeCallbacks(pendingHold);
+        MotionEvent down = slot.bufferedDown;
+        long touch = down.getDownTime();
+        pendingHold = () -> {
+            pendingHold = null;
+            if (slot.bufferedDown != down || down.getDownTime() != touch || slot.injecting
+                    || slot.touchTaskEpoch != slot.taskEpoch || slot.touchSceneEpoch != host.sceneEpoch
+                    || host.scene != WorkspaceHost.ACTIVE || host.keyguardLocked || !host.screenOn
+                    || host.taskCellsCovered || host.transferBusy || host.promotion != null
+                    || host.cells.motion() != null || !isReorderableSide(slot) || host.sideRows.isCaptured()) return;
+            showSideActions(slot);
+            if (host.sideActions.menuOpen()) heldMenuSlot = slot;
+        };
+        host.main.postDelayed(pendingHold, ViewConfiguration.getLongPressTimeout());
+    }
+
+    boolean finishSideActions(Slot slot, boolean keepMenu) {
+        if (pendingHold != null) {
+            host.main.removeCallbacks(pendingHold);
+            pendingHold = null;
+        }
+        if (heldMenuSlot != slot) return false;
+        heldMenuSlot = null;
+        if (!keepMenu) host.sideActions.closeMenu();
+        return keepMenu && host.sideActions.menuOpen();
     }
 
     boolean resumeSideAction(Slot slot) {

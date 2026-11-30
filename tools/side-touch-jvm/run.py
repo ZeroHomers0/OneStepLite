@@ -13,13 +13,14 @@ def method(signature):
     return host[a:i]
 methods='\n'.join(method(s) for s in ['    boolean onSlotTouch(', '    static void recycleBuffered(']).replace('host.', '').replace('slotRegistry.','').replace('sideRows.','').replace('windowPresentation.','').replace('liveGeometry.','').replace('liveHandoff.','').replace('promotionController.','').replace('topPresentationHost.','').replace('topAdmission.','').replace('taskTransfer.','').replace('keyguard.','').replace('resumes.','').replace('carriers.','').replace('retainedSurfaces.','').replace('chrome.','').replace('mainTaskActions.','').replace('taskStates.','').replace('slotLifecycle.','').replace('sideInteraction.','').replace('displays.','').replace('wallpapers.','').replace('memory.','').replace('debug.','').replace('scales.','').replace('cells.','').replace('exits.','').replace('mainLaunch.','').replace('transitionWindow.','').replace('contentDrag.','').replace('sideCloses.','').replace('WorkspaceHost.SLOT_MAIN', 'SLOT_MAIN').replace('WorkspaceHost.ACTIVE', 'ACTIVE').replace('WorkspaceHost.log', 'log').replace('slotRegistry.','').replace('cells.','').replace('motion()','cells.motion()').replace('pending()','cells.pending()')
 native_hooks=(src/'WorkspaceNativeHooks.java').read_text(encoding='utf8')
+methods += '\n' + '\n'.join(method(s) for s in ['    void armSideActions(', '    boolean finishSideActions(']).replace('host.', '').replace('sideRows.', '').replace('WorkspaceHost.ACTIVE', 'ACTIVE')
 start=native_hooks.index('        installed.add(XposedHelpers.findAndHookMethod(view, "onComputeInternalInsets",')
 end=native_hooks.index('        }));',start)+len('        }));')
 hook=native_hooks[start:end].replace('WorkspaceHost h', 'SideTouchRegression h').replace('WorkspaceHost.currentInstance()', 'sInstance').replace('h.slotRegistry.','h.')
 text='''package io.github.zerohomers0.onesteplite;import java.util.*;
 public class SideTouchRegression {
  static int checks;static void check(boolean v,String m){checks++;if(!v)throw new AssertionError(m);}
- static class MotionEvent {static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3,ACTION_POINTER_DOWN=5,ACTION_POINTER_UP=6;int a;float x,y;long time;boolean recycled;MotionEvent(int a,float x,float y){this.a=a;this.x=x;this.y=y;}static MotionEvent obtain(MotionEvent e){MotionEvent copy=new MotionEvent(e.a,e.x,e.y);copy.time=e.time;return copy;}int getPointerCount(){return 1;}int getPointerId(int i){return 0;}int getActionMasked(){return a;}float getRawX(){return x;}float getRawY(){return y;}float getX(){return x;}float getY(){return y;}long getEventTime(){return time;}void recycle(){recycled=true;}}
+ static class MotionEvent {static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3,ACTION_POINTER_DOWN=5,ACTION_POINTER_UP=6;int a;float x,y;long time;boolean recycled;MotionEvent(int a,float x,float y){this.a=a;this.x=x;this.y=y;}static MotionEvent obtain(MotionEvent e){MotionEvent copy=new MotionEvent(e.a,e.x,e.y);copy.time=e.time;return copy;}int getPointerCount(){return 1;}int getPointerId(int i){return 0;}int getActionMasked(){return a;}float getRawX(){return x;}float getRawY(){return y;}float getX(){return x;}float getY(){return y;}long getEventTime(){return time;}long getDownTime(){return time;}void recycle(){recycled=true;}}
  static class ViewConfiguration {static ViewConfiguration get(Object c){return new ViewConfiguration();}int getScaledTouchSlop(){return 8;}static int getLongPressTimeout(){return 500;}}
  static class View {}static class Slot {int touchAxis;boolean promoting,launching,closing,frozen,parked,occupied=true,injecting;View view=new View();int[]rect={0,0,100,200};long taskEpoch,touchTaskEpoch,touchSceneEpoch;MotionEvent bufferedDown;}
  static class XC_MethodHook {static class MethodHookParam {Object thisObject;boolean returned;void setResult(Object result){returned=true;}}protected void beforeHookedMethod(MethodHookParam p){}}
@@ -29,8 +30,17 @@ public class SideTouchRegression {
  boolean followSideDismiss(Slot s,MotionEvent e){return true;}
  boolean beginSideDismiss(Slot s,MotionEvent e){return false;}
  int reorders, menus;
+ Runnable pendingHold, hold;
+ Slot heldMenuSlot;
+ static final int ACTIVE=1; int scene=ACTIVE; boolean keyguardLocked,screenOn=true;
+ final class Handler {void postDelayed(Runnable r,long delay){hold=r;} void removeCallbacks(Runnable r){if(hold==r)hold=null;}}
+ Handler main=new Handler();
+ static class Actions {boolean open;boolean menuOpen(){return open;}void closeMenu(){open=false;}}
+ Actions sideActions=new Actions();
+ boolean isCaptured(){return false;}
+ boolean isReorderableSide(Slot s){return s.occupied;}
  void startSideReorder(Slot s){reorders++;}
- void showSideActions(Slot s){menus++;}
+ void showSideActions(Slot s){menus++;sideActions.open=true;}
  boolean resumeSideAction(Slot s){return false;}
  void refreshFrameRateHint(Slot s){}
  void dismissSideToBackground(Slot s){}void log(String s){}void onSlotTapped(int i){taps++;}void compactCells(){compactions++;}void transferTouchToTask(Slot s,long t){transfers++;}
@@ -50,6 +60,11 @@ public class SideTouchRegression {
   h=new SideTouchRegression();h.event(0,10);h.event(3,10);check(h.taps==0&&h.slots[1].bufferedDown==null,"cancel cannot promote");
   h=new SideTouchRegression();h.event(0,10,0);h.event(2,13,550);h.event(1,13,580);
   check(h.menus==1&&h.reorders==0&&h.taps==0,"stationary long press opens only the action menu");
+  h=new SideTouchRegression();h.event(0,10,0);h.hold.run();
+  check(h.menus==1&&h.taps==0,"hold opens the menu before UP");
+  h.event(1,10,580);check(h.menus==1&&h.taps==0,"releasing a held menu keeps it open without reopening it");
+  h=new SideTouchRegression();h.event(0,10,0);h.event(3,10,420);
+  check(h.hold==null&&h.menus==0,"cancelling a press removes the pending menu callback");
   h=new SideTouchRegression();h.event(0,10,0);h.event(2,31,550);h.event(2,42,570);h.event(1,42,590);
   check(h.reorders==1&&h.menus==0&&h.taps==0,"long press and movement start a single reorder");
   h=new SideTouchRegression();h.event(0,10,0);h.event(2,31,120);h.event(1,31,590);
