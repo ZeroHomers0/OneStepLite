@@ -48,6 +48,14 @@ final class WorkspaceTaskCornerHooks {
         WorkspaceTaskCornerHooks corners = new WorkspaceTaskCornerHooks();
         HookGuard.install("workspace task corners", loader, WorkspaceHost::log, hooks -> {
             corners.installTransactionHooks(hooks);
+            Class<?> transitions = hooks.findClass("com.android.wm.shell.transition.Transitions");
+            hooks.tryHookAllMethods(transitions, "dispatchReady", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam call) {
+                    WorkspaceHost host = WorkspaceHost.currentInstance();
+                    if (host != null && call.args.length == 1 && call.args[0] != null)
+                        onTransitionReady(host, XposedHelpers.getObjectField(call.args[0], "mInfo"));
+                }
+            });
             installed = corners;
         });
         HookGuard.run("workspace app window corners", WorkspaceHost::log,
@@ -117,40 +125,49 @@ final class WorkspaceTaskCornerHooks {
     private void installUnlockCorners(ClassLoader loader) {
         HookGuard.install("workspace unlock target", loader, WorkspaceHost::log, hooks -> {
             Class<?> util = hooks.findClass("com.android.wm.shell.shared.TransitionUtil");
-            hooks.hookAllMethods(util, "createLeash", new XC_MethodHook() {
+            hooks.hookAllMethods(util, "newTarget", new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam call) {
                     if (!call.hasThrowable()) rememberUnlockTarget(call);
                 }
             });
         });
+        installUnlockListener(loader, "com.android.keyguard.ext.KeyguardUnlockAnimationControllerExtKt",
+                13, 5, 9, 10);
+        installUnlockListener(loader, "com.android.systemui.keyguard.KeyguardUnlockAnimationController",
+                9, 3, 1, 4);
+    }
+
+    private void installUnlockListener(ClassLoader loader, String owner, int count, int leash,
+            int bounds, int radii) {
+        Class<?> listener = XposedHelpers.findClassIfExists(owner + "$doUnLockAppAnima$animConfig$1", loader);
+        if (listener == null) return;
         HookGuard.install("workspace unlock animation radii", loader, WorkspaceHost::log, hooks -> {
-            Class<?> listener = hooks.findClass("com.android.keyguard.ext.KeyguardUnlockAnimationControllerExtKt"
-                    + "$doUnLockAppAnima$animConfig$1");
             hooks.hookAllConstructors(listener, new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam call) {
-                    squareUnlockAnimation(call);
+                    if (call.args.length == count) squareUnlockAnimation(call.args, leash, bounds, radii);
                 }
             });
         });
     }
 
     private synchronized void rememberUnlockTarget(XC_MethodHook.MethodHookParam call) {
-        if (call.args.length != 4 || call.args[1] == null || surfaces.isEmpty()) return;
-        Mark mark = current(invoke(call.args[1], "getLeash"));
+        if (call.args.length < 5 || call.args[0] == null || call.getResult() == null || surfaces.isEmpty())
+            return;
+        if (!"android.window.TransitionInfo$Change".equals(call.args[0].getClass().getName())) return;
+        Mark mark = current(invoke(call.args[0], "getLeash"));
         if (mark == null || mark.path != Path.UNLOCK) return;
-        int layer = layerId(call.getResult());
+        int layer = layerId(XposedHelpers.getObjectField(call.getResult(), "leash"));
         if (layer >= 0) remember(layer, mark);
     }
 
-    private synchronized void squareUnlockAnimation(XC_MethodHook.MethodHookParam call) {
-        if (call.args.length != 13 || !(call.args[5] instanceof SurfaceControl)
-                || !(call.args[9] instanceof Rect) || !(call.args[10] instanceof Float)
-                || !(call.args[11] instanceof Float)) return;
-        Mark mark = current(call.args[5]);
-        if (mark == null) mark = findUnlockLeash(call.args[5]);
+    private synchronized void squareUnlockAnimation(Object[] args, int leash, int bounds, int radii) {
+        if (!(args[leash] instanceof SurfaceControl) || !(args[bounds] instanceof Rect)
+                || !(args[radii] instanceof Float) || !(args[radii + 1] instanceof Float)) return;
+        Mark mark = current(args[leash]);
+        if (mark == null) mark = findUnlockLeash(args[leash]);
         if (mark == null || mark.path != Path.UNLOCK) return;
-        call.args[10] = 0f;
-        call.args[11] = 0f;
+        args[radii] = 0f;
+        args[radii + 1] = 0f;
         report(mark, "workspace unlock app animation radii cleared");
     }
 

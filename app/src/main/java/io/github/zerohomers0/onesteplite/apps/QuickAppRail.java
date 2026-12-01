@@ -47,8 +47,7 @@ final class QuickAppRail extends View {
 
     void setContentCell(float width,Runnable click,java.util.function.Consumer<Float> move) {
         prefixWidth=width;prefixClick=click;prefixMove=move;
-        scrollOffset=Math.min(scrollOffset,maxScroll());
-        prefixMove.accept(scrollOffset);invalidate();
+        restoreScrollOffset(scrollOffset);
     }
     private final OverScroller scroller;
     private final int minimumVelocity;
@@ -99,7 +98,16 @@ final class QuickAppRail extends View {
     void setApps(List<QuickApp> next) {
         apps = next == null ? Collections.emptyList()
                 : Collections.unmodifiableList(new java.util.ArrayList<>(next));
+        if (apps.isEmpty()) scrollOffset = 0f;
         resetRail();
+    }
+
+    float scrollPosition() {
+        return scrollOffset / tileWidth;
+    }
+
+    void restoreScrollPosition(float position) {
+        restoreScrollOffset(position * tileWidth);
     }
 
     void trimDormantMemory(boolean releaseApps) {
@@ -137,7 +145,12 @@ final class QuickAppRail extends View {
         selectedIndex = stackFromIndex = stackToIndex = -1;
         stackProgress = 1f;
         scroller.forceFinished(true);
-        scrollOffset = 0f;prefixMove.accept(0f);
+        restoreScrollOffset(scrollOffset);
+    }
+
+    private void restoreScrollOffset(float offset) {
+        scrollOffset = getWidth() > 0 && !apps.isEmpty() ? clamp(offset, 0f, maxScroll()) : offset;
+        prefixMove.accept(apps.isEmpty() ? 0f : scrollOffset);
         invalidate();
     }
 
@@ -271,7 +284,7 @@ final class QuickAppRail extends View {
     @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
         super.onSizeChanged(w, h, oldW, oldH);
         if (w != oldW) scroller.forceFinished(true);
-        setOffset(scrollOffset);
+        restoreScrollOffset(scrollOffset);
     }
 
 

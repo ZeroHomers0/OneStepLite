@@ -172,8 +172,14 @@ final class TopBar extends FrameLayout {
         return alpha>0 && super.drawChild(canvas,child,time);
     }
     void setQuickApps(List<QuickApp> apps) {
+        if (quickAppsUser != QuickAppPins.user()) quickRail.restoreScrollPosition(0f);
         quickAppsUser = QuickAppPins.user();
         quickRail.setApps(QuickAppPins.arrange(getContext(), apps));
+    }
+
+    void restoreQuickAppPosition(TopBar previous) {
+        if (previous != null && previous.quickAppsUser == quickAppsUser)
+            quickRail.restoreScrollPosition(previous.quickRail.scrollPosition());
     }
     void closeContentUi() { if (shareWorkspace != null) shareWorkspace.close(); }
     void trimDormantMemory(boolean releaseQuickApps) {

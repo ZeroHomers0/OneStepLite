@@ -211,6 +211,7 @@ final class WorkspaceWindowLayout {
             @Override public void onTaskCellsCovered(boolean covered) { host.topPresentationHost.setTaskCellsCovered(covered); }
         },()->host.layout!=null && !host.layout.tabletLandscape && host.workspaceAlpha<1f && host.mainSideAnimator!=null
                 ?host.windowPresentation.workspaceTopHole():null);
+        chrome.bar.restoreQuickAppPosition(host.topBar);
         host.topBar=chrome.bar;host.topStripBacking=chrome.backing;host.topLiveClip=chrome.clip;
         host.topBar.applyOptions(host.workspaceOptions);
         host.root.setOnDragListener((view, event) -> {
