@@ -62,7 +62,7 @@ jobs:
           ONESTEPLITE_KEY_ALIAS: ${{ secrets.ONESTEPLITE_KEY_ALIAS }}
           ONESTEPLITE_STORE_PASSWORD: ${{ secrets.ONESTEPLITE_STORE_PASSWORD }}
           ONESTEPLITE_KEY_PASSWORD: ${{ secrets.ONESTEPLITE_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon --console=plain :app:lintRelease :app:stageRelease
+        run: ./gradlew --no-daemon --console=plain :app:lintRelease :app:stageRelease :app:testDebugUnitTest
       - name: Collect the APK and checksums
         run: |
           mkdir -p dist/apk
@@ -116,9 +116,6 @@ jobs:
         run: |
           ./test.ps1 -SdkPath $env:ANDROID_HOME -JavaHome $env:JAVA_HOME
           if ($LASTEXITCODE -ne 0) { throw 'Offline tests failed.' }
-      - name: Run standard JUnit tests
-        shell: pwsh
-        run: ./gradlew.bat --no-daemon --console=plain :app:testDebugUnitTest
 
   # GitHub artifacts always need a signed-in account and always arrive as a zip,
   # so every main build also refreshes a rolling prerelease. Its assets are plain
