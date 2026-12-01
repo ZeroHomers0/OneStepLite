@@ -67,6 +67,8 @@ final class SystemUiEntry {
             sContext=context;Warmup.start(context,cl);installMemoryCallbacks(context);
             DiagnosticPublisher.attach(context,DiagnosticsProtocol.Role.SYSTEM_UI);
             DiagnosticRuntime.installRuntimeFacts(WorkspaceDebugController::runtimeFacts);
+            WorkspaceSceneTracker.installObserver(DiagnosticFrameMonitor::onScene);
+            DiagnosticFrameMonitor.configure(context);
             log("captured Context -> " + context);scheduleStart();
         }, HostEntry::log);
     }

@@ -129,6 +129,8 @@ final class ZoomBridgeReceiver extends BroadcastReceiver {
         if(!ProtocolVersion.compatible(protocol)){log("unsupported zoom protocol "+protocol);return;}
         try{synchronized(sZoomChannels){
             long now=System.currentTimeMillis();String encoded=intent.getStringExtra(WorkspaceContract.EXTRA_ZOOM_REQUEST);
+            ZoomProtocol.Request request=encoded==null?null:ZoomProtocol.decode(encoded);
+            DiagnosticRuntime.setCorrelationId(request==null?now:request.issuedAt());
             if(encoded!=null)sZoomChannels.offerEncoded(encoded,now);
             else sZoomChannels.offer(intent.getFloatExtra(WorkspaceContract.EXTRA_SCALE,1f)+" "
                     +intent.getFloatExtra(WorkspaceContract.EXTRA_OFFSET_Y,0f)+" "+intent.getFloatExtra(WorkspaceContract.EXTRA_OFFSET_X,0f),now,now);

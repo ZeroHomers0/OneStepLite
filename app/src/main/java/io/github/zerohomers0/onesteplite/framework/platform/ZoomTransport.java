@@ -73,6 +73,7 @@ final class ZoomTransport {
     @android.annotation.SuppressLint("SetWorldReadable")
     void publish(String command,long issuedAt) {
         requestLease(false);
+        DiagnosticRuntime.setCorrelationId(issuedAt);
         // Independent transport: a failed private-file write must not suppress zoom/restore.
         broadcastZoom(command, issuedAt);
         try {

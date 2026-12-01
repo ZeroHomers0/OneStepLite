@@ -124,6 +124,7 @@ final class ZoomRuntime {
             cur = "";
         }
         if (cur == null) cur = "";
+        if (modified > 0L) DiagnosticRuntime.setCorrelationId(modified);
         if (!cur.equals(sZoomLastSeen)) {
             sZoomLastSeen = cur;
             log("zoom cmd seen: '" + cur + "' modified=" + modified
@@ -143,6 +144,7 @@ final class ZoomRuntime {
             long now = System.currentTimeMillis();
             boolean hostLeaseAlive = sZoomHostLease.alive();
             ZoomChannelState.Request selected = sZoomChannels.current(now, hostLeaseAlive);
+            DiagnosticRuntime.setCorrelationId(selected.modified);
             ZoomTarget target = sZoomTarget;
             if (target == null) {
                 if (!selected.command.equals(sZoomLastTargetNull)) {

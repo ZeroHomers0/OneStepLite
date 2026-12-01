@@ -4,6 +4,7 @@ import android.content.Context;
 import android.net.Uri;
 import android.os.Bundle;
 import java.lang.ref.WeakReference;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -12,7 +13,11 @@ final class DiagnosticPublisher {
     private static final AtomicBoolean PENDING = new AtomicBoolean();
     private static final AtomicLong NEXT_NORMAL = new AtomicLong();
     private static final long NORMAL_INTERVAL_MS = 120_000L;
+    private static final long FOLLOW_UP_DELAY_MS = 1_000L;
     private static final AtomicLong LAST_PUBLISHED_REVISION = new AtomicLong();
+    private static final AtomicBoolean REPUBLISH = new AtomicBoolean();
+    private static final AtomicLong FOLLOW_UP_GENERATION = new AtomicLong();
+    private static volatile ScheduledFuture<?> followUp;
     private static volatile WeakReference<Context> context = new WeakReference<>(null);
     private static volatile DiagnosticsProtocol.Role role = DiagnosticsProtocol.Role.APPLICATION;
 
@@ -28,7 +33,7 @@ final class DiagnosticPublisher {
         DiagnosticRuntime.installNormalSink(DiagnosticPublisher::requestPublishIfDue);
         if (processRole == DiagnosticsProtocol.Role.SYSTEM_UI
                 || processRole == DiagnosticsProtocol.Role.SYSTEM_SERVER) {
-            DiagnosticRuntime.installAbnormalSink(snapshot -> requestPublish());
+            DiagnosticRuntime.installAbnormalSink(DiagnosticPublisher::onAbnormal);
         }
     }
 
@@ -42,11 +47,32 @@ final class DiagnosticPublisher {
     }
 
     static void requestPublish() {
-        if (!PENDING.compareAndSet(false, true)) return;
+        if (!PENDING.compareAndSet(false, true)) {
+            REPUBLISH.set(true);
+            return;
+        }
         try {
             BackgroundExecutor.execute(DiagnosticPublisher::publish);
         } catch (RuntimeException rejected) {
-            PENDING.set(false);
+            finishPublish();
+        }
+    }
+
+    private static void onAbnormal() {
+        requestPublish();
+        scheduleFollowUp();
+    }
+
+    private static synchronized void scheduleFollowUp() {
+        long generation = FOLLOW_UP_GENERATION.incrementAndGet();
+        ScheduledFuture<?> previous = followUp;
+        if (previous != null) previous.cancel(false);
+        try {
+            followUp = BackgroundExecutor.schedule(() -> {
+                if (generation == FOLLOW_UP_GENERATION.get()) requestPublish();
+            }, FOLLOW_UP_DELAY_MS);
+        } catch (RuntimeException ignored) {
+            followUp = null;
         }
     }
 
@@ -104,7 +130,12 @@ final class DiagnosticPublisher {
             android.util.Log.w(Tags.PROBE, "runtime diagnostics publish deferred: "
                     + unavailable.getClass().getSimpleName());
         } finally {
-            PENDING.set(false);
+            finishPublish();
         }
+    }
+
+    private static void finishPublish() {
+        PENDING.set(false);
+        if (REPUBLISH.getAndSet(false)) requestPublish();
     }
 }

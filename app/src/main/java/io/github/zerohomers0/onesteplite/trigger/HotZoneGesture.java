@@ -117,13 +117,16 @@ public final class HotZoneGesture {
             if (receiver == null) throw new IllegalStateException("no receiver");
             enabled = true;
             ATTACH_OK.incrementAndGet();
-            DiagnosticRuntime.event(DiagnosticsProtocol.Stage.INPUT, DiagnosticsProtocol.Result.OK);
+            DiagnosticRuntime.event(0L, DiagnosticsProtocol.Stage.INPUT,
+                    DiagnosticsProtocol.Result.OK, 0, DiagnosticsProtocol.Code.NONE,
+                    DiagnosticsProtocol.Component.INPUT, DiagnosticsProtocol.Site.INPUT_MONITOR);
             log("gesture spy installed; no touch overlay; tap pass-through enabled");
         } catch (Throwable error) {
             ATTACH_FAILED.incrementAndGet();
-            DiagnosticRuntime.event(DiagnosticsProtocol.Stage.INPUT,
-                    DiagnosticsProtocol.Result.UNSUPPORTED,
-                    DiagnosticsProtocol.Code.INPUT_MONITOR_UNAVAILABLE);
+            DiagnosticRuntime.event(0L, DiagnosticsProtocol.Stage.INPUT,
+                    DiagnosticsProtocol.Result.UNSUPPORTED, 0,
+                    DiagnosticsProtocol.Code.INPUT_MONITOR_UNAVAILABLE,
+                    DiagnosticsProtocol.Component.INPUT, DiagnosticsProtocol.Site.INPUT_MONITOR);
             dispose();
             log("gesture spy unavailable: " + error);
         }
@@ -344,8 +347,10 @@ public final class HotZoneGesture {
     }
     public static void setDebugSuspended(boolean suspended) {
         debugSuspended = suspended;
-        DiagnosticRuntime.event(DiagnosticsProtocol.Stage.INPUT,
-                suspended ? DiagnosticsProtocol.Result.CANCELLED : DiagnosticsProtocol.Result.STARTED);
+        DiagnosticRuntime.event(0L, DiagnosticsProtocol.Stage.INPUT,
+                suspended ? DiagnosticsProtocol.Result.CANCELLED : DiagnosticsProtocol.Result.STARTED,
+                0, DiagnosticsProtocol.Code.NONE,
+                DiagnosticsProtocol.Component.INPUT, DiagnosticsProtocol.Site.INPUT_MONITOR);
         if (instance == null) return;
         if (suspended) instance.dispose();
         else instance.attach();

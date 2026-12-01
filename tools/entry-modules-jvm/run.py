@@ -14,6 +14,7 @@ files={
 'android/os/Binder.java':'package android.os;public class Binder implements IBinder {public boolean isBinderAlive(){return true;}public void linkToDeath(DeathRecipient d,int f)throws RemoteException{}public boolean unlinkToDeath(DeathRecipient d,int f){return true;}}',
 'android/os/Looper.java':'package android.os;public class Looper {public static Looper getMainLooper(){return new Looper();}}',
 'android/os/SystemClock.java':'package android.os;public class SystemClock {public static long now=1L;public static long uptimeMillis(){return now;}}',
+'android/os/Process.java':'package android.os;public class Process {public static int myPid(){return 1000;}}',
 'android/os/Handler.java':'package android.os;public class Handler {public Handler(Looper l){}public boolean post(Runnable r){r.run();return true;}public boolean postDelayed(Runnable r,long d){r.run();return true;}public void removeCallbacks(Runnable r){}}',
 'android/os/Bundle.java':'package android.os;import java.util.*;public class Bundle {public Map<String,IBinder> binders=new HashMap<>();public void putBinder(String k,IBinder v){binders.put(k,v);}public IBinder getBinder(String k){return binders.get(k);}}',
 'android/Manifest.java':'package android;public class Manifest {public static class permission {public static final String WRITE_SECURE_SETTINGS="android.permission.WRITE_SECURE_SETTINGS";}}',
@@ -139,6 +140,11 @@ paths=[]
 for name,body in files.items():
     p=out/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(body,encoding='utf-8');paths.append(str(p))
 paths.append(str(src/'ZoomTransport.java'))
+paths.append(str(src/'DiagnosticsProtocol.java'))
+paths.append(str(src/'DiagnosticEvent.java'))
+paths.append(str(src/'DiagnosticSnapshot.java'))
+paths.append(str(src/'DiagnosticJournal.java'))
+paths.append(str(src/'DiagnosticRuntime.java'))
 paths.append(str(src/'RoutineLog.java'))
 paths.append(str(src/'WorkspaceScreenObserver.java'))
 paths.append(str(src/'WorkspaceWindowHooks.java'))

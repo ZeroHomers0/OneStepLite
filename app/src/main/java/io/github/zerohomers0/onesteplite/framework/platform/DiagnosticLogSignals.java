@@ -48,7 +48,9 @@ final class DiagnosticLogSignals {
                 || signal.stage() == DiagnosticsProtocol.Stage.WORKSPACE_CLOSE)) {
             DiagnosticRuntime.bumpSceneGeneration();
         }
-        DiagnosticRuntime.event(operation, signal.stage(), signal.result(), duration, signal.code());
+        DiagnosticRuntime.event(operation, signal.stage(), signal.result(), duration, signal.code(),
+                diagnosticComponent(scope, message, signal.stage()),
+                diagnosticSite(scope, message, signal.stage()));
         if (frameWorthy(signal.stage())) DiagnosticRuntime.requestFrameBurst();
         if (signal.result() == DiagnosticsProtocol.Result.OK && publishes(signal.stage())) {
             DiagnosticRuntime.requestNormalPublish();
@@ -221,6 +223,37 @@ final class DiagnosticLogSignals {
                 "waiting", "arming", "preparing", "admission"))
             return DiagnosticsProtocol.Result.STARTED;
         return DiagnosticsProtocol.Result.OK;
+    }
+
+    private static DiagnosticsProtocol.Component diagnosticComponent(String scope, String message,
+            DiagnosticsProtocol.Stage stage) {
+        String value = ((scope == null ? "" : scope) + " " + message).toLowerCase(java.util.Locale.ROOT);
+        if (contains(value, "zoom")) return DiagnosticsProtocol.Component.ZOOM;
+        if (contains(value, "side reassert", "side parent reassert", "taskview", "surface", "leash",
+                "reparent")) return DiagnosticsProtocol.Component.SURFACE;
+        if (contains(value, "gesture", "input", "pointer", "touch", "pilfer")) return DiagnosticsProtocol.Component.INPUT;
+        if (contains(value, "frame")) return DiagnosticsProtocol.Component.FRAME;
+        if (contains(value, "wallpaper")) return DiagnosticsProtocol.Component.WALLPAPER;
+        if (contains(value, "video", "playback", "media watch")) return DiagnosticsProtocol.Component.VIDEO;
+        if (contains(value, "share", "drag", "drop", "portal", "delivery", "extract")) return DiagnosticsProtocol.Component.SHARE;
+        if (contains(value, "task", "adopt", "bind", "swap", "promotion", "handoff")) return DiagnosticsProtocol.Component.TASK;
+        if (contains(value, "workspace", "host ", "suspend", "resume", "retained")) return DiagnosticsProtocol.Component.WORKSPACE;
+        return DiagnosticRuntime.componentForStage(stage);
+    }
+
+    private static DiagnosticsProtocol.Site diagnosticSite(String scope, String message,
+            DiagnosticsProtocol.Stage stage) {
+        String value = ((scope == null ? "" : scope) + " " + message).toLowerCase(java.util.Locale.ROOT);
+        if (contains(value, "zoom broadcast", "zoom trigger", "zoom settings", "zoom lease")) return DiagnosticsProtocol.Site.ZOOM_PUBLISH;
+        if (contains(value, "side reassert", "side parent reassert", "taskview reassert")) return DiagnosticsProtocol.Site.SIDE_REASSERT;
+        if (contains(value, "adopt", "bind", "swap", "promotion", "handoff")) return DiagnosticsProtocol.Site.TASK_TRANSFER;
+        if (contains(value, "host resumed", "host start", "workspace open", "resume retained", "entry commit")) return DiagnosticsProtocol.Site.WORKSPACE_ENTRY;
+        if (contains(value, "suspend", "host hidden", "workspace close", "exit")) return DiagnosticsProtocol.Site.WORKSPACE_EXIT;
+        if (contains(value, "frame")) return DiagnosticsProtocol.Site.FRAME_BURST;
+        if (contains(value, "gesture", "input", "pointer", "touch", "pilfer")) return DiagnosticsProtocol.Site.INPUT_MONITOR;
+        if (contains(value, "export")) return DiagnosticsProtocol.Site.EXPORT;
+        if (contains(value, "hooks installed", "hooks unavailable", "attached to")) return DiagnosticsProtocol.Site.MODULE_LOAD;
+        return DiagnosticRuntime.siteForStage(stage);
     }
 
     private static boolean frameWorthy(DiagnosticsProtocol.Stage stage) {

@@ -24,9 +24,20 @@ final class DiagnosticJournal {
     synchronized DiagnosticEvent record(long uptimeMillis, long processGeneration,
             long sceneGeneration, long operation, DiagnosticsProtocol.Stage stage,
             DiagnosticsProtocol.Result result, DiagnosticsProtocol.Code code, int durationMillis) {
+        return record(uptimeMillis, processGeneration, sceneGeneration, operation, stage, result,
+                code, DiagnosticsProtocol.Component.NONE, DiagnosticsProtocol.Site.NONE, 0L,
+                durationMillis);
+    }
+
+    synchronized DiagnosticEvent record(long uptimeMillis, long processGeneration,
+            long sceneGeneration, long operation, DiagnosticsProtocol.Stage stage,
+            DiagnosticsProtocol.Result result, DiagnosticsProtocol.Code code,
+            DiagnosticsProtocol.Component component, DiagnosticsProtocol.Site site,
+            long correlationId, int durationMillis) {
         DiagnosticEvent incoming = new DiagnosticEvent(++sequence, uptimeMillis, processGeneration,
                 sceneGeneration, operation, stage, result, code == null
-                        ? DiagnosticsProtocol.Code.NONE : code, durationMillis, 1);
+                        ? DiagnosticsProtocol.Code.NONE : code, component, site, correlationId,
+                durationMillis, 1);
         if (result.abnormal()) {
             abnormalCount++;
             appendAbnormal(incoming, uptimeMillis);
@@ -123,7 +134,9 @@ final class DiagnosticJournal {
     private static boolean mergeable(DiagnosticEvent previous, DiagnosticEvent next, long now) {
         if (previous.stage() != next.stage() || previous.result() != next.result()
                 || previous.code() != next.code()
-                || previous.sceneGeneration() != next.sceneGeneration()) return false;
+                || previous.sceneGeneration() != next.sceneGeneration()
+                || previous.component() != next.component() || previous.site() != next.site()
+                || previous.correlationId() != next.correlationId()) return false;
         if (previous.operation() != 0 && next.operation() != 0
                 && previous.operation() != next.operation()) return false;
         long window = next.abnormal() ? ABNORMAL_COALESCE_MS : NORMAL_COALESCE_MS;

@@ -1,9 +1,11 @@
 package io.github.zerohomers0.onesteplite;
 
 import android.graphics.Rect;
+import android.os.Looper;
 import android.os.SystemClock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Developer broadcast entrypoints and passive diagnostics for one WorkspaceHost. */
 final class WorkspaceDebugController {
@@ -12,6 +14,8 @@ final class WorkspaceDebugController {
     private final WorkspacePorts.DebugSurfacePort surfaces;
     private boolean traceNextSwap;
     private SwapTrace swapTrace;
+    private static final AtomicBoolean FACT_REFRESH_PENDING = new AtomicBoolean();
+    private static volatile List<String> runtimeFactCache = List.of("workspace state=pending");
 
     WorkspaceDebugController(WorkspacePorts.DebugPorts ports) {
         state=ports.state();
@@ -112,46 +116,83 @@ final class WorkspaceDebugController {
             log(DiagnosticFrameMonitor.diagnosticSnapshot());
             log(BackgroundExecutor.diagnostics());
             WorkspaceDiagnostics.dumpViewTree(surfaces.root(), WorkspaceDebugController::log);
-            DiagnosticRuntime.event(DiagnosticsProtocol.Stage.RESOURCE, DiagnosticsProtocol.Result.OK);
+            DiagnosticRuntime.event(0L, DiagnosticsProtocol.Stage.RESOURCE,
+                    DiagnosticsProtocol.Result.OK, 0, DiagnosticsProtocol.Code.NONE,
+                    DiagnosticsProtocol.Component.WORKSPACE, DiagnosticsProtocol.Site.WORKSPACE_STATE);
             DiagnosticPublisher.requestPublish();
         });
     }
 
     static List<String> runtimeFacts() {
-        ArrayList<String> facts = new ArrayList<>(8);
         WorkspaceHost host = WorkspaceHost.currentInstance();
         if (host == null) {
-            facts.add("workspace state=unmounted");
-        } else {
-            int taskViews = 0;
-            int occupied = 0;
-            int prepared = 0;
-            int shown = 0;
-            for (Slot slot : host.slots) {
-                if (slot == null) continue;
-                if (slot.view != null) taskViews++;
-                if (slot.occupied) occupied++;
-                if (slot.sidePrepared) prepared++;
-                if (slot.sideShown) shown++;
-            }
-            facts.add("workspace scene=" + host.scene + " epoch=" + host.sceneEpoch
-                    + " zoomed=" + host.zoomed + " screenOn=" + host.screenOn
-                    + " keyguard=" + host.keyguardLocked + " suspendRequested=" + host.suspendRequested);
-            facts.add("workspace taskViews=" + taskViews + " occupied=" + occupied
-                    + " sideRows=" + host.sideRows.size() + " prepared=" + prepared
-                    + " shown=" + shown + " rootChildren="
-                    + (host.root == null ? -1 : host.root.getChildCount()));
-            if (host.workspaceOptions != null) {
-                facts.add("workspace options entryGesture=" + host.workspaceOptions.entryGesture
-                        + " keepOnLock=" + host.workspaceOptions.keepOnLock
-                        + " scrollSideTasks=" + host.workspaceOptions.scrollSideTasks);
-            }
+            runtimeFactCache = List.of("workspace state=unmounted");
+            return runtimeFactCache;
+        }
+        if (Looper.myLooper() == host.main.getLooper()) refreshRuntimeFacts();
+        else refreshRuntimeFactsSoon();
+        return runtimeFactCache;
+    }
+
+    static void refreshRuntimeFactsSoon() {
+        WorkspaceHost host = WorkspaceHost.currentInstance();
+        if (host == null) {
+            runtimeFactCache = List.of("workspace state=unmounted");
+            return;
+        }
+        if (Looper.myLooper() == host.main.getLooper()) {
+            refreshRuntimeFacts();
+            return;
+        }
+        if (!FACT_REFRESH_PENDING.compareAndSet(false, true)) return;
+        try {
+            host.main.post(() -> {
+                try {
+                    refreshRuntimeFacts();
+                } finally {
+                    FACT_REFRESH_PENDING.set(false);
+                }
+            });
+        } catch (RuntimeException rejected) {
+            FACT_REFRESH_PENDING.set(false);
+        }
+    }
+
+    private static void refreshRuntimeFacts() {
+        WorkspaceHost host = WorkspaceHost.currentInstance();
+        if (host == null) {
+            runtimeFactCache = List.of("workspace state=unmounted");
+            return;
+        }
+        ArrayList<String> facts = new ArrayList<>(8);
+        int taskViews = 0;
+        int occupied = 0;
+        int prepared = 0;
+        int shown = 0;
+        for (Slot slot : host.slots) {
+            if (slot == null) continue;
+            if (slot.view != null) taskViews++;
+            if (slot.occupied) occupied++;
+            if (slot.sidePrepared) prepared++;
+            if (slot.sideShown) shown++;
+        }
+        facts.add("workspace scene=" + host.scene + " epoch=" + host.sceneEpoch
+                + " zoomed=" + host.zoomed + " screenOn=" + host.screenOn
+                + " keyguard=" + host.keyguardLocked + " suspendRequested=" + host.suspendRequested);
+        facts.add("workspace taskViews=" + taskViews + " occupied=" + occupied
+                + " sideRows=" + host.sideRows.size() + " prepared=" + prepared
+                + " shown=" + shown + " rootChildren="
+                + (host.root == null ? -1 : host.root.getChildCount()));
+        if (host.workspaceOptions != null) {
+            facts.add("workspace options entryGesture=" + host.workspaceOptions.entryGesture
+                    + " keepOnLock=" + host.workspaceOptions.keepOnLock
+                    + " scrollSideTasks=" + host.workspaceOptions.scrollSideTasks);
         }
         facts.add("counters " + WorkspaceRuntimeCounters.snapshot());
         facts.addAll(HotZoneGesture.diagnosticFacts());
         facts.add(DiagnosticFrameMonitor.diagnosticSnapshot());
         facts.add("background " + BackgroundExecutor.diagnostics());
-        return List.copyOf(facts);
+        runtimeFactCache = List.copyOf(facts);
     }
 
     private static void log(String message) { ModuleLog.info("workspace-debug", message); }

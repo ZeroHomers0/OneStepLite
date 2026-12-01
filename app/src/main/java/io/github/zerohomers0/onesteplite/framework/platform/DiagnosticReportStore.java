@@ -143,11 +143,27 @@ final class DiagnosticReportStore {
     private static boolean callerMayWrite(int uid, Context context, DiagnosticsProtocol.Role role) {
         if (uid / 100000 != Process.myUid() / 100000) return false;
         if (uid == Process.myUid()) return role == DiagnosticsProtocol.Role.MODULE;
-        if (uid == Process.SYSTEM_UID) return role == DiagnosticsProtocol.Role.SYSTEM_SERVER;
+        boolean systemUiPackage = false;
         String[] packages = context.getPackageManager().getPackagesForUid(uid);
         if (packages != null) for (String name : packages) {
-            if (Packages.SYSTEM_UI.equals(name)) return role == DiagnosticsProtocol.Role.SYSTEM_UI;
+            if (Packages.SYSTEM_UI.equals(name)) {
+                systemUiPackage = true;
+                break;
+            }
         }
-        return false;
+        return callerRoleAllowed(uid, Process.myUid(), Process.SYSTEM_UID,
+                systemUiPackage, role);
+    }
+
+    static boolean callerRoleAllowed(int uid, int moduleUid, int systemUid,
+            boolean systemUiPackage, DiagnosticsProtocol.Role role) {
+        if (uid / 100000 != moduleUid / 100000) return false;
+        if (uid == moduleUid) return role == DiagnosticsProtocol.Role.MODULE;
+        // HyperOS may run SystemUI under the shared system UID instead of its own package UID.
+        if (uid == systemUid) {
+            return role == DiagnosticsProtocol.Role.SYSTEM_SERVER
+                    || (systemUiPackage && role == DiagnosticsProtocol.Role.SYSTEM_UI);
+        }
+        return systemUiPackage && role == DiagnosticsProtocol.Role.SYSTEM_UI;
     }
 }

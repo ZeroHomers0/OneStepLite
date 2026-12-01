@@ -42,6 +42,25 @@ public final class DiagnosticJournalTest {
         check(snapshot.events().get(0).result() == DiagnosticsProtocol.Result.TIMEOUT,
                 "abnormal result remains in the recent window");
 
+        DiagnosticJournal identity = new DiagnosticJournal();
+        identity.record(2200L, 6L, 9L, 44L, DiagnosticsProtocol.Stage.RESOURCE,
+                DiagnosticsProtocol.Result.FAILED, DiagnosticsProtocol.Code.GENERAL_FAILURE,
+                DiagnosticsProtocol.Component.SURFACE, DiagnosticsProtocol.Site.SIDE_REASSERT,
+                1796091234567L, 7);
+        identity.record(2300L, 6L, 9L, 45L, DiagnosticsProtocol.Stage.RESOURCE,
+                DiagnosticsProtocol.Result.FAILED, DiagnosticsProtocol.Code.GENERAL_FAILURE,
+                DiagnosticsProtocol.Component.SURFACE, DiagnosticsProtocol.Site.SIDE_REASSERT,
+                1796091234568L, 8);
+        snapshot = identity.snapshot(DiagnosticsProtocol.Role.SYSTEM_UI, 103, 6L, 9000L, 9L,
+                2300L, List.of());
+        check(snapshot.events().size() == 2,
+                "different correlations do not coalesce");
+        check(snapshot.events().get(0).component() == DiagnosticsProtocol.Component.SURFACE
+                        && snapshot.events().get(0).site() == DiagnosticsProtocol.Site.SIDE_REASSERT,
+                "event component and site survive snapshot construction");
+        check(snapshot.events().get(0).correlationId() == 1796091234567L,
+                "event correlation id survives snapshot construction");
+
         DiagnosticJournal bounded = new DiagnosticJournal();
         for (int i = 0; i < DiagnosticsProtocol.MAX_EVENTS + 10; i++) {
             bounded.record(3000L + i, 3L, i, 0L, DiagnosticsProtocol.Stage.RESOURCE,

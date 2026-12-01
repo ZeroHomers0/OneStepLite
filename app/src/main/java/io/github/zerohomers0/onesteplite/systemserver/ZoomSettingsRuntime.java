@@ -41,6 +41,10 @@ final class ZoomSettingsRuntime {
             synchronized (sZoomChannels) {
                 long now = System.currentTimeMillis();
                 boolean accepted = sZoomChannels.offerEncoded(value, now);
+                if (accepted) {
+                    ZoomProtocol.Request request = ZoomProtocol.decode(value);
+                    if (request != null) DiagnosticRuntime.setCorrelationId(request.issuedAt());
+                }
                 if (accepted && !java.util.Objects.equals(value, sLastSettingsZoom))
                     log("zoom settings received: " + value);
                 sLastSettingsZoom = value;

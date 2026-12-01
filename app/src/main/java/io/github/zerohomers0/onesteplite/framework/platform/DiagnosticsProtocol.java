@@ -2,7 +2,7 @@ package io.github.zerohomers0.onesteplite;
 
 /** Stable, Android-free vocabulary for bounded runtime diagnostics. */
 final class DiagnosticsProtocol {
-    static final int SCHEMA_VERSION = 3;
+    static final int SCHEMA_VERSION = 4;
     static final int MAX_EVENTS = 192;
     static final int MAX_RUNTIME_FACTS = 16;
     static final int MAX_RUNTIME_FACT_CHARS = 240;
@@ -18,6 +18,39 @@ final class DiagnosticsProtocol {
 
     enum Role {
         MODULE, SYSTEM_UI, SYSTEM_SERVER, APPLICATION
+    }
+
+    enum Component {
+        NONE,
+        MODULE,
+        WORKSPACE,
+        TASK,
+        SURFACE,
+        ZOOM,
+        INPUT,
+        FRAME,
+        WALLPAPER,
+        VIDEO,
+        SHARE,
+        SYSTEM
+    }
+
+    enum Site {
+        NONE,
+        MODULE_LOAD,
+        WORKSPACE_ENTRY,
+        WORKSPACE_EXIT,
+        WORKSPACE_STATE,
+        TASK_TRANSFER,
+        SIDE_REASSERT,
+        ZOOM_PUBLISH,
+        ZOOM_DISPATCH,
+        INPUT_MONITOR,
+        INPUT_CALLBACK,
+        FRAME_BURST,
+        SHARE_FLOW,
+        EXPORT,
+        EVENT_CLASSIFIER
     }
 
     enum Stage {

@@ -48,6 +48,7 @@ final class DiagnosticFrameMonitor {
                 || scene == WorkspaceHost.RESUMING;
         Runnable update = () -> {
             visible = nextVisible;
+            WorkspaceDebugController.refreshRuntimeFactsSoon();
             if (nextVisible) requestBurstOnMain();
             else stopSampling(true);
         };
@@ -98,9 +99,12 @@ final class DiagnosticFrameMonitor {
                 windowSlow = true;
                 if (slowStreak >= 3 && (lastIssueAt == 0L || now - lastIssueAt >= ISSUE_COALESCE_MS)) {
                     lastIssueAt = now;
-                    DiagnosticRuntime.event(DiagnosticsProtocol.Stage.FRAME,
+                    DiagnosticRuntime.event(0L, DiagnosticsProtocol.Stage.FRAME,
                             DiagnosticsProtocol.Result.TIMEOUT,
-                            (int) Math.min(Integer.MAX_VALUE, interval));
+                            (int) Math.min(Integer.MAX_VALUE, interval),
+                            DiagnosticsProtocol.Code.FRAME_TIMEOUT,
+                            DiagnosticsProtocol.Component.FRAME,
+                            DiagnosticsProtocol.Site.FRAME_BURST);
                     slowStreak = 0;
                 }
             } else {
@@ -117,9 +121,13 @@ final class DiagnosticFrameMonitor {
             bursts++;
             lastFrames = frames;
             lastMaxIntervalMillis = maxIntervalMillis;
-            DiagnosticRuntime.event(DiagnosticsProtocol.Stage.FRAME,
+            DiagnosticRuntime.event(0L, DiagnosticsProtocol.Stage.FRAME,
                     windowSlow ? DiagnosticsProtocol.Result.TIMEOUT : DiagnosticsProtocol.Result.OK,
-                    (int) Math.min(Integer.MAX_VALUE, maxIntervalMillis));
+                    (int) Math.min(Integer.MAX_VALUE, maxIntervalMillis),
+                    windowSlow ? DiagnosticsProtocol.Code.FRAME_TIMEOUT
+                            : DiagnosticsProtocol.Code.NONE,
+                    DiagnosticsProtocol.Component.FRAME,
+                    DiagnosticsProtocol.Site.FRAME_BURST);
             DiagnosticRuntime.requestNormalPublish();
         }
         stopSampling(false);

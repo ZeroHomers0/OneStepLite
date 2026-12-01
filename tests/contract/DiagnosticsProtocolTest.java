@@ -9,7 +9,7 @@ public final class DiagnosticsProtocolTest {
     }
 
     public static void main(String[] args) {
-        check(DiagnosticsProtocol.SCHEMA_VERSION == 3, "diagnostic schema includes runtime facts v3");
+        check(DiagnosticsProtocol.SCHEMA_VERSION == 4, "diagnostic schema includes event identity v4");
         check(DiagnosticsProtocol.MAX_EVENTS == 192, "event ring capacity stays bounded");
         check("append_diagnostics".equals(DiagnosticsProtocol.CALL_APPEND),
                 "append call remains wire compatible");
@@ -21,6 +21,10 @@ public final class DiagnosticsProtocolTest {
                 "SystemUI role is stable");
         check(DiagnosticsProtocol.Role.SYSTEM_SERVER.name().equals("SYSTEM_SERVER"),
                 "system_server role is stable");
+        check(DiagnosticsProtocol.Component.SURFACE.name().equals("SURFACE"),
+                "surface component is stable");
+        check(DiagnosticsProtocol.Site.SIDE_REASSERT.name().equals("SIDE_REASSERT"),
+                "side reassert site is stable");
         check(DiagnosticsProtocol.Stage.TASK_SWAP.name().equals("TASK_SWAP"),
                 "task swap stage is stable");
         check(DiagnosticsProtocol.Stage.INPUT.name().equals("INPUT"),

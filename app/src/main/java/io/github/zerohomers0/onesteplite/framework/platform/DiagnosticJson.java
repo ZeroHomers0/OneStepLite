@@ -39,12 +39,14 @@ final class DiagnosticJson {
         coverage.put("historyModel", "LATEST_SNAPSHOT_PER_PROCESS_WITH_ABNORMAL_HISTORY");
         coverage.put("runtimeFacts", "COUNT_ONLY_NO_USER_DATA");
         coverage.put("inputSignal", "GESTURE_MONITOR_CALLBACK_STATS");
+        coverage.put("eventIdentity", "COMPONENT_SITE_CORRELATION");
+        coverage.put("abnormalFollowUp", "ONE_SHOT_1000MS");
         return coverage;
     }
 
     static DiagnosticSnapshot fromJson(JSONObject value) throws JSONException {
         int schema = value.getInt("schemaVersion");
-        if (schema != DiagnosticsProtocol.SCHEMA_VERSION) throw new JSONException("Unsupported schema");
+        if (schema < 3 || schema > DiagnosticsProtocol.SCHEMA_VERSION) throw new JSONException("Unsupported schema");
         DiagnosticsProtocol.Role role = DiagnosticsProtocol.Role.valueOf(value.getString("role"));
         List<DiagnosticEvent> events = events(value.getJSONArray("events"));
         JSONArray issueArray = value.optJSONArray("issueEvents");
@@ -52,7 +54,7 @@ final class DiagnosticJson {
         List<String> runtimeFacts = facts(value.optJSONArray("runtimeFacts"));
         List<DiagnosticEvent> issue = issueArray == null ? List.of() : events(issueArray);
         List<DiagnosticEvent> abnormal = abnormalArray == null ? List.of() : events(abnormalArray);
-        return new DiagnosticSnapshot(schema, role, value.getInt("pid"),
+        return new DiagnosticSnapshot(DiagnosticsProtocol.SCHEMA_VERSION, role, value.getInt("pid"),
                 value.getLong("processGeneration"), value.getLong("generatedAtWallMillis"),
                 value.optLong("generatedAtUptimeMillis", 0L), value.getLong("sceneGeneration"),
                 value.optLong("abnormalCount", 0L), value.optLong("droppedCount", 0L),
@@ -107,6 +109,9 @@ final class DiagnosticJson {
                     DiagnosticsProtocol.Stage.valueOf(event.getString("stage")),
                     DiagnosticsProtocol.Result.valueOf(event.getString("result")),
                     DiagnosticsProtocol.Code.valueOf(event.optString("code", "NONE")),
+                    DiagnosticsProtocol.Component.valueOf(event.optString("component", "NONE")),
+                    DiagnosticsProtocol.Site.valueOf(event.optString("site", "NONE")),
+                    Math.max(0L, event.optLong("correlationId", 0L)),
                     event.optInt("durationMillis", 0), Math.max(1, event.optInt("repeatCount", 1))));
         }
         return events;
@@ -124,6 +129,9 @@ final class DiagnosticJson {
             row.put("stage", event.stage().name());
             row.put("result", event.result().name());
             row.put("code", event.code().name());
+            row.put("component", event.component().name());
+            row.put("site", event.site().name());
+            row.put("correlationId", event.correlationId());
             row.put("durationMillis", event.durationMillis());
             row.put("repeatCount", event.repeatCount());
             out.put(row);

@@ -5,7 +5,6 @@ import android.os.SystemClock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** Process-local diagnostics facade. Normal calls only append to an in-memory bounded ring. */
@@ -13,9 +12,10 @@ final class DiagnosticRuntime {
     private static final DiagnosticJournal JOURNAL = new DiagnosticJournal();
     private static final AtomicLong SCENE = new AtomicLong();
     private static final AtomicLong OPERATION = new AtomicLong();
+    private static final AtomicLong CORRELATION = new AtomicLong();
     private static final long PROCESS_GENERATION = System.nanoTime() & Long.MAX_VALUE;
     private static volatile DiagnosticsProtocol.Role role = DiagnosticsProtocol.Role.MODULE;
-    private static volatile Consumer<DiagnosticSnapshot> abnormalSink;
+    private static volatile Runnable abnormalSink;
     private static volatile Runnable normalSink;
     private static volatile Runnable frameBurstSink;
     private static volatile Supplier<List<String>> runtimeFactsSupplier = () -> List.of();
@@ -38,6 +38,14 @@ final class DiagnosticRuntime {
 
     static long begin() {
         return OPERATION.incrementAndGet();
+    }
+
+    static void setCorrelationId(long value) {
+        if (value >= 0L) CORRELATION.set(value);
+    }
+
+    static long correlationId() {
+        return CORRELATION.get();
     }
 
     static void setSceneGeneration(long generation) {
@@ -70,14 +78,29 @@ final class DiagnosticRuntime {
 
     static void event(long operation, DiagnosticsProtocol.Stage stage,
             DiagnosticsProtocol.Result result, int durationMillis, DiagnosticsProtocol.Code code) {
+        event(operation, stage, result, durationMillis, code,
+                componentForStage(stage), siteForStage(stage));
+    }
+
+    static void event(long operation, DiagnosticsProtocol.Stage stage,
+            DiagnosticsProtocol.Result result, int durationMillis, DiagnosticsProtocol.Code code,
+            DiagnosticsProtocol.Component component, DiagnosticsProtocol.Site site) {
+        event(operation, stage, result, durationMillis, code, component, site, correlationId());
+    }
+
+    static void event(long operation, DiagnosticsProtocol.Stage stage,
+            DiagnosticsProtocol.Result result, int durationMillis, DiagnosticsProtocol.Code code,
+            DiagnosticsProtocol.Component component, DiagnosticsProtocol.Site site,
+            long correlationId) {
         if (!enabled || stage == null || result == null) return;
         long uptime = SystemClock.uptimeMillis();
         long scene = SCENE.get();
         DiagnosticEvent event = JOURNAL.record(uptime, PROCESS_GENERATION, scene, operation,
                 stage, result, code == null ? DiagnosticsProtocol.Code.NONE : code,
-                Math.max(0, durationMillis));
-        if (event.abnormal()) publish(JOURNAL.snapshot(role, Process.myPid(),
-                PROCESS_GENERATION, System.currentTimeMillis(), scene, uptime, runtimeFacts(uptime)));
+                component == null ? DiagnosticsProtocol.Component.NONE : component,
+                site == null ? DiagnosticsProtocol.Site.NONE : site,
+                Math.max(0L, correlationId), Math.max(0, durationMillis));
+        if (event.abnormal()) publish();
     }
 
     static DiagnosticSnapshot snapshot() {
@@ -120,7 +143,7 @@ final class DiagnosticRuntime {
         return JOURNAL.revision();
     }
 
-    static void installAbnormalSink(Consumer<DiagnosticSnapshot> sink) {
+    static void installAbnormalSink(Runnable sink) {
         abnormalSink = sink;
     }
 
@@ -152,13 +175,53 @@ final class DiagnosticRuntime {
         }
     }
 
-    private static void publish(DiagnosticSnapshot snapshot) {
-        Consumer<DiagnosticSnapshot> sink = abnormalSink;
+    private static void publish() {
+        Runnable sink = abnormalSink;
         if (sink == null) return;
         try {
-            sink.accept(snapshot);
+            sink.run();
         } catch (RuntimeException ignored) {
             // Diagnostics must never change the operation being observed.
+        }
+    }
+
+    static DiagnosticsProtocol.Component componentForStage(
+            DiagnosticsProtocol.Stage stage) {
+        switch (stage) {
+            case MODULE_LOAD: return DiagnosticsProtocol.Component.MODULE;
+            case WORKSPACE_OPEN:
+            case WORKSPACE_CLOSE:
+            case RESOURCE: return DiagnosticsProtocol.Component.WORKSPACE;
+            case TASK_BIND:
+            case TASK_SWAP: return DiagnosticsProtocol.Component.TASK;
+            case INPUT: return DiagnosticsProtocol.Component.INPUT;
+            case FRAME: return DiagnosticsProtocol.Component.FRAME;
+            case VIDEO: return DiagnosticsProtocol.Component.VIDEO;
+            case EXTRACT:
+            case IMAGE:
+            case DRAG:
+            case DELIVERY:
+            case SHARE: return DiagnosticsProtocol.Component.SHARE;
+            default: return DiagnosticsProtocol.Component.SYSTEM;
+        }
+    }
+
+    static DiagnosticsProtocol.Site siteForStage(DiagnosticsProtocol.Stage stage) {
+        switch (stage) {
+            case MODULE_LOAD: return DiagnosticsProtocol.Site.MODULE_LOAD;
+            case WORKSPACE_OPEN: return DiagnosticsProtocol.Site.WORKSPACE_ENTRY;
+            case WORKSPACE_CLOSE: return DiagnosticsProtocol.Site.WORKSPACE_EXIT;
+            case TASK_BIND:
+            case TASK_SWAP: return DiagnosticsProtocol.Site.TASK_TRANSFER;
+            case INPUT: return DiagnosticsProtocol.Site.INPUT_MONITOR;
+            case FRAME: return DiagnosticsProtocol.Site.FRAME_BURST;
+            case EXPORT: return DiagnosticsProtocol.Site.EXPORT;
+            case EXTRACT:
+            case IMAGE:
+            case DRAG:
+            case DELIVERY:
+            case SHARE: return DiagnosticsProtocol.Site.SHARE_FLOW;
+            default: return DiagnosticsProtocol.Site.EVENT_CLASSIFIER;
         }
     }
 }
