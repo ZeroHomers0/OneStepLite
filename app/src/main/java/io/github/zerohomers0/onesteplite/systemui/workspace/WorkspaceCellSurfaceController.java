@@ -110,7 +110,6 @@ final class WorkspaceCellSurfaceController {
             removeCellBackground(slot);
             return;
         }
-        if (layers.wallpaperBackdropPresent()) layers.wallpapers().applyWallpaperBackdrops();
         if (!layers.rootReady() || slot.index <= SLOT_MAIN || slot.controller == null
                 || slot.rect == null) {
             return;
@@ -121,6 +120,7 @@ final class WorkspaceCellSurfaceController {
         int height = slot.rect[3] - slot.rect[1];
         if (parent == slot.cellBackgroundParent && width == slot.cellBackgroundWidth
                 && height == slot.cellBackgroundHeight) return;
+        if (layers.wallpaperBackdropPresent()) layers.wallpapers().applyWallpaperBackdrops();
         removeCellBackground(slot);
         // Remember a failed attempt too: no allocation/log loop for the same surface generation.
         slot.cellBackgroundParent = parent;

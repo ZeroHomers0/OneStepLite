@@ -67,8 +67,7 @@ final class WorkspaceZoomSession {
     private void writeZoomLease() {
         if (zoomTransport.leaseAcked()) {
             zoomTransport.maintainLease();
-            // A native transition can replace magnification while the Binder lease remains alive.
-            writeZoom(true);
+            // The lease heartbeat must not republish steady Settings or broadcasts.
             return;
         }
         if (host.layout != null && !zoomTransport.renew(zoomOnCommand(), System.currentTimeMillis()))

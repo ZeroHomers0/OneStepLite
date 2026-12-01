@@ -36,9 +36,11 @@ final class WorkspaceCarrierCoordinator {
     void createMirrorLayer() { mirrorExperiment().createMirrorLayer(); }
     void setMirrorLayerVisible(boolean visible) {
         if(!visible && leashExperiment!=null)leashExperiment.close();
-        if(mirrorExperiment!=null)mirrorExperiment.setMirrorLayerVisible(visible);
+        if(mirrorExperiment!=null && (!visible || mirrorExperiment.hasActiveMirror()))
+            mirrorExperiment.setMirrorLayerVisible(visible);
     }
     void startMirrorPoc(int task,Rect destination,int holdMs,int mode) {
+        createMirrorLayer();
         mirrorExperiment().startMirrorPoc(task,destination,holdMs,mode);
     }
     /** The task to mirror: the requested one, or whatever currently owns the main cell. */

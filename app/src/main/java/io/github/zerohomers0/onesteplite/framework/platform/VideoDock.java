@@ -58,8 +58,16 @@ final class VideoDock {
     private long sequence=-1,sourceId;
     private volatile boolean active;
     private boolean preparingFrame;
-    private static final long SOURCE_SCAN_RETRY_MS = 250L;
+    private static final long SOURCE_SCAN_RETRY_MS = 500L;
+    private static final long FRAME_PREPARE_DEDUPE_MS = 250L;
+    private static final int MAX_RETURN_RETRIES = 5;
     private long nextSourceScanAt;
+    private long lastPreparedFrameAt,lastPreparedSourceId;
+    private SurfaceControl lastPreparedSurface;
+    private int lastPreparedBoundsLeft,lastPreparedBoundsTop,lastPreparedBoundsRight,lastPreparedBoundsBottom;
+    private int lastPreparedPositionX,lastPreparedPositionY,lastPreparedWidth,lastPreparedHeight;
+    private boolean lastPreparedFill,hasPreparedFrame;
+    private int returnRetries;
     private boolean fill;
     private int hostUid=-1;
     private final Binder releaseToken=new Binder(){
@@ -294,7 +302,7 @@ final class VideoDock {
         if(source==null){
             nextSourceScanAt=android.os.SystemClock.uptimeMillis()+SOURCE_SCAN_RETRY_MS;
             Source found=find(display);
-            if(found!=null)try{source=found;sourceId++;dock=newDock(host);inputHandles.clear();refreshInputHandles();requestInput(display);}
+            if(found!=null)try{source=found;sourceId++;hasPreparedFrame=false;lastPreparedSurface=null;lastPreparedFrameAt=0L;returnRetries=0;dock=newDock(host);inputHandles.clear();refreshInputHandles();requestInput(display);}
             catch(Throwable failure){restore();publish();return;}
         }
         if(source!=null){
@@ -307,6 +315,19 @@ final class VideoDock {
                 if(!source.pip){WindowManager.LayoutParams attrs=(WindowManager.LayoutParams)field(source.container,"mAttrs");
                     Object rawInsets=field(attrs,"surfaceInsets");
                     if(rawInsets instanceof Rect){Point inset=new Point();call(source.container,"transformSurfaceInsetsPosition",inset,rawInsets);position.offset(inset.x,inset.y);}}
+                long now=android.os.SystemClock.uptimeMillis();
+                if(preparingFrame&&hasPreparedFrame&&sourceId==lastPreparedSourceId
+                        &&source.surface==lastPreparedSurface&&bounds.left==lastPreparedBoundsLeft
+                        &&bounds.top==lastPreparedBoundsTop&&bounds.right==lastPreparedBoundsRight
+                        &&bounds.bottom==lastPreparedBoundsBottom&&position.x==lastPreparedPositionX
+                        &&position.y==lastPreparedPositionY&&fill==lastPreparedFill
+                        &&width==lastPreparedWidth&&height==lastPreparedHeight
+                        &&now-lastPreparedFrameAt>=0L&&now-lastPreparedFrameAt<FRAME_PREPARE_DEDUPE_MS){publish();return;}
+                hasPreparedFrame=true;lastPreparedSourceId=sourceId;lastPreparedSurface=source.surface;
+                lastPreparedBoundsLeft=bounds.left;lastPreparedBoundsTop=bounds.top;
+                lastPreparedBoundsRight=bounds.right;lastPreparedBoundsBottom=bounds.bottom;
+                lastPreparedPositionX=position.x;lastPreparedPositionY=position.y;
+                lastPreparedWidth=width;lastPreparedHeight=height;lastPreparedFill=fill;lastPreparedFrameAt=now;
                 float scale=fill?Math.max(width/(float)bounds.width(),height/(float)bounds.height())
                         :Math.min(width/(float)bounds.width(),height/(float)bounds.height());
                 XposedHelpers.callMethod(tx,"setWindowCrop",host,new Rect(0,0,width,height));
@@ -406,6 +427,7 @@ final class VideoDock {
         }catch(Throwable failure){log("video native return pending: "+failure);return retainPendingReturn(tx);}
         handler.removeCallbacks(returnRetry);
         source=null;inputHandles.clear();suppressedSurfaces.clear();
+        hasPreparedFrame=false;lastPreparedSurface=null;lastPreparedFrameAt=0L;returnRetries=0;
         if(dock!=null){dock.release();dock=null;}
         if(previous!=null){requestInput(display);call(display,"scheduleAnimation");}
         return true;
@@ -418,11 +440,15 @@ final class VideoDock {
                 if(restore()) {Object tx=call(display(),"getPendingTransaction");if(tx!=null)XposedHelpers.callMethod(tx,"apply");publish();}
             }
         } catch(Throwable failure) {
+            if(returnRetries>=MAX_RETURN_RETRIES){log("video return retry budget exhausted");return;}
+            returnRetries++;
             log("video return retry pending: "+failure);
             handler.removeCallbacks(returnRetry);handler.postDelayed(returnRetry,1200L);
         }
     }
     private boolean retainPendingReturn(Object tx) {
+        if(returnRetries>=MAX_RETURN_RETRIES){log("video return retry budget exhausted");return false;}
+        returnRetries++;
         active=false;handler.post(() -> updateMediaMonitoring());
         // The server owns dock. Isolate it before the remote host can die even
         // when its original WM parent is temporarily unavailable.

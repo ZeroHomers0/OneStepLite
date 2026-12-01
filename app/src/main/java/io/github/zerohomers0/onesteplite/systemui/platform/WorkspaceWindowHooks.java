@@ -45,7 +45,8 @@ final class WorkspaceWindowHooks {
             Class<?> util = XposedHelpers.findClass("com.android.wm.shell.shared.TransitionUtil", cl);
             XposedBridge.hookAllMethods(util, "newTarget", new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam p) {
-                    if (p.hasThrowable() || p.getResult() == null) return;
+                    if (p.hasThrowable() || p.getResult() == null
+                            || WorkspaceWindowLayout.activeMainTransform() == null) return;
                     int offset = RecentsWallpaper.argumentOffset(p.args);
                     if (offset < 0) return;
                     try {

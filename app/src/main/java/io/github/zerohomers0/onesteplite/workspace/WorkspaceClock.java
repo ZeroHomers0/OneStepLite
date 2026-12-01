@@ -23,7 +23,7 @@ final class WorkspaceClock extends View {
     private boolean inkValid;
     /** Scratch ink bounds; the clock paints once per frame. */
     private final android.graphics.Rect timeInk=new android.graphics.Rect(),dateInk=new android.graphics.Rect(),lunarInk=new android.graphics.Rect();
-    private boolean showLunar=true,showTime=true,showDate=true,registered;
+    private boolean showLunar=true,showTime=true,showDate=true,registered,ticksEnabled=true;
     private String time,date,lunar;
     private android.graphics.Bitmap wallpaper;
     private int wallpaperWidth,wallpaperHeight;
@@ -61,14 +61,34 @@ final class WorkspaceClock extends View {
         if(showDate && showLunar && !lunar.isEmpty()){if(description.length()>0)description.append("，");description.append(lunar);}
         setContentDescription(description.length()==0?null:description.toString());invalidate();
     }
-    @Override protected void onAttachedToWindow(){
-        super.onAttachedToWindow();refresh();
+    private void startTicks(){
+        if(!ticksEnabled||registered||!isAttachedToWindow()||!isShown()
+                ||getWindowVisibility()!=View.VISIBLE)return;
         IntentFilter f=new IntentFilter(Intent.ACTION_TIME_TICK);f.addAction(Intent.ACTION_TIME_CHANGED);
         f.addAction(Intent.ACTION_TIMEZONE_CHANGED);f.addAction(Intent.ACTION_DATE_CHANGED);f.addAction(Intent.ACTION_LOCALE_CHANGED);
         getContext().registerReceiver(ticks,f,Context.RECEIVER_NOT_EXPORTED);registered=true;
     }
+    private void stopTicks(){
+        if(!registered)return;
+        getContext().unregisterReceiver(ticks);registered=false;
+    }
+    void setTicksEnabled(boolean enabled){
+        ticksEnabled=enabled;
+        if(enabled)startTicks();else stopTicks();
+    }
+    @Override protected void onAttachedToWindow(){
+        super.onAttachedToWindow();refresh();startTicks();
+    }
+    @Override protected void onVisibilityChanged(View changedView,int visibility){
+        super.onVisibilityChanged(changedView,visibility);
+        if(visibility==View.VISIBLE)startTicks();else stopTicks();
+    }
+    @Override protected void onWindowVisibilityChanged(int visibility){
+        super.onWindowVisibilityChanged(visibility);
+        if(visibility==View.VISIBLE)startTicks();else stopTicks();
+    }
     @Override protected void onDetachedFromWindow(){
-        if(registered){getContext().unregisterReceiver(ticks);registered=false;}super.onDetachedFromWindow();
+        stopTicks();super.onDetachedFromWindow();
     }
     private float measureInk(String text,android.graphics.Typeface face,float size,float available,
             android.graphics.Rect ink){

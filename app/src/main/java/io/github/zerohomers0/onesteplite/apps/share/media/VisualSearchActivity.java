@@ -80,9 +80,14 @@ public final class VisualSearchActivity extends Activity {
         });page.requestApplyInsets();
     }
     private void submit(){progress.setProgress(0);progress.setVisibility(android.view.View.VISIBLE);web.loadDataWithBaseURL(VisualSearchForm.BASE,form,"text/html","UTF-8",null);}
+    @Override protected void onResume(){
+        super.onResume();
+        if(web!=null){web.onResume();web.resumeTimers();}
+    }
     @Override protected void onPause(){
         super.onPause();
         if(pageDrag!=null)pageDrag.cancelPress();
+        if(web!=null){web.onPause();web.pauseTimers();}
     }
     @Override protected void onDestroy(){closed.set(true);form=null;if(pageDrag!=null){pageDrag.close();pageDrag=null;}if(web!=null){web.stopLoading();web.destroy();web=null;}super.onDestroy();}
 }

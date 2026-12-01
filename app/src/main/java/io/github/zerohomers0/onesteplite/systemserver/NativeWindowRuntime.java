@@ -24,9 +24,10 @@ final class NativeWindowRuntime {
             XposedBridge.hookAllMethods(display, "assignChildLayers", new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam p) {
                     if (p.thisObject != sDisplayContent || p.args.length != 1) return;
-                    try { sModalWindowLayers.reconcile(p.thisObject,p.args[0], sZoomed); }
+                    boolean inactive = !sZoomed && sNativeFreeformHostLayers.isEmpty();
+                    try { sModalWindowLayers.reconcile(p.thisObject,p.args[0], !inactive); }
                     catch (Throwable error) { log("workspace modal layering skipped: " + error); }
-                    if (!sZoomed && sNativeFreeformHostLayers.isEmpty()) return;
+                    if (inactive) return;
                     try { layerWorkspaceWithNativeFreeforms(p.thisObject, p.args[0]); }
                     catch (Throwable error) { log("native freeform layering skipped: " + error); }
                 }

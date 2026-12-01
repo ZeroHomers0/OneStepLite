@@ -21,7 +21,7 @@ while depth:depth+=(s[b]=='{')-(s[b]=='}');b+=1
 method+='\n'+s[a:b]
 method=method.replace('host.','').replace('slotRegistry.','').replace('sideRows.','').replace('windowPresentation.','').replace('liveGeometry.','').replace('liveHandoff.','').replace('promotionController.','').replace('topPresentationHost.','').replace('topAdmission.','').replace('taskTransfer.','').replace('keyguard.','').replace('resumes.','').replace('carriers.','').replace('retainedSurfaces.','').replace('chrome.','').replace('mainTaskActions.','').replace('taskStates.','').replace('slotLifecycle.','').replace('sideInteraction.','').replace('displays.','').replace('wallpapers.','').replace('memory.','').replace('debug.','').replace('scales.','').replace('cells.','').replace('motion()','cells.motion()').replace('exits.','').replace('mainLaunch.','').replace('transitionWindow.','').replace('contentDrag.','').replace('sideCloses.','')
 method=method.replace('WorkspaceHost.','').replace('log.accept(','log(')
-method+='\n static final int MAX_TRANSITION_WAIT_ATTEMPTS=20; static final long TRANSITION_WAIT_MS=50L;\n int wallpaperRetryAttempt;'
+method+='\n static final int MAX_TRANSITION_WAIT_ATTEMPTS=20; static final long TRANSITION_WAIT_MS=50L; static final int MAX_WALLPAPER_RETRIES=5;\n int wallpaperRetryAttempt;'
 method+='\n final Runnable wallpaperRetry=this::loadWallpaperBackdrop;'
 java=r'''package io.github.zerohomers0.onesteplite;
 import java.util.*;

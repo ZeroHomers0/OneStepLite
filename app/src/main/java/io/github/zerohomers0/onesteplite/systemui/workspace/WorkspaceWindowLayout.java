@@ -158,7 +158,6 @@ final class WorkspaceWindowLayout {
     }
     host.wm.addView(host.root, host.lp);
     registerDefaultDisplayListener();
-    host.carriers.createMirrorLayer();
     WorkspaceHost.log("host 2.9.41 HyperOS glass added " + w + "x" + h
             + " privateFlags=0x" + Integer.toHexString(
                     XposedHelpers.getIntField(host.lp, "privateFlags")));

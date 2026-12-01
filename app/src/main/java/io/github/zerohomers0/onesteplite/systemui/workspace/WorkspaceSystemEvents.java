@@ -27,6 +27,7 @@ final class WorkspaceSystemEvents {
                 h.debug.stopTrace();
                 h.liveHandoff.closeSwapPreview();
                 h.statusBar.restore();
+                h.wallpapers.cancelPending();
                 h.liveHandoff.closeCellMovePreview();
                 if (!h.keyguard.retainWorkspaceForLock())
                     h.resumes.suspendSession("screen-lock");

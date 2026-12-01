@@ -44,6 +44,8 @@ if ('releaseHiddenRetainedTasksForMemory()' not in exit_controller or 'tasks.rel
 clock=(src/'WorkspaceClock.java').read_text(encoding='utf-8-sig')
 if 'Objects.hash(' in clock:
     raise AssertionError('clock draw path still allocates a varargs hash array each frame')
+if 'onWindowVisibilityChanged' not in clock or '!isShown()' not in clock:
+    raise AssertionError('clock time receiver must follow full view/window visibility')
 def member(file, signature):
     text = (src / file).read_text(encoding='utf-8-sig')
     start = text.index(signature); end = text.index('{', start) + 1; depth = 1
@@ -62,6 +64,9 @@ rail_trim = member('QuickAppRail.java', '    void trimDormantMemory(')
 host = member('WorkspaceZoomSession.java', '    void startWorkspaceHeartbeat(')
 host += member('WorkspaceZoomSession.java', '    void setZoomState(')
 host = host.replace('!WorkspaceHost.isCurrentInstance(host)', 'sInstance != Host.this').replace('host.', '').replace('slotRegistry.','').replace('sideRows.','').replace('windowPresentation.','').replace('liveGeometry.','').replace('liveHandoff.','').replace('promotionController.','').replace('topPresentationHost.','').replace('topAdmission.','').replace('taskTransfer.','').replace('keyguard.','').replace('resumes.','').replace('leashPocSlot()','leashPocSlot').replace('carriers.','').replace('retainedSurfaces.','').replace('chrome.','').replace('mainTaskActions.','').replace('taskStates.','').replace('slotLifecycle.','').replace('sideInteraction.','').replace('displays.','').replace('wallpapers.','').replace('memory.','').replace('debug.','').replace('scales.','').replace('cells.','').replace('exits.','').replace('mainLaunch.','').replace('transitionWindow.','').replace('contentDrag.','').replace('sideCloses.','').replace('WorkspaceHost.', '')
+lease_method=member('WorkspaceZoomSession.java','    private void writeZoomLease(')
+if 'writeZoom(true)' in lease_method.split('if (host.layout',1)[0]:
+    raise AssertionError('heartbeat must not republish zoom state when the lease is acknowledged')
 watch = '\n'.join(member('ZoomRuntime.java', signature) for signature in [
     '    static void onZoomScreenState(', '    private static void armZoomWatch(',
     '    private static void accelerateZoomWatch('])
@@ -85,6 +90,8 @@ public class PowerRefreshRegression {
  static class QuickAppPins {static int current=1;static int user(){return current;}}
  static class Rail extends View {
   int quickAppsUser=1;
+  static class Clock {boolean enabled=true;void setTicksEnabled(boolean enabled){this.enabled=enabled;}}
+  Clock clock=new Clock();
   boolean workspaceActive=true,dragShareEnabled=true,openedAppsRefreshQueued;long openedAppsRefreshedAt;int reads,updates,closes;
   class Listener {Set<String> openedAppPackages(){reads++;return Set.of("main");}}
   class QuickRail {
@@ -148,8 +155,10 @@ __HOST__
   r.onVisibilityChanged(r,0);check(r.pending.size()==1,"showing rail schedules a current snapshot");
   r.setWorkspaceActive(false);r.requestOpenedAppsRefresh();check(r.pending.isEmpty(),"locked workspace has no rail timer");
   check(!r.shareWorkspace.active,"locking also stops content subscriptions");
+  check(!r.clock.enabled,"locking stops the minute clock receiver");
   r.dragShareEnabled=false;r.setWorkspaceActive(true);check(!r.shareWorkspace.active,"disabled drag share does not start on wake");
-  r.dragShareEnabled=true;r.setWorkspaceActive(true);r.onWindowVisibilityChanged(8);check(r.pending.isEmpty(),"native hidden window cancels rail work");
+  r.dragShareEnabled=true;r.setWorkspaceActive(true);check(r.clock.enabled,"wake restores the clock receiver");
+  r.onWindowVisibilityChanged(8);check(r.pending.isEmpty(),"native hidden window cancels rail work");
   r.onWindowVisibilityChanged(0);r.onDetachedFromWindow();check(r.pending.isEmpty(),"detaching removes the queued runnable");
   r.onAttachedToWindow();check(r.pending.size()==1,"reattach restarts exactly once");
   SystemClock.now=40000;Host h=new Host();h.startWorkspaceHeartbeat();h.startWorkspaceHeartbeat();

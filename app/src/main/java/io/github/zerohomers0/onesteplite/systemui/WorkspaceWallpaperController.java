@@ -13,6 +13,7 @@ import java.util.function.Consumer;
 final class WorkspaceWallpaperController {
     private static final int MAX_TRANSITION_WAIT_ATTEMPTS = 20;
     private static final long TRANSITION_WAIT_MS = 50L;
+    private static final int MAX_WALLPAPER_RETRIES = 5;
     private final WorkspaceHost host;
     private final Consumer<String> log;
 
@@ -31,6 +32,11 @@ final class WorkspaceWallpaperController {
 
 
     void scheduleWallpaperRetry() {
+        if (host.wallpaperRetryAttempt >= MAX_WALLPAPER_RETRIES) {
+            log.accept("wallpaper retry budget exhausted");
+            host.main.removeCallbacks(wallpaperRetry);
+            return;
+        }
         host.main.removeCallbacks(wallpaperRetry);
         long delay = Math.min(30000L, 1500L << Math.min(host.wallpaperRetryAttempt++, 4));
         if (host.root != null && host.screenOn && !host.keyguardLocked
@@ -178,33 +184,52 @@ final class WorkspaceWallpaperController {
         }
         updateWorkspaceBackdropVisibility();
         if (host.wallpaperBackdrop == null || host.wallpaperBackdrop.isRecycled() || host.layout == null) return;
-        if (host.workspaceBackdrop != null) host.workspaceBackdrop.replaceWallpaper(host.wallpaperBackdrop,
-                HyperOsStyle.topWallpaperTint(host.ctx));
+        int tint=HyperOsStyle.topWallpaperTint(host.ctx);
+        if (host.workspaceBackdrop != null) host.workspaceBackdrop.replaceWallpaper(host.wallpaperBackdrop,tint);
         if (host.mainGapBacking != null) {
             int[] bounds = host.layout.mainGapBounds();
-            host.mainGapBacking.setBackground(new WallpaperCropDrawable(host.wallpaperBackdrop, host.screenW, host.screenH,
-                    bounds[0], bounds[1], HyperOsStyle.topWallpaperTint(host.ctx)));
+            View target=host.mainGapBacking;Object current=target.getBackground();
+            if (current instanceof WallpaperCropDrawable crop
+                    && crop.matchesWallpaper(host.wallpaperBackdrop,host.screenW,host.screenH,tint))
+                crop.setScreenOrigin(bounds[0],bounds[1]);
+            else target.setBackground(new WallpaperCropDrawable(host.wallpaperBackdrop,
+                    host.screenW,host.screenH,bounds[0],bounds[1],tint));
         }
         if (host.sideBackingViews[WorkspaceHost.SLOT_TOP] != null) {
-            int[] bounds = host.layout.interactiveBounds();
-            host.sideBackingViews[WorkspaceHost.SLOT_TOP].setBackground(new WallpaperCropDrawable(host.wallpaperBackdrop, host.screenW, host.screenH,
-                    bounds[0], bounds[1], HyperOsStyle.topWallpaperTint(host.ctx)));
+            int[] bounds = host.layout.interactiveBounds();View target=host.sideBackingViews[WorkspaceHost.SLOT_TOP];
+            Object current=target.getBackground();
+            if (current instanceof WallpaperCropDrawable crop
+                    && crop.matchesWallpaper(host.wallpaperBackdrop,host.screenW,host.screenH,tint))
+                crop.setScreenOrigin(bounds[0],bounds[1]);
+            else target.setBackground(new WallpaperCropDrawable(host.wallpaperBackdrop,
+                    host.screenW,host.screenH,bounds[0],bounds[1],tint));
         }
         if (host.topBar != null) host.topBar.setWallpaperBackdrop(host.wallpaperBackdrop, host.screenW, host.screenH);
         if (host.topStripBacking != null) {
-            host.topStripBacking.setBackground(new WallpaperCropDrawable(host.wallpaperBackdrop, host.screenW, host.screenH,
-                    0, 0, HyperOsStyle.topWallpaperTint(host.ctx)));
+            View target=host.topStripBacking;Object current=target.getBackground();
+            if (current instanceof WallpaperCropDrawable crop
+                    && crop.matchesWallpaper(host.wallpaperBackdrop,host.screenW,host.screenH,tint))
+                crop.setScreenOrigin(0,0);
+            else target.setBackground(new WallpaperCropDrawable(host.wallpaperBackdrop,
+                    host.screenW,host.screenH,0,0,tint));
         }
         Slot upper=host.slots[WorkspaceHost.SLOT_TOP];
-        if(upper!=null && upper.hint!=null && !upper.occupied)
+        if(upper!=null && upper.hint!=null && !upper.occupied) {
+            var top=host.windowLayout.topGeometry();
             upper.hint.setBackground(new WallpaperCropDrawable(host.wallpaperBackdrop,host.screenW,host.screenH,
-                    host.windowLayout.topGeometry().left,host.windowLayout.topGeometry().top,HyperOsStyle.topWallpaperTint(host.ctx)));
+                    top.left,top.top,tint));
+        }
         int x = host.layout.mainOnRight ? 0 : host.layout.mainWidth;
         for (int i = 1; i < host.CELL_SLOT_COUNT; i++) {
             View backing = host.sideBackingViews[i];
-            if (backing != null) backing.setBackground(new WallpaperCropDrawable(host.wallpaperBackdrop, host.screenW, host.screenH,
-                    host.layout.tabletLandscape?host.layout.cellBounds(i-1)[0]:x,
-                    host.chrome.sideSegmentTop(i), HyperOsStyle.topWallpaperTint(host.ctx)));
+            if (backing == null) continue;
+            int left=host.layout.tabletLandscape?host.layout.cellBounds(i-1)[0]:x;
+            int top=host.chrome.sideSegmentTop(i);Object current=backing.getBackground();
+            if (current instanceof WallpaperCropDrawable crop
+                    && crop.matchesWallpaper(host.wallpaperBackdrop,host.screenW,host.screenH,tint))
+                crop.setScreenOrigin(left,top);
+            else backing.setBackground(new WallpaperCropDrawable(host.wallpaperBackdrop,
+                    host.screenW,host.screenH,left,top,tint));
         }
         for (int i = 1; i < host.slots.length; i++) {
             if (i == WorkspaceHost.SLOT_TOP) continue;

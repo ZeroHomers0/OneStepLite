@@ -95,6 +95,8 @@ public class WorkspaceHost {
  static class NativeRecents {static boolean show(){return false;}}
  static class DeviceProfile {static boolean isTablet(Context c){return false;}}
  static class StatusBar {void restore(){}}
+ static class Wallpapers {void cancelPending(){}}
+ Wallpapers wallpapers=new Wallpapers();
  static class Slot {int taskId;int windowMode=6;Object token=new Object(),controller=new Object();boolean occupied=true,parked,promoting;}
  static class LiveTask {LiveTask(Slot s){}}
  static final int ACTIVE=0,SUSPENDING=1,SUSPENDED=2,RESUMING=3,SLOT_COUNT=6;

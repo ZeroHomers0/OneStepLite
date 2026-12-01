@@ -43,6 +43,7 @@ final class TopBar extends FrameLayout {
     private android.animation.ValueAnimator tabletToolsAnimator;
     private final Rect tabletClip=new Rect();
     private boolean followTopBarSide=true;
+    private boolean sendMainToTopEnabled;
     private RectF workspaceMain;
     private TopBarGeometry geometry;
     private boolean workspaceActive = true;
@@ -73,6 +74,7 @@ final class TopBar extends FrameLayout {
     }
     void setWorkspaceActive(boolean active) {
         workspaceActive = active;
+        clock.setTicksEnabled(active);
         if (active && (quickAppsUser < 0 || quickAppsUser != QuickAppPins.user())) {
             quickRail.setApps(java.util.Collections.emptyList());
         }
@@ -137,6 +139,8 @@ final class TopBar extends FrameLayout {
     }
     /** Grey the send-to-top action out while the main app cannot fill the strip. */
     void setSendMainToTopEnabled(boolean enabled) {
+        if (sendMainToTopEnabled == enabled) return;
+        sendMainToTopEnabled = enabled;
         requestOpenedAppsRefresh();
         header.setSendMainToTopEnabled(enabled);
         if (tabletHeader != null) tabletHeader.setSendMainToTopEnabled(enabled);
@@ -189,6 +193,7 @@ final class TopBar extends FrameLayout {
     }
     void setStatusBarInset(int inset) { statusBarInset=Math.max(0,inset);requestLayout(); }
     void setWallpaperBackdrop(Bitmap bitmap,int width,int height) {
+        if (glassWallpaper == bitmap && glassWidth == width && glassHeight == height) return;
         glassWallpaper=bitmap;glassWidth=width;glassHeight=height;setBackground(null);
         clock.setWallpaper(bitmap,width,height);
         header.updateColors();

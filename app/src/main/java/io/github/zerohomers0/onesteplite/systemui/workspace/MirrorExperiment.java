@@ -61,11 +61,16 @@ final class MirrorExperiment {
                         WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
             } catch (Throwable ignored) { /* best effort: the platform may already have released this */ }
             mirrorLayerWm.addView(mirrorLayerRoot, mirrorLayerParams);
+            mirrorLayerRoot.setVisibility(View.GONE);
             log("mirror layer window added");
         } catch (Throwable error) {
             log("mirror layer window failed: " + error);
             mirrorLayerRoot = null;
         }
+    }
+
+    boolean hasActiveMirror() {
+        return mirrorPocSurface != null;
     }
 
     void setMirrorLayerVisible(boolean visible) {
@@ -118,14 +123,17 @@ final class MirrorExperiment {
     }
 
     private boolean showMirrorSurface(int task, Object leash, Rect dest, int hideMode) throws Throwable {
+        setMirrorLayerVisible(true);
         Object parent = mirrorLayerSurface();
         if (parent == null) {
             Object viewRoot = XposedHelpers.callMethod(host.root(), "getViewRootImpl");
             parent = viewRoot == null ? null
                     : XposedHelpers.callMethod(viewRoot, "getSurfaceControl");
+            if (parent != null) setMirrorLayerVisible(false);
         }
         if (parent == null) {
             log("mirror POC: host window SurfaceControl unavailable");
+            setMirrorLayerVisible(false);
             return false;
         }
         Class<?> scClass = Class.forName("android.view.SurfaceControl");
@@ -211,6 +219,7 @@ final class MirrorExperiment {
         mirrorPocSurface = null;
         mirrorPocLeash = null;
         mirrorPocHideMode = 0;
+        setMirrorLayerVisible(false);
         if (hideMode == 5) {
             if (leash != null && Boolean.TRUE.equals(XposedHelpers.callMethod(leash, "isValid"))) {
                 host.restoreDirect(leash);
