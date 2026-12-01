@@ -1,5 +1,7 @@
 package io.github.zerohomers0.onesteplite;
 
+import java.util.List;
+
 public final class DiagnosticJournalTest {
     private static int checks;
     private static void check(boolean value, String name) {
@@ -25,8 +27,10 @@ public final class DiagnosticJournalTest {
         issue.record(2100L, 2L, 8L, 7L, DiagnosticsProtocol.Stage.TASK_SWAP,
                 DiagnosticsProtocol.Result.OK, DiagnosticsProtocol.Code.NONE, 120);
         DiagnosticSnapshot snapshot = issue.snapshot(DiagnosticsProtocol.Role.SYSTEM_UI,
-                99, 2L, 5000L, 8L, 2100L);
+                99, 2L, 5000L, 8L, 2100L, List.of("runtime test"));
         check(snapshot.abnormalCount() == 1, "timeout is counted as abnormal");
+        check(snapshot.runtimeFacts().equals(List.of("runtime test")),
+                "runtime facts survive snapshot construction");
         check(snapshot.issueEvents().size() >= 2,
                 "issue snapshot includes the following context window");
         check(snapshot.abnormalEvents().size() == 1
@@ -44,7 +48,7 @@ public final class DiagnosticJournalTest {
                     DiagnosticsProtocol.Result.OK, DiagnosticsProtocol.Code.NONE, 0);
         }
         snapshot = bounded.snapshot(DiagnosticsProtocol.Role.SYSTEM_SERVER, 100, 3L, 6000L, 0L,
-                3000L + DiagnosticsProtocol.MAX_EVENTS + 10L);
+                3000L + DiagnosticsProtocol.MAX_EVENTS + 10L, List.of());
         check(snapshot.events().size() == DiagnosticsProtocol.MAX_EVENTS,
                 "event ring stays at the fixed capacity");
         check(snapshot.droppedCount() == 10, "evictions are counted");
@@ -55,7 +59,7 @@ public final class DiagnosticJournalTest {
         stale.record(1000L, 4L, 1L, 0L, DiagnosticsProtocol.Stage.SYSTEM,
                 DiagnosticsProtocol.Result.OK, DiagnosticsProtocol.Code.NONE, 0);
         snapshot = stale.snapshot(DiagnosticsProtocol.Role.MODULE, 101, 4L, 7000L, 1L,
-                1000L + DiagnosticJournal.MAX_AGE_MS + 1L);
+                1000L + DiagnosticJournal.MAX_AGE_MS + 1L, List.of());
         check(snapshot.events().isEmpty(), "events expire after the in-memory retention window");
 
         DiagnosticJournal abnormalAge = new DiagnosticJournal();
@@ -63,12 +67,12 @@ public final class DiagnosticJournalTest {
                 DiagnosticsProtocol.Result.FAILED,
                 DiagnosticsProtocol.Code.UNLOCK_GEOMETRY_TUPLE_CHANGED, 0);
         snapshot = abnormalAge.snapshot(DiagnosticsProtocol.Role.SYSTEM_UI, 102, 5L,
-                9000L, 0L, 1000L + DiagnosticJournal.MAX_AGE_MS + 1L);
+                9000L, 0L, 1000L + DiagnosticJournal.MAX_AGE_MS + 1L, List.of());
         check(snapshot.events().isEmpty(), "normal ring still expires after ten minutes");
         check(snapshot.abnormalEvents().size() == 1,
                 "abnormal-only history outlives the normal event ring");
         snapshot = abnormalAge.snapshot(DiagnosticsProtocol.Role.SYSTEM_UI, 102, 5L,
-                20000L, 0L, 1000L + DiagnosticJournal.MAX_ABNORMAL_AGE_MS + 1L);
+                20000L, 0L, 1000L + DiagnosticJournal.MAX_ABNORMAL_AGE_MS + 1L, List.of());
         check(snapshot.abnormalEvents().isEmpty(), "abnormal-only history has a bounded day lifetime");
 
         ShareDiagnostics.Stage[] delivered = new ShareDiagnostics.Stage[1];

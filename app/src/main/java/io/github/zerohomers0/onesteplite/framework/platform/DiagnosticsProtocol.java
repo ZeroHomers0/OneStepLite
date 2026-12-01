@@ -2,8 +2,10 @@ package io.github.zerohomers0.onesteplite;
 
 /** Stable, Android-free vocabulary for bounded runtime diagnostics. */
 final class DiagnosticsProtocol {
-    static final int SCHEMA_VERSION = 2;
+    static final int SCHEMA_VERSION = 3;
     static final int MAX_EVENTS = 192;
+    static final int MAX_RUNTIME_FACTS = 16;
+    static final int MAX_RUNTIME_FACT_CHARS = 240;
     static final int MAX_ABNORMAL_EVENTS = 32;
     static final int MAX_ISSUE_CONTEXT = 32;
     static final int MAX_SNAPSHOT_CHARS = 112 * 1024;
@@ -20,6 +22,7 @@ final class DiagnosticsProtocol {
 
     enum Stage {
         MODULE_LOAD,
+        INPUT,
         WORKSPACE_OPEN,
         WORKSPACE_CLOSE,
         TASK_BIND,
@@ -53,6 +56,8 @@ final class DiagnosticsProtocol {
         GENERAL_TIMEOUT,
         CAPABILITY_UNAVAILABLE,
         HOOK_UNAVAILABLE,
+        INPUT_MONITOR_UNAVAILABLE,
+        INPUT_CALLBACK_SLOW,
         SURFACE_UNAVAILABLE,
         FRAME_TIMEOUT,
         SCENE_CHANGED,

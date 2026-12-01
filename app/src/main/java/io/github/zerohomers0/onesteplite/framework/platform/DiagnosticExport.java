@@ -13,8 +13,8 @@ import org.json.JSONObject;
 
 /** Views and exports user-initiated diagnostics without collecting content data. */
 final class DiagnosticExport {
-    record Summary(int events, long abnormal, int abnormalDetails, int processes,
-            String missingRoles, String latestEvent, long snapshotAgeSeconds) {}
+    record Summary(int events, long abnormal, int abnormalDetails, int runtimeFacts,
+            int processes, String missingRoles, String latestEvent, long snapshotAgeSeconds) {}
 
     private DiagnosticExport() {}
 
@@ -24,6 +24,7 @@ final class DiagnosticExport {
             JSONArray processes = report.optJSONArray("processes");
             int events = 0;
             int abnormalDetails = 0;
+            int runtimeFacts = 0;
             long abnormal = 0L;
             String latest = "none";
             long latestTime = -1L;
@@ -35,6 +36,8 @@ final class DiagnosticExport {
                     abnormal += process.optLong("abnormalCount", 0L);
                     JSONArray abnormalRows = process.optJSONArray("abnormalEvents");
                     if (abnormalRows != null) abnormalDetails += abnormalRows.length();
+                    JSONArray facts = process.optJSONArray("runtimeFacts");
+                    if (facts != null) runtimeFacts += facts.length();
                     newestWallMillis = Math.max(newestWallMillis,
                             process.optLong("generatedAtWallMillis", 0L));
                     JSONArray rows = process.optJSONArray("events");
@@ -55,7 +58,7 @@ final class DiagnosticExport {
             }
             long ageSeconds = newestWallMillis <= 0L ? -1L
                     : Math.max(0L, (System.currentTimeMillis() - newestWallMillis) / 1000L);
-            return new Summary(events, abnormal, abnormalDetails,
+            return new Summary(events, abnormal, abnormalDetails, runtimeFacts,
                     processes == null ? 0 : processes.length(),
                     report.optJSONArray("missingRoles") == null ? ""
                             : report.optJSONArray("missingRoles").join(","), latest, ageSeconds);

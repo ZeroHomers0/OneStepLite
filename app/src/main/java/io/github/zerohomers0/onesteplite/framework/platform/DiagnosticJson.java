@@ -37,6 +37,8 @@ final class DiagnosticJson {
         coverage.put("abnormalEventCapacity", DiagnosticsProtocol.MAX_ABNORMAL_EVENTS);
         coverage.put("clockModel", "WALL_AND_UPTIME_PER_SNAPSHOT");
         coverage.put("historyModel", "LATEST_SNAPSHOT_PER_PROCESS_WITH_ABNORMAL_HISTORY");
+        coverage.put("runtimeFacts", "COUNT_ONLY_NO_USER_DATA");
+        coverage.put("inputSignal", "GESTURE_MONITOR_CALLBACK_STATS");
         return coverage;
     }
 
@@ -47,13 +49,14 @@ final class DiagnosticJson {
         List<DiagnosticEvent> events = events(value.getJSONArray("events"));
         JSONArray issueArray = value.optJSONArray("issueEvents");
         JSONArray abnormalArray = value.optJSONArray("abnormalEvents");
+        List<String> runtimeFacts = facts(value.optJSONArray("runtimeFacts"));
         List<DiagnosticEvent> issue = issueArray == null ? List.of() : events(issueArray);
         List<DiagnosticEvent> abnormal = abnormalArray == null ? List.of() : events(abnormalArray);
         return new DiagnosticSnapshot(schema, role, value.getInt("pid"),
                 value.getLong("processGeneration"), value.getLong("generatedAtWallMillis"),
                 value.optLong("generatedAtUptimeMillis", 0L), value.getLong("sceneGeneration"),
                 value.optLong("abnormalCount", 0L), value.optLong("droppedCount", 0L),
-                events, issue, abnormal);
+                runtimeFacts, events, issue, abnormal);
     }
 
     static JSONObject snapshot(DiagnosticSnapshot value) throws JSONException {
@@ -67,10 +70,28 @@ final class DiagnosticJson {
         out.put("sceneGeneration", value.sceneGeneration());
         out.put("abnormalCount", value.abnormalCount());
         out.put("droppedCount", value.droppedCount());
+        JSONArray runtimeFacts = new JSONArray();
+        for (String fact : value.runtimeFacts()) runtimeFacts.put(fact);
+        out.put("runtimeFacts", runtimeFacts);
         out.put("events", events(value.events()));
         out.put("issueEvents", events(value.issueEvents()));
         out.put("abnormalEvents", events(value.abnormalEvents()));
         return out;
+    }
+
+    private static List<String> facts(JSONArray values) throws JSONException {
+        if (values == null) return List.of();
+        if (values.length() > DiagnosticsProtocol.MAX_RUNTIME_FACTS)
+            throw new JSONException("Too many runtime facts");
+        List<String> facts = new ArrayList<>(values.length());
+        for (int i = 0; i < values.length(); i++) {
+            String fact = values.getString(i);
+            if (fact == null || fact.isBlank()
+                    || fact.length() > DiagnosticsProtocol.MAX_RUNTIME_FACT_CHARS)
+                throw new JSONException("Invalid runtime fact");
+            facts.add(fact);
+        }
+        return facts;
     }
 
     private static List<DiagnosticEvent> events(JSONArray values) throws JSONException {

@@ -22,6 +22,13 @@ final class DebugConsole {
             return;
         }
         if (!EntryGuard.canOpen(context)) return;
+        if (intent.hasExtra("gestureSpy")) {
+            boolean enabled = intent.getBooleanExtra("gestureSpy", true);
+            HotZoneGesture.setDebugSuspended(!enabled);
+            log.accept("broadcast DEBUG gestureSpy=" + enabled
+                    + " attached=" + HotZoneGesture.isAttached());
+            return;
+        }
         if (intent.hasExtra("legacyBottomSign")) {
             HotZoneGesture.completeBottomReplay(intent.getIntExtra("legacyBottomSign", 0),
                     intent.getLongExtra("legacyBottomDown", -1),

@@ -2,6 +2,8 @@ package io.github.zerohomers0.onesteplite;
 
 import android.graphics.Rect;
 import android.os.SystemClock;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Developer broadcast entrypoints and passive diagnostics for one WorkspaceHost. */
 final class WorkspaceDebugController {
@@ -106,11 +108,50 @@ final class WorkspaceDebugController {
                     + " prepared=" + prepared + " shown=" + shown
                     + " heapUsedKb=" + heapUsedKb);
             log(WorkspaceRuntimeCounters.snapshot());
+            for (String fact : HotZoneGesture.diagnosticFacts()) log(fact);
+            log(DiagnosticFrameMonitor.diagnosticSnapshot());
             log(BackgroundExecutor.diagnostics());
             WorkspaceDiagnostics.dumpViewTree(surfaces.root(), WorkspaceDebugController::log);
             DiagnosticRuntime.event(DiagnosticsProtocol.Stage.RESOURCE, DiagnosticsProtocol.Result.OK);
             DiagnosticPublisher.requestPublish();
         });
+    }
+
+    static List<String> runtimeFacts() {
+        ArrayList<String> facts = new ArrayList<>(8);
+        WorkspaceHost host = WorkspaceHost.currentInstance();
+        if (host == null) {
+            facts.add("workspace state=unmounted");
+        } else {
+            int taskViews = 0;
+            int occupied = 0;
+            int prepared = 0;
+            int shown = 0;
+            for (Slot slot : host.slots) {
+                if (slot == null) continue;
+                if (slot.view != null) taskViews++;
+                if (slot.occupied) occupied++;
+                if (slot.sidePrepared) prepared++;
+                if (slot.sideShown) shown++;
+            }
+            facts.add("workspace scene=" + host.scene + " epoch=" + host.sceneEpoch
+                    + " zoomed=" + host.zoomed + " screenOn=" + host.screenOn
+                    + " keyguard=" + host.keyguardLocked + " suspendRequested=" + host.suspendRequested);
+            facts.add("workspace taskViews=" + taskViews + " occupied=" + occupied
+                    + " sideRows=" + host.sideRows.size() + " prepared=" + prepared
+                    + " shown=" + shown + " rootChildren="
+                    + (host.root == null ? -1 : host.root.getChildCount()));
+            if (host.workspaceOptions != null) {
+                facts.add("workspace options entryGesture=" + host.workspaceOptions.entryGesture
+                        + " keepOnLock=" + host.workspaceOptions.keepOnLock
+                        + " scrollSideTasks=" + host.workspaceOptions.scrollSideTasks);
+            }
+        }
+        facts.add("counters " + WorkspaceRuntimeCounters.snapshot());
+        facts.addAll(HotZoneGesture.diagnosticFacts());
+        facts.add(DiagnosticFrameMonitor.diagnosticSnapshot());
+        facts.add("background " + BackgroundExecutor.diagnostics());
+        return List.copyOf(facts);
     }
 
     private static void log(String message) { ModuleLog.info("workspace-debug", message); }

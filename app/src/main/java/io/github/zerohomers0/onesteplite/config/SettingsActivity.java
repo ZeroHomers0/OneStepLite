@@ -207,6 +207,7 @@ public final class SettingsActivity extends Activity {
                 String message = "最近事件：" + value.events()
                         + "\n异常事件：" + value.abnormal()
                         + "\n可追溯异常码：" + value.abnormalDetails()
+                        + "\n运行事实：" + value.runtimeFacts()
                         + "\n进程来源：" + value.processes()
                         + "\n最近阶段：" + value.latestEvent()
                         + "\n缺失来源：" + missing

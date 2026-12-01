@@ -51,7 +51,7 @@ final class DiagnosticJournal {
 
     synchronized DiagnosticSnapshot snapshot(DiagnosticsProtocol.Role role, int pid,
             long processGeneration, long generatedAtWallMillis, long sceneGeneration,
-            long nowUptimeMillis) {
+            long nowUptimeMillis, List<String> runtimeFacts) {
         long cutoff = cutoff(nowUptimeMillis);
         List<DiagnosticEvent> recent = pruneCopy(events, cutoff);
         List<DiagnosticEvent> issue = pruneCopy(issueEvents, cutoff);
@@ -59,7 +59,7 @@ final class DiagnosticJournal {
                 Math.max(0L, nowUptimeMillis - MAX_ABNORMAL_AGE_MS));
         return new DiagnosticSnapshot(DiagnosticsProtocol.SCHEMA_VERSION, role, pid,
                 processGeneration, generatedAtWallMillis, nowUptimeMillis, sceneGeneration,
-                abnormalCount, droppedCount, recent, issue, abnormal);
+                abnormalCount, droppedCount, runtimeFacts, recent, issue, abnormal);
     }
 
     synchronized long revision() {

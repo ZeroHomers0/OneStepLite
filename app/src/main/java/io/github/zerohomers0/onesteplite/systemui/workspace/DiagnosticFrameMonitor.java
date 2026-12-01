@@ -13,13 +13,16 @@ final class DiagnosticFrameMonitor {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Choreographer.FrameCallback CALLBACK = DiagnosticFrameMonitor::frame;
     private static volatile boolean visible;
-    private static boolean sampling;
+    private static volatile boolean sampling;
     private static boolean callbackPosted;
-    private static float refreshRate = 60f;
+    private static volatile float refreshRate = 60f;
     private static long samplingUntil;
     private static long lastFrameNanos;
-    private static long frames;
-    private static long maxIntervalMillis;
+    private static volatile long frames;
+    private static volatile long maxIntervalMillis;
+    private static volatile long bursts;
+    private static volatile long lastFrames;
+    private static volatile long lastMaxIntervalMillis;
     private static int slowStreak;
     private static boolean windowSlow;
     private static long lastIssueAt;
@@ -111,12 +114,22 @@ final class DiagnosticFrameMonitor {
 
     private static void finishBurst() {
         if (frames > 0) {
+            bursts++;
+            lastFrames = frames;
+            lastMaxIntervalMillis = maxIntervalMillis;
             DiagnosticRuntime.event(DiagnosticsProtocol.Stage.FRAME,
                     windowSlow ? DiagnosticsProtocol.Result.TIMEOUT : DiagnosticsProtocol.Result.OK,
                     (int) Math.min(Integer.MAX_VALUE, maxIntervalMillis));
             DiagnosticRuntime.requestNormalPublish();
         }
         stopSampling(false);
+    }
+
+    static String diagnosticSnapshot() {
+        return "frame visible=" + visible + " sampling=" + sampling
+                + " refreshHz=" + refreshRate + " bursts=" + bursts
+                + " lastFrames=" + lastFrames + " lastMaxIntervalMs=" + lastMaxIntervalMillis
+                + " currentFrames=" + frames + " currentMaxIntervalMs=" + maxIntervalMillis;
     }
 
     private static void stopSampling(boolean report) {

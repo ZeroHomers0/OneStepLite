@@ -10,12 +10,30 @@ import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.WindowManager;
 import java.lang.reflect.Proxy;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import de.robv.android.xposed.XposedHelpers;
 
 /** Spy channel: taps pass through; bottom horizontal intent retains the stream until acceptance. */
 public final class HotZoneGesture {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final long SLOW_CALLBACK_MICROS = 8_000L;
+    private static final AtomicLong CALLBACKS = new AtomicLong();
+    private static final AtomicLong CALLBACK_MICROS = new AtomicLong();
+    private static final AtomicLong MAX_CALLBACK_MICROS = new AtomicLong();
+    private static final AtomicLong SLOW_CALLBACKS = new AtomicLong();
+    private static final AtomicLong LAST_SLOW_UPTIME = new AtomicLong();
+    private static final AtomicLong DOWN_EVENTS = new AtomicLong();
+    private static final AtomicLong MOVE_EVENTS = new AtomicLong();
+    private static final AtomicLong UP_EVENTS = new AtomicLong();
+    private static final AtomicLong CANCEL_EVENTS = new AtomicLong();
+    private static final AtomicLong ATTACH_OK = new AtomicLong();
+    private static final AtomicLong ATTACH_FAILED = new AtomicLong();
+    private static final AtomicLong DISPOSED = new AtomicLong();
+    private static final AtomicLong PILFER_OK = new AtomicLong();
+    private static final AtomicLong PILFER_FAILED = new AtomicLong();
     private static HotZoneGesture instance;
+    private static volatile boolean debugSuspended;
     private static int selectedEntryGesture = WorkspaceOptions.STATUS_BAR_INWARD;
     private final Context context;
     private final Runnable trigger;
@@ -70,7 +88,21 @@ public final class HotZoneGesture {
                         try {
                             if ("onInputEvent".equals(method.getName()) && args != null
                                     && args.length == 1 && args[0] instanceof MotionEvent) {
-                                if (monitor == attachedMonitor) onMotion((MotionEvent) args[0]);
+                                if (monitor == attachedMonitor) {
+                                    long started = System.nanoTime();
+                                    try {
+                                        onMotion((MotionEvent) args[0]);
+                                    } finally {
+                                        long micros = Math.max(0L, (System.nanoTime() - started) / 1_000L);
+                                        CALLBACKS.incrementAndGet();
+                                        CALLBACK_MICROS.addAndGet(micros);
+                                        MAX_CALLBACK_MICROS.accumulateAndGet(micros, Math::max);
+                                        if (micros >= SLOW_CALLBACK_MICROS) {
+                                            SLOW_CALLBACKS.incrementAndGet();
+                                            LAST_SLOW_UPTIME.set(SystemClock.uptimeMillis());
+                                        }
+                                    }
+                                }
                             } else if ("toString".equals(method.getName())) return "OneStepLiteGestureListener";
                             else if ("hashCode".equals(method.getName())) return System.identityHashCode(self);
                             else if ("equals".equals(method.getName())) return self == args[0];
@@ -84,8 +116,14 @@ public final class HotZoneGesture {
                     Looper.getMainLooper(), Choreographer.getInstance(), proxy);
             if (receiver == null) throw new IllegalStateException("no receiver");
             enabled = true;
+            ATTACH_OK.incrementAndGet();
+            DiagnosticRuntime.event(DiagnosticsProtocol.Stage.INPUT, DiagnosticsProtocol.Result.OK);
             log("gesture spy installed; no touch overlay; tap pass-through enabled");
         } catch (Throwable error) {
+            ATTACH_FAILED.incrementAndGet();
+            DiagnosticRuntime.event(DiagnosticsProtocol.Stage.INPUT,
+                    DiagnosticsProtocol.Result.UNSUPPORTED,
+                    DiagnosticsProtocol.Code.INPUT_MONITOR_UNAVAILABLE);
             dispose();
             log("gesture spy unavailable: " + error);
         }
@@ -93,6 +131,10 @@ public final class HotZoneGesture {
     private void onMotion(MotionEvent e) {
         if (!enabled) return;
         int action=e.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) DOWN_EVENTS.incrementAndGet();
+        else if (action == MotionEvent.ACTION_MOVE) MOVE_EVENTS.incrementAndGet();
+        else if (action == MotionEvent.ACTION_UP) UP_EVENTS.incrementAndGet();
+        else if (action == MotionEvent.ACTION_CANCEL) CANCEL_EVENTS.incrementAndGet();
         boolean tracking = swipe.active() || bottomSwipe.active() || bottomPilfered;
         if (action != MotionEvent.ACTION_DOWN && !tracking) return;
         if (!e.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)
@@ -259,8 +301,10 @@ public final class HotZoneGesture {
         try {
             Object platform = XposedHelpers.getObjectField(monitor, "mInputMonitor");
             XposedHelpers.callMethod(platform, "pilferPointers");
+            PILFER_OK.incrementAndGet();
             return true;
         } catch (Throwable error) {
+            PILFER_FAILED.incrementAndGet();
             log("pilfer failed; no trigger: " + error);
             return false;
         }
@@ -276,13 +320,38 @@ public final class HotZoneGesture {
     public static boolean isAttached() {
         return instance != null && instance.enabled && instance.receiver != null;
     }
+    static List<String> diagnosticFacts() {
+        long callbacks = CALLBACKS.get();
+        long totalMicros = CALLBACK_MICROS.get();
+        String average = callbacks == 0L ? "0" : Long.toString(totalMicros / callbacks);
+        return List.of(
+                "gesture attached=" + isAttached() + " debugSuspended=" + debugSuspended
+                        + " callbacks=" + callbacks + " down=" + DOWN_EVENTS.get()
+                        + " move=" + MOVE_EVENTS.get() + " up=" + UP_EVENTS.get()
+                        + " cancel=" + CANCEL_EVENTS.get(),
+                "gesture callbackUsAverage=" + average + " callbackUsMax=" + MAX_CALLBACK_MICROS.get()
+                        + " slowCallbacks=" + SLOW_CALLBACKS.get()
+                        + " lastSlowUptimeMs=" + LAST_SLOW_UPTIME.get(),
+                "gesture attachOk=" + ATTACH_OK.get() + " attachFailed=" + ATTACH_FAILED.get()
+                        + " disposed=" + DISPOSED.get() + " pilferOk=" + PILFER_OK.get()
+                        + " pilferFailed=" + PILFER_FAILED.get());
+    }
     public static void raiseAll() {
-        if (instance != null) instance.attach();
+        if (instance != null && !debugSuspended) instance.attach();
     }
     public static void suspend() {
         if (instance != null) instance.dispose();
     }
+    public static void setDebugSuspended(boolean suspended) {
+        debugSuspended = suspended;
+        DiagnosticRuntime.event(DiagnosticsProtocol.Stage.INPUT,
+                suspended ? DiagnosticsProtocol.Result.CANCELLED : DiagnosticsProtocol.Result.STARTED);
+        if (instance == null) return;
+        if (suspended) instance.dispose();
+        else instance.attach();
+    }
     private void dispose() {
+        DISPOSED.incrementAndGet();
         enabled = false;
         reset();
         if (receiver != null) {

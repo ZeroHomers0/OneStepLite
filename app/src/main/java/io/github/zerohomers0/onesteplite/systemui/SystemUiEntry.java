@@ -66,6 +66,7 @@ final class SystemUiEntry {
         SystemUiHooks.install(cl, context -> {
             sContext=context;Warmup.start(context,cl);installMemoryCallbacks(context);
             DiagnosticPublisher.attach(context,DiagnosticsProtocol.Role.SYSTEM_UI);
+            DiagnosticRuntime.installRuntimeFacts(WorkspaceDebugController::runtimeFacts);
             log("captured Context -> " + context);scheduleStart();
         }, HostEntry::log);
     }

@@ -9,7 +9,7 @@ public final class DiagnosticsProtocolTest {
     }
 
     public static void main(String[] args) {
-        check(DiagnosticsProtocol.SCHEMA_VERSION == 2, "diagnostic schema includes abnormal history v2");
+        check(DiagnosticsProtocol.SCHEMA_VERSION == 3, "diagnostic schema includes runtime facts v3");
         check(DiagnosticsProtocol.MAX_EVENTS == 192, "event ring capacity stays bounded");
         check("append_diagnostics".equals(DiagnosticsProtocol.CALL_APPEND),
                 "append call remains wire compatible");
@@ -23,6 +23,8 @@ public final class DiagnosticsProtocolTest {
                 "system_server role is stable");
         check(DiagnosticsProtocol.Stage.TASK_SWAP.name().equals("TASK_SWAP"),
                 "task swap stage is stable");
+        check(DiagnosticsProtocol.Stage.INPUT.name().equals("INPUT"),
+                "input stage is stable");
         check(DiagnosticsProtocol.Stage.SCREENSHOT_CROP_TOKEN.name().equals("SCREENSHOT_CROP_TOKEN"),
                 "crop window token stage is stable");
         check(DiagnosticsProtocol.Result.TIMEOUT.name().equals("TIMEOUT"),
