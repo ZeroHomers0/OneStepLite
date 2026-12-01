@@ -20,13 +20,16 @@ native = source.index('    void applyDisplayZoomLocked(ZoomTarget target, float 
 pos = source.index('{', native)+1; depth = 1
 while depth:
     depth += (source[pos]=='{')-(source[pos]=='}'); pos += 1
-def member(signature):
+def member(signature, source=source):
     begin=source.index(signature);brace=source.index('{',begin);end=brace+1;depth=1
     while depth:
         depth += (source[end]=='{')-(source[end]=='}');end+=1
     return source[begin:end]
 actual = source[start:pos] + '\n' + member('    private static void installZoomCommit(') + '\n' + member('    private static void clearLegacyDisplayCrop(')
+tracking=(src/'MagnificationSurfaceTrackingHooks.java').read_text(encoding='utf8')
+clear_pass=member('    private static final class FrameClearPass ', tracking)
 body = r'''package io.github.zerohomers0.onesteplite;
+import java.util.IdentityHashMap;
 public class ZoomEntryRegression {
  static boolean sZoomed,sFullscreenRotationActive,sZoomFrameApply;static int sNativeLandscapeState;static long topWorkspaceGeneration;static float sZoomScale=1,sZoomOffsetX,sZoomOffset;
  static ZoomTarget sZoomTarget;static Object sDisplayContent;static ZoomCommit sLiveZoomCommit;static int callbacks,nativeSuspensions,refreshes;static boolean failRotation;
@@ -52,6 +55,12 @@ public class ZoomEntryRegression {
  void endFixedMainRotationLocked(Object dc){sFullscreenRotationActive=false;}
  void layerWorkspaceWithNativeFreeforms(Object d,Object tx){}void restoreExitedMagnificationLocked(ZoomTarget t){}void applyGestureSurfacesLocked(ZoomTarget t,float s,float y,float x){}static void log(String s){}
  ACTUAL
+ CLEAR_PASS
+ static class Container {
+  final Container parent;
+  Container(Container parent){this.parent=parent;}
+  Object getParent(){return parent;}
+ }
  static Object sWmsContext=new Object();
  static class EntryGuard {static boolean unlocked=true;static boolean canOpen(Object c){return unlocked;}}
  static class Retained {int holds;void holdOpeningMainForLock(Object dc){holds++;}}
@@ -84,9 +93,20 @@ public class ZoomEntryRegression {
   check(!sKeyguardZoom.onAuthenticatedReveal(false),"unverified native handoff denied");apply(t,.747f);check(!sZoomed,"unverified handoff leaves barrier enforced");
   check(sKeyguardZoom.onAuthenticatedReveal(true),"authenticated visible Host releases stale native showing latch");
   synchronized(t.globalLock){new ZoomEntryRegression().applyDisplayZoomLocked(t,.747f,622,0,null,true);}check(sZoomed&&sZoomScale==.747f,"authenticated handoff really applies retained geometry rather than logging clamped success");
+  Object transaction=new Object();
+  Container display=new Container(null), area=new Container(display);
+  Container child=new Container(area), sibling=new Container(area);
+  FrameClearPass pass=new FrameClearPass(display,transaction,null);
+  for(Object container:new Object[]{display,area,child,sibling})pass.cleared.put(container,true);
+  pass.magnified(child);
+  check(!pass.cleared.containsKey(child)&&!pass.cleared.containsKey(area)&&!pass.cleared.containsKey(display),
+          "writing a spec invalidates a prior clear for that subtree and its ancestors");
+  check(pass.cleared.containsKey(sibling)&&pass.usable,"unmodified sibling can still reuse its prior clear");
+  pass.magnified(new Object());
+  check(!pass.usable,"an unavailable parent invalidates reuse for the rest of the animation frame");
   System.out.println("actual fullscreen zoom entry checks="+checks+" passed");
  }
-}'''.replace('ACTUAL', actual)
+}'''.replace('ACTUAL', actual).replace('CLEAR_PASS', clear_pass)
 target=out/'ZoomEntryRegression.java';target.write_text(body,encoding='utf8')
 jdk=Path(os.environ['ONESTEPLITE_JAVA_BIN'])
 tree=ast.parse((root/'tools/keyguard-zoom-jvm/run.py').read_text(encoding='utf-8-sig'))
