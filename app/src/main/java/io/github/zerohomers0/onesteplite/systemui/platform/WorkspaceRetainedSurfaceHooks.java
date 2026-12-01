@@ -33,6 +33,7 @@ final class WorkspaceRetainedSurfaceHooks {
                 KeyguardTransition.installNativeStart(cl, (info, start) -> {
                     WorkspaceHost h = WorkspaceHost.currentInstance();
                     if (h != null && h.retainedForLock && h.keyguardWindowHidden) {
+                        WorkspaceTaskCornerHooks.onTransitionReady(h, info);
                         h.keyguardTransactions.mark(start, java.util.Collections.singletonList(h.sceneEpoch));
                         h.retainedSurfaces.trackUnlockAnimationRoot(info, start);
                     }
@@ -122,6 +123,7 @@ final class WorkspaceRetainedSurfaceHooks {
                         try {
                             String name = method.getName();
                             if ("onTransitionReady".equals(name) && args != null && args.length == 4) {
+                                WorkspaceTaskCornerHooks.onTransitionReady(host, args[1]);
                                 if (isUnlockGeometryTransition(args[1])) {
                                     host.keyguardTransactions.mark(args[2], java.util.Collections.singletonList(host.sceneEpoch));
                                     host.keyguardTransactions.mark(args[3], java.util.Collections.singletonList(host.sceneEpoch));
