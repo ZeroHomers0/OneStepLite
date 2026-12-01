@@ -11,6 +11,7 @@ import de.robv.android.xposed.XposedHelpers;
 final class WorkspaceTopPresentationController {
     private final WorkspaceHost host;
     private final WideVideoPolicy wideVideoPolicy = new WideVideoPolicy();
+    private final FullscreenExitPolicy fullscreenExitPolicy = new FullscreenExitPolicy();
     private long wideVideoSequence, wideVideoEpoch=-1;
 
     WorkspaceTopPresentationController(WorkspaceHost host) {
@@ -431,7 +432,9 @@ final class WorkspaceTopPresentationController {
             boolean focused, int mode, boolean portrait, long issued) {
         if(host.root==null || !host.slotRegistry.supportsTaskUser(key.userId)
                 || !WideVideoPolicy.fresh(android.os.SystemClock.uptimeMillis(),issued))return;
-        if(wideVideoEpoch!=host.sceneEpoch) {wideVideoEpoch=host.sceneEpoch;wideVideoPolicy.clear();}
+        if(wideVideoEpoch!=host.sceneEpoch) {wideVideoEpoch=host.sceneEpoch;wideVideoPolicy.clear();fullscreenExitPolicy.clear();}
+        if (fullscreenExitPolicy.observe(key,landscape,fullscreen,mode))
+            requestFullscreenExit(key,host.sceneEpoch);
         wideVideoPolicy.observe(key,landscape,fullscreen,mode);
         // Task migration can publish temporary portrait/non-fullscreen state. Never treat
         // these configuration callbacks as a request to return a pinned application.
@@ -440,6 +443,34 @@ final class WorkspaceTopPresentationController {
         if(!wideVideoPolicy.eligible(key,landscape,fullscreen,focused,mode))return;
         final long epoch=host.sceneEpoch;
         attemptWideVideo(key,epoch,sequence,issued,host.workspaceOptions.landscapeVideo);
+    }
+
+    private void requestFullscreenExit(TopTaskState.Key key, long epoch) {
+        Slot upper = host.slots[WorkspaceHost.SLOT_TOP];
+        if (host.scene != WorkspaceHost.ACTIVE || host.root == null || key == null
+                || host.topPresentation == null || !host.topPresentation.video().embedded()
+                || !key.equals(host.topTaskState.owner()) || upper.taskId != key.taskId
+                || upper.taskToken == null || upper.windowMode != 6) return;
+        host.main.postDelayed(() -> {
+            if (host.scene != WorkspaceHost.ACTIVE || host.sceneEpoch != epoch
+                    || host.topPresentation == null || !host.topPresentation.video().embedded()
+                    || !key.equals(host.topTaskState.owner()) || upper.taskId != key.taskId
+                    || upper.windowMode != 6 || upper.taskToken == null) return;
+            try {
+                android.os.IBinder token = (android.os.IBinder)
+                        XposedHelpers.callMethod(upper.taskToken, "asBinder");
+                android.os.Bundle state = new android.os.Bundle();
+                state.putBinder("token", token);
+                state.putInt("taskId", key.taskId);
+                state.putInt("userId", key.userId);
+                host.ctx.sendBroadcast(new Intent(Actions.FULLSCREEN_EXIT)
+                        .setPackage("android").putExtra("state", state),
+                        android.Manifest.permission.WRITE_SECURE_SETTINGS);
+                WorkspaceHost.log("fullscreen exit requested task=" + key.taskId);
+            } catch (Throwable error) {
+                WorkspaceHost.log("fullscreen exit request failed: " + error);
+            }
+        }, 450L);
     }
 
     private void attemptWideVideo(TopTaskState.Key key, long epoch, long sequence, long issued, int mode) {

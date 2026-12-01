@@ -17,6 +17,7 @@ final class Actions {
     static final String ZOOM64 = "io.github.zerohomers0.onesteplite.ZOOM64";
     static final String ZOOM64_ACK = "io.github.zerohomers0.onesteplite.ZOOM64_ACK";
     static final String TRANSFER_TOUCH = "io.github.zerohomers0.onesteplite.TRANSFER_TOUCH";
+    static final String FULLSCREEN_EXIT = "io.github.zerohomers0.onesteplite.FULLSCREEN_EXIT";
     static final String PREPARE_TOP_VIEWPORT = "io.github.zerohomers0.onesteplite.PREPARE_TOP_VIEWPORT";
     static final String SWAP_OVERLAY_SURFACES = "io.github.zerohomers0.onesteplite.SWAP_OVERLAY_SURFACES";
     /** Workspace chrome and the retained native window it reveals. */

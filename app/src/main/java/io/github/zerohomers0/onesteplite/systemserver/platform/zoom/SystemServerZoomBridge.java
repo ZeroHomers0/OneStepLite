@@ -36,6 +36,7 @@ final class SystemServerZoomBridge {
             filter.addAction(RetainedWindow.ACTION);
             filter.addAction(SwapOverlayBridge.ACTION);
             filter.addAction(Actions.TRANSFER_TOUCH);
+            filter.addAction(Actions.FULLSCREEN_EXIT);
             filter.addAction(Intent.ACTION_SCREEN_OFF);
             filter.addAction(Intent.ACTION_SCREEN_ON);
             filter.addAction(InputTrace.ACTION);

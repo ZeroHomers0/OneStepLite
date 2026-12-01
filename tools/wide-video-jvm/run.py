@@ -10,33 +10,37 @@ def member(signature):
  while depth:
   depth+=(s[end]=='{')-(s[end]=='}');end+=1
  return s[start:end]
-methods=member('    void observeWideVideo(')+'\n'+member('    private void attemptWideVideo(')
+methods=member('    void observeWideVideo(')+'\n'+member('    private void attemptWideVideo(')+'\n'+member('    private void requestFullscreenExit(')
 files={
 'android/os/SystemClock.java': 'package android.os;public class SystemClock {public static long now=1000;public static long uptimeMillis(){return now;}}',
 'android/widget/Toast.java': 'package android.widget;public class Toast {public static final int LENGTH_SHORT=0;public static int shown;public static Toast makeText(Object c,String s,int d){shown++;return new Toast();}public void show(){}}',
 'de/robv/android/xposed/XposedHelpers.java': '''package de.robv.android.xposed;public class XposedHelpers {
  public static boolean getBooleanField(Object o,String n){return (Boolean)getObjectField(o,n);}
  public static Object getObjectField(Object o,String n){try{var f=o.getClass().getDeclaredField(n);f.setAccessible(true);return f.get(o);}catch(Exception e){throw new RuntimeException(e);}}
- public static Object callMethod(Object o,String n,Object...args){try{var m=o.getClass().getDeclaredMethod(n);m.setAccessible(true);return m.invoke(o,args);}catch(Exception e){throw new RuntimeException(e);}}}''',
+ public static Object callMethod(Object o,String n,Object...args){try{for(var m:o.getClass().getDeclaredMethods())if(m.getName().equals(n)&&m.getParameterCount()==args.length){m.setAccessible(true);return m.invoke(o,args);}throw new NoSuchMethodException(n);}catch(Exception e){throw new RuntimeException(e);}}}''',
 'android/view/WindowManager.java': 'package android.view;public class WindowManager {public static class LayoutParams {public static final int FLAG_FULLSCREEN=1024;public int flags,systemUiVisibility;}}',
 'android/view/View.java': 'package android.view;public class View {public static final int SYSTEM_UI_FLAG_FULLSCREEN=4;}',
 'android/view/WindowInsets.java': 'package android.view;public class WindowInsets {public static class Type {public static int statusBars(){return 1;}}}',
+'android/content/Intent.java': 'package android.content;public class Intent {String p;public Intent(String a){}public Intent setPackage(String p){this.p=p;return this;}public Intent putExtra(String k,android.os.Bundle b){return this;}}',
+'android/os/Bundle.java': 'package android.os;public class Bundle {public void putBinder(String k,IBinder b){}public void putInt(String k,int v){}}',
+'android/os/IBinder.java': 'package android.os;public interface IBinder {}',
+'android/Manifest.java': 'package android;public class Manifest {public static class permission {public static final String WRITE_SECURE_SETTINGS="android.permission.WRITE_SECURE_SETTINGS";}}',
 'io/github/zerohomers0/onesteplite/WideVideoRegression.java':'''package io.github.zerohomers0.onesteplite;
-import java.util.*;import de.robv.android.xposed.XposedHelpers;
+import java.util.*;import android.content.Intent;import de.robv.android.xposed.XposedHelpers;
 public class WideVideoRegression {
  static final int ACTIVE=1,RESUMING=2,SLOT_TOP=4;static int checks;
  static void check(boolean b,String s){checks++;if(!b)throw new AssertionError(s);}
  static class EntryGuard {static boolean allowed=true;static boolean canOpen(Object c){return allowed;}}
  static class Clipboard {static Clipboard get(Object c){return new Clipboard();}void close(){}}
- static class Slot {boolean occupied;Object view=new Object(),controller=new Object();}
+ static class Slot {boolean occupied;int taskId,windowMode=6;Object view=new Object(),controller=new Object(),taskToken;}
  class Handler {List<Runnable> queue=new ArrayList<>();void postDelayed(Runnable r,long ms){queue.add(r);}void drain(){var list=new ArrayList<>(queue);queue.clear();for(var r:list)r.run();}}
  static class TopCandidate {TopTaskState.Key key;Object task=new Info();TopCandidate(TopTaskState.Key k){key=k;}}
  public static class Info {public boolean isFocused=true;}
- Object root=new Object(),ctx=new Object(),topTransition;int scene=ACTIVE;long sceneEpoch=1,wideVideoSequence,wideVideoEpoch=-1;
+ static class Context {void sendBroadcast(android.content.Intent i,String p){}} static class TopPresentationController {static class Video {boolean embedded(){return true;}}final Video v=new Video();Video video(){return v;}} Object root=new Object(),topTransition;Context ctx=new Context();final TopPresentationController topPresentation=new TopPresentationController();int scene=ACTIVE;long sceneEpoch=1,wideVideoSequence,wideVideoEpoch=-1;
  boolean screenOn=true,keyguardLocked,retainedForLock,suspendRequested,ready=true,topFace;
  final Handler main=new Handler();
  final Slot[] slots={new Slot(),new Slot(),new Slot(),new Slot(),new Slot()};
- WorkspaceOptions workspaceOptions=WorkspaceOptions.DEFAULT;final WideVideoPolicy wideVideoPolicy=new WideVideoPolicy();
+ WorkspaceOptions workspaceOptions=WorkspaceOptions.DEFAULT;final WideVideoPolicy wideVideoPolicy=new WideVideoPolicy();final FullscreenExitPolicy fullscreenExitPolicy=new FullscreenExitPolicy();
  final TopTaskState topTaskState=new TopTaskState();
  final Map<TopTaskState.Key,Boolean> topDirections=new HashMap<>();
  final TopTaskState.Key key=new TopTaskState.Key(7,0,"original-token");TopCandidate current=new TopCandidate(key);
@@ -129,7 +133,7 @@ s=saved
 paths=[]
 for name,body in files.items():
  p=out/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(body,encoding='utf-8');paths.append(str(p))
-paths += [str(src/n) for n in ['WorkspaceOptions.java','TopTaskState.java','WideVideoPolicy.java']]
+paths += [str(src/n) for n in ['config/WorkspaceOptions.java','systemui/top/TopTaskState.java','systemui/video/WideVideoPolicy.java','systemui/video/FullscreenExitPolicy.java','contract/Actions.java']]
 jdk=Path(os.environ['ONESTEPLITE_JAVA_BIN']);classes=out/'classes';classes.mkdir(exist_ok=True)
 subprocess.run([str(jdk/'javac.exe'),'-encoding','UTF-8','--release','17','-d',str(classes),*paths],check=True)
 subprocess.run([str(jdk/'java.exe'),'-cp',str(classes),'io.github.zerohomers0.onesteplite.WideVideoRegression'],check=True)

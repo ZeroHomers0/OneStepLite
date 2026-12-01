@@ -31,6 +31,7 @@ final class ZoomBridgeReceiver extends BroadcastReceiver {
         else if(DesktopLaunchBridge.PREPARE_TOP.equals(action))handleDesktopPrepare(intent);
         else if(DesktopLaunchBridge.ACTION.equals(action))handleDesktopUpdate(intent);
         else if(Actions.ZOOM_LEASE.equals(action))handleLease(intent);
+        else if(Actions.FULLSCREEN_EXIT.equals(action))FullscreenExitController.request(context,service,intent,HostEntry::log);
         else if(Actions.TRANSFER_TOUCH.equals(action))
             SideTouchTransfer.transfer(intent,()->sZoomTarget,()->sZoomScale,HostEntry::log);
         else handleZoom(intent);
