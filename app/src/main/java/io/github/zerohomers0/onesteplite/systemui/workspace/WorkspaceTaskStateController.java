@@ -1,6 +1,7 @@
 package io.github.zerohomers0.onesteplite;
 
 import android.content.ComponentName;
+import android.graphics.Rect;
 import android.os.SystemClock;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
@@ -167,6 +168,7 @@ final class WorkspaceTaskStateController {
             boolean changed = slot.taskId != taskId || slot.occupied != running
                     || slot.taskVisible != visible || slot.windowMode != mode;
             bindTask(slot, taskId, token);
+            slot.layoutSnapshot = snapshotTaskLayout(info, taskId, token, mode);
             ComponentName actual = (ComponentName) XposedHelpers.getObjectField(info, "baseActivity");
             if (actual != null) slot.pkg = actual.getPackageName();
             slot.occupied = running;
@@ -222,6 +224,32 @@ final class WorkspaceTaskStateController {
             if (changed) host.publishDesktopSideTasks();
         } catch (Throwable t) {
             WorkspaceHost.log("onTaskInfo slot=" + slotIndex + " failed: " + t);
+        }
+    }
+
+    private static TaskLayoutSnapshot snapshotTaskLayout(Object info, int taskId, Object token, int mode) {
+        try {
+            Rect bounds = null;
+            try { bounds = (Rect) XposedHelpers.getObjectField(info, "bounds"); }
+            catch (Throwable ignored) { /* Some task snapshots omit bounds. */ }
+            if (bounds == null) bounds = new Rect();
+            int density = 0;
+            try {
+                android.content.res.Configuration configuration =
+                        (android.content.res.Configuration) XposedHelpers.getObjectField(info, "configuration");
+                if (configuration != null)
+                    density = XposedHelpers.getIntField(configuration, "densityDpi");
+            } catch (Throwable ignored) { /* Density is optional for diagnostics. */ }
+            int resize = -1;
+            try { resize = XposedHelpers.getIntField(info, "resizeMode"); }
+            catch (Throwable ignored) { /* Older ROMs omit resize mode. */ }
+            return TaskLayoutSnapshot.capture(taskId, token,
+                    XposedHelpers.getIntField(info, "userId"),
+                    XposedHelpers.getIntField(info, "displayId"),
+                    bounds.left, bounds.top, bounds.right, bounds.bottom,
+                    density, mode, resize);
+        } catch (Throwable unavailable) {
+            return null;
         }
     }
 

@@ -28,7 +28,7 @@ public class LiveFocusRegression {
  static int checks;static void check(boolean v,String s){checks++;if(!v)throw new AssertionError(s);}
  static class LiveSwap {static class Result {boolean rolesConfirmed,sideOwned,succeeded;Result(boolean side,boolean roles){sideOwned=side;rolesConfirmed=roles;succeeded=true;}}}
  static class LiveTask {int id;Object token;LiveTask(int i,Object t){id=i;token=t;}}
- static class Promotion {int taskId=101,liveMainUserId=0;Object token="app";boolean nativeCollect,nativeHome,cancelled,liveMainFocusPrepared;FocusResult liveMainFocusResult;LiveTask collectionHome;List<Object>otherSideTokens=new ArrayList<>();}
+ static class Promotion {int[] rollbackBounds;int taskId=101,liveMainUserId=0;Object token="app";boolean nativeCollect,nativeHome,cancelled,liveMainFocusPrepared;FocusResult liveMainFocusResult;LiveTask collectionHome;List<Object>otherSideTokens=new ArrayList<>();}
  static class Queue {List<Runnable> posts=new ArrayList<>();int delays;void post(Runnable r){posts.add(r);}void postDelayed(Runnable r,long delay){delays++;posts.add(r);}void flush(){while(!posts.isEmpty())posts.remove(0).run();}}
  static class XposedHelpers {
   static Object callStaticMethod(Class<?>c,String n,Object...args){try{return c.getMethod(n).invoke(null);}catch(Exception e){throw new RuntimeException(e);}}

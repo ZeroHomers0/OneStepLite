@@ -5,7 +5,7 @@ OneStepLite 是面向小米 HyperOS 的 LSPosed 多任务模块。工作区包�
 [![Build](https://github.com/ZeroHomers0/OneStepLite/actions/workflows/build.yml/badge.svg)](https://github.com/ZeroHomers0/OneStepLite/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/ZeroHomers0/OneStepLite)](https://github.com/ZeroHomers0/OneStepLite/releases/latest)
 
-[下载正式版](https://github.com/ZeroHomers0/OneStepLite/releases/latest) · [反馈问题](https://github.com/ZeroHomers0/OneStepLite/issues) · [项目规范](docs/项目结构与代码规范.md)
+[下载正式版](https://github.com/ZeroHomers0/OneStepLite/releases/latest) · [反馈问题](https://github.com/ZeroHomers0/OneStepLite/issues)
 
 ## 安装与首次打开
 
@@ -62,8 +62,8 @@ OneStepLite 是面向小米 HyperOS 的 LSPosed 多任务模块。工作区包�
 
 默认 APK 使用旧版 Xposed 入口。对支持现代 libxposed 的框架，可用 `./gradlew -PmodernXposed=true :app:lintRelease :app:stageRelease :app:testDebugUnitTest` 构建带 `-api102` 后缀的 APK。两种 APK 共用应用包名和设置，按框架能力选择其中一个。
 
-- [项目结构与代码规范](docs/项目结构与代码规范.md)
 - [界面与交互规范](docs/界面与交互规范.md)
+- [设置与管理页现代化评估](docs/设置与管理页现代化评估.md)
 - [系统与平台规范](docs/系统与平台规范.md)
 
 提交问题时请提供设备型号、Android / HyperOS 版本、模块版本和复现步骤。有画面问题可附录屏，有框架问题可附相关模块日志。分享前请移除个人信息。 [提交 Issue](https://github.com/ZeroHomers0/OneStepLite/issues)

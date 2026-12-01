@@ -470,9 +470,13 @@ final class WorkspacePromotionController {
         try {
             Object current = XposedHelpers.getObjectField(slot.controller, "mTaskToken");
             if (ticket.token.equals(current) && host.slotRegistry.isActive(slot)) {
+                android.graphics.Rect targetBounds = ticket.rollbackBounds == null
+                        ? host.slotRegistry.logicalBounds(slot)
+                        : new android.graphics.Rect(ticket.rollbackBounds[0], ticket.rollbackBounds[1],
+                                ticket.rollbackBounds[2], ticket.rollbackBounds[3]);
                 Object rollback = TransactionCompat.newWindowTransaction();
                 XposedHelpers.callMethod(rollback, "setWindowingMode", ticket.token, 6);
-                XposedHelpers.callMethod(rollback, "setBounds", ticket.token, host.slotRegistry.logicalBounds(slot));
+                XposedHelpers.callMethod(rollback, "setBounds", ticket.token, targetBounds);
                 WorkspaceNativeHooks.applyTopConfiguration(host, rollback, ticket.token, slot);
                 XposedHelpers.callMethod(rollback, "setForceTranslucent", ticket.token, true);
                 XposedHelpers.callMethod(rollback, "setAlwaysOnTop", ticket.token, true);

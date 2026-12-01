@@ -52,11 +52,17 @@ final class Promotion {
     Rect compactSnapshotRect;
     long sceneEpoch;
     long bindingEpoch;
+    int[] rollbackBounds;
 
     Promotion(Slot slot, Slot[] slots) {
         this.slot = slot;
         this.taskId = slot.taskId;
         this.token = slot.taskToken;
+        TaskLayoutSnapshot snapshot = slot.layoutSnapshot;
+        if (snapshot != null && snapshot.isValid() && snapshot.taskId == taskId
+                && token != null && token.equals(snapshot.token)) {
+            rollbackBounds = new int[]{snapshot.left, snapshot.top, snapshot.right, snapshot.bottom};
+        }
         for (Slot other : slots) {
             // A parked/frozen or already hidden cell is not a live peer that can
             // block promotion. Requiring it visible caused spurious rollbacks

@@ -14,6 +14,7 @@ import java.util.Map;
 final class WorkspaceSideActions {
     private final WorkspaceHost host;
     private final Map<Slot, Pause> pauses = new IdentityHashMap<>();
+    private final Map<Slot, PreviewResumeGate> resumeGates = new IdentityHashMap<>();
     private final NativeSideAudioMute audio;
     private SideActionMenu menu;
     private SideActionMenu fadingMenu;
@@ -87,19 +88,72 @@ final class WorkspaceSideActions {
         }
         slot.userPaused = false;
         host.retainedSurfaces.scheduleSideVisibilityRepair(slot);
-        // Keep the preview over the task until the organizer reports it visible.
-        if (slot.taskVisible) onVisibility(slot, true);
+        startResumeGate(slot, pause);
         return true;
+    }
+
+    private void startResumeGate(Slot slot, Pause pause) {
+        PreviewResumeGate gate = new PreviewResumeGate(pause.binding);
+        PreviewResumeGate previous = resumeGates.put(slot, gate);
+        if (previous != null) previous.cancel();
+        View root = host.root;
+        if (root == null) {
+            settleResumeGate(slot, pause, gate);
+            return;
+        }
+        HostFrameWait.await(root, host.main, 500, root::invalidate,
+                () -> observeResumeFrame(slot, pause, gate),
+                () -> settleResumeGate(slot, pause, gate),
+                error -> settleResumeGate(slot, pause, gate));
+        host.main.postDelayed(() -> settleResumeGate(slot, pause, gate), 800L);
+        if (slot.taskVisible) observeResumeVisibility(slot, pause, gate);
     }
 
     void onVisibility(Slot slot, boolean visible) {
         Pause pause = pauses.get(slot);
         if (!visible || pause == null || slot.userPaused || pause.binding != slot.taskEpoch) return;
-        View root = host.root;
-        if (root == null) return;
-        HostFrameWait.await(root, host.main, 500, root::invalidate,
-                () -> removePreview(slot, pause), () -> removePreview(slot, pause),
-                error -> removePreview(slot, pause));
+        PreviewResumeGate gate = resumeGates.get(slot);
+        if (gate != null) observeResumeVisibility(slot, pause, gate);
+    }
+
+    private void observeResumeVisibility(Slot slot, Pause pause, PreviewResumeGate gate) {
+        if (!resumeGateCurrent(slot, pause, gate)) return;
+        if (!gate.visibilityObserved()) WorkspaceRuntimeCounters.PREVIEW_RESUME_VISIBLE.incrementAndGet();
+        if (gate.onVisibility(pause.binding)) releaseResumeGate(slot, pause, gate);
+    }
+
+    private void observeResumeFrame(Slot slot, Pause pause, PreviewResumeGate gate) {
+        if (!resumeGateCurrent(slot, pause, gate)) return;
+        if (!gate.frameObserved()) WorkspaceRuntimeCounters.PREVIEW_RESUME_FRAME.incrementAndGet();
+        if (gate.onFrame(pause.binding)) releaseResumeGate(slot, pause, gate);
+    }
+
+    private void settleResumeGate(Slot slot, Pause pause, PreviewResumeGate gate) {
+        if (!resumeGateCurrent(slot, pause, gate)) return;
+        if (gate.releaseAfterTimeout()) {
+            WorkspaceRuntimeCounters.PREVIEW_RESUME_TIMEOUT.incrementAndGet();
+            releaseResumeGate(slot, pause, gate);
+            return;
+        }
+        WorkspaceRuntimeCounters.PREVIEW_RESUME_WAITING.incrementAndGet();
+        // Visibility was not observed. Keep the frozen frame instead of exposing
+        // an empty TaskView and let the existing side-visibility repair retry.
+        host.retainedSurfaces.scheduleSideVisibilityRepair(slot);
+        WorkspaceHost.log("side preview resume waiting for visibility slot=" + slot.index);
+    }
+
+    private void releaseResumeGate(Slot slot, Pause pause, PreviewResumeGate gate) {
+        if (!resumeGateCurrent(slot, pause, gate)) return;
+        resumeGates.remove(slot);
+        removePreview(slot, pause);
+        WorkspaceHost.log("side preview resumed slot=" + slot.index
+                + " visible=" + gate.visibilityObserved() + " frame=" + gate.frameObserved());
+    }
+
+    private boolean resumeGateCurrent(Slot slot, Pause pause, PreviewResumeGate gate) {
+        return host.scene == WorkspaceHost.ACTIVE && resumeGates.get(slot) == gate
+                && pauses.get(slot) == pause && !slot.userPaused
+                && slot.taskEpoch == pause.binding && slot.occupied && !slot.parked;
     }
 
     private void togglePause(Slot slot) {
@@ -141,6 +195,8 @@ final class WorkspaceSideActions {
         View owner = slot.view;
         View.OnLayoutChangeListener layout = (view, left, top, right, bottom, oldLeft, oldTop,
                 oldRight, oldBottom) -> place(slot);
+        PreviewResumeGate previousGate = resumeGates.remove(slot);
+        if (previousGate != null) previousGate.cancel();
         Pause pause = new Pause(binding, slot.taskToken, plate, image, owner, layout);
         slot.userPaused = true;
         slot.pausedPreview = plate;
@@ -186,6 +242,8 @@ final class WorkspaceSideActions {
 
     private void removePreview(Slot slot, Pause pause) {
         if (!pauses.remove(slot, pause)) return;
+        PreviewResumeGate gate = resumeGates.remove(slot);
+        if (gate != null) gate.cancel();
         if (slot.pausedPreview == pause.plate) slot.pausedPreview = null;
         if (pause.owner != null) pause.owner.removeOnLayoutChangeListener(pause.layout);
         remove(pause.plate);

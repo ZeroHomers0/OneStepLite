@@ -72,13 +72,13 @@ public class HomeCompactRegression {
  static class VisibilityRepair{void reset(){}}
  static class Slot implements SlotPositions.Entry {
   int index,sideRow=-1,taskId=-1,removalCheckTask=-1,retiredTaskId=-1,taskUid,windowMode=6,modeRepairAttempts,scaleTaskId,scaleAttempts;
-  Object taskToken,scaleSurface,bufferedDown,controller;String pkg;View view=new View();int[]rect;
+  Object taskToken,scaleSurface,bufferedDown,controller,layoutSnapshot;String pkg;View view=new View();int[]rect;
   boolean nativeReleasePending,closing,occupied,parked,frozen,promoting,taskVisible,launching,injecting,modeAdmissionPending,scaleOnLeash,reassertPending;
   long taskEpoch=3,modeGuardUntil=1000;float scaleApplied;WindowState windowState;
   VisibilityRepair visibilityRepair=new VisibilityRepair();PendingSidePromotion pendingSidePromotion;
   Slot(int i){index=i;}public int position(){return index;}public void position(int v){index=v;}
  }
- static class Promotion{Slot slot;boolean cancelled,cancelRequested,externalLaunch,previousMainOnRight,targetMainOnRight,keepTopBarAppearance;long sceneEpoch,bindingEpoch;int taskId;Object token;Home homeBeforeCover=new Home();Promotion(Slot s,Slot[] slots){this(s);}Promotion(Slot s){slot=s;taskId=s.taskId;token=s.taskToken;}}
+ static class Promotion{int[] rollbackBounds;Slot slot;boolean cancelled,cancelRequested,externalLaunch,previousMainOnRight,targetMainOnRight,keepTopBarAppearance;long sceneEpoch,bindingEpoch;int taskId;Object token;Home homeBeforeCover=new Home();Promotion(Slot s,Slot[] slots){this(s);}Promotion(Slot s){slot=s;taskId=s.taskId;token=s.taskToken;}}
  static class Home{int id=1;Object token=new Object();}
  static class HomeTaskReturn{int app;HomeTaskReturn(int a,Object b,int c,Object d){app=a;}}
  static class Layout{boolean tabletLandscape;int[]cellBounds(int i){return new int[]{0,100+i*100,100,200+i*100};}}

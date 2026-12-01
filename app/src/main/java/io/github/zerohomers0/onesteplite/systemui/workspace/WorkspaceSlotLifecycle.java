@@ -258,6 +258,7 @@ final class WorkspaceSlotLifecycle {
         slot.taskId = -1;
         slot.taskToken = null;
         slot.windowMode = -1;
+        slot.layoutSnapshot = null;
         slot.nativeReleasePending = false;
         slot.pendingSidePromotion = null;
         slot.launching = false;

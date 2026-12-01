@@ -19,6 +19,7 @@ final class Slot implements SlotPositions.Entry {
     Object sideViewportParent, sideViewportSurface;
     int windowMode = -1;
     TaskWindowState windowState;
+    TaskLayoutSnapshot layoutSnapshot;
     boolean occupied;
     boolean taskVisible;
     volatile boolean userPaused;

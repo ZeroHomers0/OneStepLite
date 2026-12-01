@@ -22,6 +22,10 @@ final class WorkspaceRuntimeCounters {
     static final AtomicLong SIDE_ROWS_TRIMMED = new AtomicLong();
     static final AtomicLong OWNED_TASKS = new AtomicLong();
     static final AtomicLong TASK_STATES = new AtomicLong();
+    static final AtomicLong PREVIEW_RESUME_VISIBLE = new AtomicLong();
+    static final AtomicLong PREVIEW_RESUME_FRAME = new AtomicLong();
+    static final AtomicLong PREVIEW_RESUME_TIMEOUT = new AtomicLong();
+    static final AtomicLong PREVIEW_RESUME_WAITING = new AtomicLong();
 
     private WorkspaceRuntimeCounters() {}
 
@@ -43,6 +47,10 @@ final class WorkspaceRuntimeCounters {
                 + " taskLookup=" + TASK_LOOKUPS.get()
                 + " rowsTrimmed=" + SIDE_ROWS_TRIMMED.get()
                 + " ownedTasks=" + OWNED_TASKS.get()
-                + " taskStates=" + TASK_STATES.get();
+                + " taskStates=" + TASK_STATES.get()
+                + " previewResumeVisible=" + PREVIEW_RESUME_VISIBLE.get()
+                + " previewResumeFrame=" + PREVIEW_RESUME_FRAME.get()
+                + " previewResumeTimeout=" + PREVIEW_RESUME_TIMEOUT.get()
+                + " previewResumeWaiting=" + PREVIEW_RESUME_WAITING.get();
     }
 }

@@ -71,7 +71,7 @@ public class NativeHandoffRegression {
    mTaskLeash.release();mTaskLeash=null;mTaskToken=null;
   }}
  static class Slot {Object controller;String pkg="com.android.settings";}
- static class Promotion {boolean handoffAttempted,cancelled,candidateRecovery,background,handoffComplete,liveMainReveal,restoreMainOpacityAfterHandoff;
+ static class Promotion {int[] rollbackBounds;boolean handoffAttempted,cancelled,candidateRecovery,background,handoffComplete,liveMainReveal,restoreMainOpacityAfterHandoff;
   Slot slot=new Slot();int taskId=88;Object token,liveRevealSurface;}
  static class TopTaskTransition {Object surface;void setLiveSurface(Object s){surface=s;}}
  static class Layout {int mainOffsetX=0,mainOffsetY=622;}

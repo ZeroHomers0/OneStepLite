@@ -209,6 +209,7 @@ final class WorkspaceDebugController {
                         .append("/m").append(s.windowState.windowingMode)
                         .append(s.windowState.fullscreen ? "/full" : "/windowed");
             }
+            if (s.layoutSnapshot != null) sb.append("/layout{").append(s.layoutSnapshot.describe()).append('}');
             sb.append(']');
         }
         return sb.toString();
