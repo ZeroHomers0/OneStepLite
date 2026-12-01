@@ -180,7 +180,13 @@ public class WorkspaceRegression {
   check(h.workspaceAlpha==1&&h.ready==1,"entry continuation follows end frame");
   h=new WorkspaceRegression();h.beginWorkspaceEntry(null);h.scene=SUSPENDING;h.root.draw();h.main.flush();check(h.zoomWrites==0,"stale entry cannot shrink a closing workspace");
   h=new WorkspaceRegression();h.beginWorkspaceEntry(null);h.keyguardLocked=true;h.root.draw();h.main.flush();check(h.zoomWrites==0,"late entry frame cannot magnify keyguard");
-  h=new WorkspaceRegression();h.wallpaperBackdrop=null;h.beginWorkspaceEntry(null);check(h.root.observer.frame==null&&!h.main.q.isEmpty(),"entry waits for wallpaper instead of showing a black surround");h.wallpaperBackdrop=new Bitmap();h.main.flush();check(h.root.observer.frame!=null,"wallpaper readiness schedules real frame gate");
+  h=new WorkspaceRegression();h.wallpaperBackdrop=null;h.root.attached=false;h.beginWorkspaceEntry(null);
+  check(h.root.observer.frame==null&&h.workspaceAnimator==null,"cold entry waits for the Host to attach");
+  h.root.attached=true;h.main.flush();
+  check(h.root.observer.frame!=null,"Host frame is requested while wallpaper is loading");
+  h.root.draw();h.main.q.remove(0).run();
+  check(!h.main.q.isEmpty()&&h.workspaceAnimator==null,"reveal still waits for wallpaper after the Host buffer commits");
+  h.wallpaperBackdrop=new Bitmap();h.main.flush();
   h=new WorkspaceRegression();h.suspendSession("test");check(h.scene==SUSPENDING&&h.zoomWrites==1&&h.returns==0,"exit does not hand tasks back during real zoom");
   check(h.topBar.contentCloses==1,"exit closes content UI before task handback");
   Object owner=h.slots[1].taskToken;h.workspaceAnimator.tick(.5f);check((h.slots[1].controller.surface.alpha==0f||h.slots[1].controller.surface.alpha==1f)&&h.slots[1].taskToken==owner,"exit fades real content without changing owner");
@@ -282,7 +288,7 @@ public class WorkspaceRegression {
   Object coldTask=h.slots[1].taskToken;h.beginWorkspaceEntry(null);
   check(h.topStripBacking.alpha==0&&h.mainGapBacking.alpha==0,"cold tablet entry hides uncut placeholder strip and gap");
   for(int i=1;i<CELL_SLOT_COUNT;i++)check(h.sideBackingViews[i].alpha==0,"cold tablet entry cannot expose white page placeholders slot="+i);
-  check(h.zoomWrites==0&&h.root.observer.frame==null,"cold entry keeps the real main unscaled until wallpaper is ready");
+  check(h.zoomWrites==0&&h.root.observer.frame!=null,"a pending Host frame keeps the real main unscaled until wallpaper is ready");
   h.mainGapBacking=new View();h.mainGapBacking.background=new Drawable();h.updateWorkspaceBackdropVisibility();
   check(h.mainGapBacking.alpha==0,"an asynchronously created placeholder obeys the same cold-entry gate");
   h.wallpaperBackdrop=new Bitmap();h.topStripBacking.background=new WallpaperCropDrawable();h.mainGapBacking.background=new WallpaperCropDrawable();

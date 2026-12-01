@@ -1047,15 +1047,35 @@ final class TaskRotationController {
         sTaskWindowStates.clear();
         // Capture the application's real direction before the workspace's portrait
         // configuration can overwrite it, including manual fullscreen video under lock.
-        captureTaskWindowState(display, XposedHelpers.callMethod(display, "topRunningActivity"),
-                "before-workspace-portrait");
+        Object top = XposedHelpers.callMethod(display, "topRunningActivity");
+        captureTaskWindowState(display, top, "before-workspace-portrait");
         releaseAllTaskRotationsLocked("new OneStepLite session");
         ++inactiveRotationCleanupEpoch;
         sHeldDisplayRotation = workspaceDisplayRotation(display);
         sFullscreenRotationActive = true;
         log("fixed rotation active; OneStepLite display held at workspace rotation "
                 + sHeldDisplayRotation);
-        recomputeDisplayOrientationLocked(display, "enter OneStepLite");
+        if (!hasStablePortraitEntry(display, top))
+            recomputeDisplayOrientationLocked(display, "enter OneStepLite");
+    }
+
+    private static boolean hasStablePortraitEntry(Object display, Object top) {
+        if (top == null || sHeldDisplayRotation != FullscreenRotationPolicy.portraitDisplayRotation())
+            return false;
+        try {
+            Object rotation = XposedHelpers.getObjectField(display, "mDisplayRotation");
+            if (!Integer.valueOf(sHeldDisplayRotation).equals(XposedHelpers.callMethod(rotation, "getRotation")))
+                return false;
+            Object state = XposedHelpers.callMethod(top, "getConfiguration");
+            // Keep the native orientation pass for sensor, reverse, and changing layouts.
+            return XposedHelpers.getIntField(state, "orientation") == 1
+                    && Integer.valueOf(1).equals(XposedHelpers.callMethod(top, "getOverrideOrientation"))
+                    && Integer.valueOf(FullscreenRotationPolicy.WINDOWING_MODE_FULLSCREEN).equals(
+                            XposedHelpers.callMethod(XposedHelpers.callMethod(top, "getTask"), "getWindowingMode"))
+                    && !Boolean.TRUE.equals(XposedHelpers.callMethod(top, "hasFixedRotationTransform"));
+        } catch (Throwable unavailable) {
+            return false;
+        }
     }
 
     void endFixedMainRotationLocked(Object display) {
@@ -1098,10 +1118,14 @@ final class TaskRotationController {
             boolean changed = Boolean.TRUE.equals(XposedHelpers.callMethod(
                     display, "updateOrientation"));
             Object displayRotation = XposedHelpers.getObjectField(display, "mDisplayRotation");
-            // updateOrientation alone can early-return when the top app has not changed.
-            // Re-run WM's regular rotation pipeline, including when entering from landscape.
-            changed |= Boolean.TRUE.equals(XposedHelpers.callMethod(
-                    displayRotation, "updateRotationUnchecked", true));
+            // An unchanged display orientation can make updateOrientation return early.
+            // Force native rotation only when entering still needs a physical turn,
+            // or when releasing the hold and returning ownership to the system.
+            if (!sFullscreenRotationActive || !Integer.valueOf(sHeldDisplayRotation).equals(
+                    XposedHelpers.callMethod(displayRotation, "getRotation"))) {
+                changed |= Boolean.TRUE.equals(XposedHelpers.callMethod(
+                        displayRotation, "updateRotationUnchecked", true));
+            }
             if (changed) {
                 XposedHelpers.callMethod(display, "sendNewConfiguration");
             }

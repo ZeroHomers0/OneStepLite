@@ -74,6 +74,7 @@ public class ZoomAnimationRegression {
   h.startZoomAnimation(t,p,"entry");var first=sZoomAnimator;
   check(first.delay==32&&first.seek==0,"WM waits for the same future monotonic start as Host");
   h.startZoomAnimation(t,p,"entry");check(first==sZoomAnimator,"second transport does not restart the animation");
+  first.tick(0f);check(writes==0,"the initial unchanged frame does not run fullscreen cleanup");
   first.tick(.5f);check(Math.abs(sZoomScale-.85f)<.001,"WM uses the actual main surface scale");
   h.startZoomAnimation(t,new ZoomAnimCommand.Plan(1,0,0,300,900),"exit");var exit=sZoomAnimator;
   check(exit.delay==0&&exit.seek==100&&Math.abs(sZoomScale-.9f)<.001,"late delivery catches up from the actual in-flight state");

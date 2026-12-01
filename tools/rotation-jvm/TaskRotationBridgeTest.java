@@ -69,9 +69,9 @@ public class TaskRotationBridgeTest {
         Info getDisplayInfo() { return info; }
         Rotation mDisplayRotation = new Rotation();
         Activity top;
-        int configurations, launches;
+        int configurations, launches, orientationPasses;
         boolean failStart;
-        boolean updateOrientation() { return false; } // same top orientation: old early-return bug
+        boolean updateOrientation() { orientationPasses++; return false; } // same top orientation: old early-return bug
         void sendNewConfiguration() { configurations++; }
         Activity topRunningActivity() { return top; }
         void startFixedRotationTransform(Activity activity, int rotation) {
@@ -286,16 +286,27 @@ public class TaskRotationBridgeTest {
         check(display.launches == 0, "bridge never emits a display fixed-rotation launch");
         call("endFixedMainRotationLocked", new Class[]{Object.class}, display);
         display.failStart = false;
+        display.top = new Activity(1);
+        display.mDisplayRotation.physical = 0;
+        int passesBeforePortrait = display.orientationPasses;
+        call("beginFixedMainRotationLocked", new Class[]{Object.class}, display);
+        check(display.orientationPasses == passesBeforePortrait,
+                "an already portrait fullscreen main with a fixed request skips native orientation work");
+        call("endFixedMainRotationLocked", new Class[]{Object.class}, display);
+        check(display.orientationPasses == passesBeforePortrait + 1, "exit hands orientation back to the system");
         display.info.logicalWidth=3048; display.info.logicalHeight=2032; display.info.logicalDensityDpi=400;
         for (int rotation : new int[]{1,3,0,2}) {
             field("sNativeLandscapeState").set(null, NativeLandscapePolicy.INACTIVE);
             display.top = null;
             display.mDisplayRotation.physical=rotation;
             display.mDisplayRotation.proposed=rotation;
+            int forcedBeforeEntry = display.mDisplayRotation.forced;
             call("beginFixedMainRotationLocked", new Class[]{Object.class}, display);
             check((Integer) field("sHeldDisplayRotation").get(null) == rotation,
                     "tablet retains native entry rotation " + rotation);
-            check(display.mDisplayRotation.physical == rotation, "tablet display is not forced portrait");
+            check(display.mDisplayRotation.physical == rotation
+                            && display.mDisplayRotation.forced == forcedBeforeEntry,
+                    "entry with a matching physical rotation skips the forced native pass");
             if ((rotation & 1) == 1) {
                 for (boolean zoomed : new boolean[]{false, true}) {
                     field("sZoomed").set(null, zoomed);

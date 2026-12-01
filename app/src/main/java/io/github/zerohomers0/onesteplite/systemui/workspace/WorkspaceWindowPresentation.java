@@ -30,7 +30,8 @@ final class WorkspaceWindowPresentation {
     }
 
     private void prepareWorkspaceBackdrop(long generation, int attempt, Runnable ready) {
-        if(generation!=host.workspaceGeneration || host.root==null || host.scene!=WorkspaceHost.ACTIVE && host.scene!=WorkspaceHost.RESUMING)return;
+        if (generation != host.workspaceGeneration || host.root == null || !host.screenOn || host.keyguardLocked
+                || host.scene != WorkspaceHost.ACTIVE && host.scene != WorkspaceHost.RESUMING) return;
         if(host.wallpaperBackdrop==null && attempt<24) {
             host.main.postDelayed(()->prepareWorkspaceBackdrop(generation,attempt+1,ready),16L);return;
         }
@@ -80,11 +81,13 @@ final class WorkspaceWindowPresentation {
     private void awaitWorkspaceFrame(long generation, int attempt, Runnable ready) {
         if (generation != host.workspaceGeneration || host.root == null || !host.screenOn || host.keyguardLocked
                 || host.scene != WorkspaceHost.ACTIVE && host.scene != WorkspaceHost.RESUMING) return;
-        if (host.wallpaperBackdrop == null && attempt < 24) {
+        // Request the Host buffer while the wallpaper bitmap may still be loading.
+        // The native parent request below still waits for both prerequisites.
+        FrameLayout enteringRoot = host.root;
+        if (!enteringRoot.isAttachedToWindow() && attempt < 24) {
             host.main.postDelayed(() -> awaitWorkspaceFrame(generation, attempt + 1, ready), 16L);
             return;
         }
-        FrameLayout enteringRoot = host.root;
         Runnable start = () -> host.main.post(() -> {
             if (generation != host.workspaceGeneration || host.root != enteringRoot || !host.screenOn || host.keyguardLocked
                     || host.scene != WorkspaceHost.ACTIVE && host.scene != WorkspaceHost.RESUMING) return;

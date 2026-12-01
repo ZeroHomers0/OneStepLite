@@ -159,6 +159,10 @@ final class ZoomTransactions {
             try {
                 synchronized (target.globalLock) {
                     if (sZoomTarget != target) return;
+                    // The shared start can hold the exact initial tuple across several
+                    // vsyncs. Don't run fullscreen cleanup or submit a WM transaction
+                    // for those samples; the final static apply still owns completion.
+                    if (state[0] == sZoomScale && state[1] == sZoomOffset && state[2] == sZoomOffsetX) return;
                     applyDisplayZoomLocked(target, state[0], state[1], state[2]);
                 }
             } catch (Throwable error) {
