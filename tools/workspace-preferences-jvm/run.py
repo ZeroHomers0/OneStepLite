@@ -81,8 +81,8 @@ files = {
                 var contact=new QuickApp("contact-shortcut:person");var mini=new QuickApp("contact-shortcut:mini");
                 ShortcutSettingsClient.override="b/Activity";
                 ShortcutSettingsClient.railOrder="contact-shortcut:mini\\nb/Activity\\ncontact-shortcut:person";
-                check(QuickAppPins.arrange(ctx,List.of(a,b,contact,mini)).equals(List.of(mini,b,contact)),
-                        "one order interleaves enabled apps, contacts and mini programs without reviving hidden apps");
+                check(QuickAppPins.arrange(ctx,List.of(a,b,contact,mini)).equals(List.of(b,contact,mini)),
+                        "old global order cannot override the category order");
                 ShortcutSettingsClient.railOrder="";
                 check(QuickAppPins.arrange(ctx,List.of(a,b,contact,mini)).equals(List.of(b,contact,mini)),
                         "clearing the combined order restores the original grouping");

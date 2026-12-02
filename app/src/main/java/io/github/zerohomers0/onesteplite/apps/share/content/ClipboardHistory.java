@@ -15,7 +15,6 @@ import org.json.JSONObject;
 /** Fixed bounded text history listens only while the workspace is active; sensitive clips are skipped. */
 final class ClipboardHistory {
     private static final int LIMIT=64;
-    private static final String REPLAY="io.github.zerohomers0.onesteplite.extra.CLIPBOARD_REPLAY";
     private static final ExecutorService WORKER=BackgroundExecutor.single("OneStepLite-clipboard-history");
     private static final Handler MAIN=new Handler(Looper.getMainLooper());
     private final Context context;
@@ -53,18 +52,6 @@ final class ClipboardHistory {
 
     void onChanged(Runnable callback) { changed=callback==null?()->{}:callback; }
 
-    boolean copy(String value) {
-        if(clipboard==null || !ContentAccessCompat.currentProcessUser())return false;
-        try {
-            ClipData clip=ClipData.newPlainText("文字",value);
-            android.os.PersistableBundle extras=new android.os.PersistableBundle();
-            extras.putBoolean(REPLAY,true);
-            clip.getDescription().setExtras(extras);
-            clipboard.setPrimaryClip(clip);
-            return true;
-        } catch(RuntimeException unavailable) { return false; }
-    }
-
     private void capture() {
         if(!listening || owner!=CurrentUser.id()) {stop();return;}
         int expectedOwner=owner,expectedGeneration=generation;
@@ -72,8 +59,7 @@ final class ClipboardHistory {
             ClipData clip=clipboard.getPrimaryClip();
             if(clip==null || clip.getItemCount()!=1)return;
             android.os.PersistableBundle extras=clip.getDescription().getExtras();
-            if(extras!=null && (extras.getBoolean("android.content.extra.IS_SENSITIVE")
-                    || extras.getBoolean(REPLAY)))return;
+            if(extras!=null && extras.getBoolean("android.content.extra.IS_SENSITIVE"))return;
             ClipData.Item item=clip.getItemAt(0);
             if(item.getIntent()!=null || item.getUri()!=null || item.getText()==null)return;
             String value=item.getText().toString();

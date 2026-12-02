@@ -154,6 +154,10 @@ public class SettingsRegression {
        "keyboard choice reaches provider clients");
   check(WorkspaceSettingsStore.write(c,wide.withFullWidthKeyboard(false))
         && !WorkspaceSettingsStore.read(c).fullWidthKeyboard,"disabled keyboard setting survives reload");
+  WorkspaceOptions bars=WorkspaceSettingsStore.read(c).withFullWidthSystemBars(true).withShowTime(false);
+  check(WorkspaceSettingsStore.write(c,bars)
+        && WorkspaceSettingsStore.decode(WorkspaceSettingsStore.bundle(WorkspaceSettingsStore.read(c))).fullWidthSystemBars,
+        "system bars setting persists across unrelated edits and reaches the host");
   System.out.println("production settings migration, lock preference and gesture gate checks="+checks+" passed");
  }
 }'''

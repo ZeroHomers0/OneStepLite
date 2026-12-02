@@ -1,7 +1,7 @@
 package io.github.zerohomers0.onesteplite;
 
 import android.content.Context;
-import android.graphics.Typeface;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -10,25 +10,40 @@ import android.widget.TextView;
 final class RecentFileRow extends LinearLayout {
     RecentFileRow(Context context,ContentEntry entry) {
         super(context);setOrientation(HORIZONTAL);setGravity(Gravity.CENTER_VERTICAL);
-        setPadding(dp(10),dp(7),dp(10),dp(7));setMinimumHeight(dp(60));
-        ContentRowStyle.apply(this);
+        setPadding(dp(9),dp(4),dp(9),dp(4));ContentRowStyle.apply(this);
         String type=RecentFilePolicy.type(entry.label,entry.mime);
-        TextView icon=new TextView(context);icon.setText(type.length()>4?"FILE":type);
-        icon.setTextSize(10);icon.setTypeface(Typeface.DEFAULT,Typeface.BOLD);icon.setGravity(Gravity.CENTER);
-        icon.setTextColor(HyperOsStyle.CONTROL_ACCENT);
-        android.graphics.drawable.GradientDrawable badge=new android.graphics.drawable.GradientDrawable();
-        badge.setColor(HyperOsStyle.controlFill(context,false));badge.setCornerRadius(dp(8));icon.setBackground(badge);
-        addView(icon,new LayoutParams(dp(30),dp(36)));
         LinearLayout lines=new LinearLayout(context);lines.setOrientation(VERTICAL);
-        LayoutParams content=new LayoutParams(0,-2,1);content.setMarginStart(dp(12));addView(lines,content);
-        TextView name=new TextView(context);name.setText(entry.label);name.setTextSize(WorkspacePopupStyle.BODY_SP);
-        name.setTextColor(HyperOsStyle.textPrimary(context));name.setMaxLines(1);name.setIncludeFontPadding(false);
-        name.setEllipsize(android.text.TextUtils.TruncateAt.END);lines.addView(name);
+        addView(lines,new LayoutParams(-1,-2));
+        lines.addView(new FileName(context,entry.label),new LayoutParams(-1,-2));
         String time=entry.addedAt<=0?"":RecentFilePolicy.age(entry.addedAt,System.currentTimeMillis());
-        TextView metadata=new TextView(context);metadata.setText(metadata(type,entry.bytes,time));metadata.setTextSize(WorkspacePopupStyle.META_SP);
-        metadata.setTextColor(HyperOsStyle.textSecondary(context));metadata.setPadding(0,dp(5),0,0);
+        TextView metadata=new TextView(context);metadata.setText(metadata(type,entry.bytes,time));metadata.setTextSize(10);
+        metadata.setTextColor(HyperOsStyle.textSecondary(context));metadata.setPadding(0,dp(2),0,0);metadata.setIncludeFontPadding(false);
         metadata.setMaxLines(1);metadata.setEllipsize(android.text.TextUtils.TruncateAt.END);lines.addView(metadata);
         setContentDescription(entry.label+"，"+metadata.getText()+"，长按拖曳分享");
+    }
+    private static final class FileName extends TextView {
+        private final String stem,extension;
+
+        FileName(Context context,String label) {
+            super(context);
+            int suffix=label.lastIndexOf('.');
+            boolean hasExtension=suffix>0 && suffix<label.length()-1;
+            stem=hasExtension?label.substring(0,suffix):label;
+            extension=hasExtension?label.substring(suffix):"";
+            setTextSize(12);
+            setTextColor(HyperOsStyle.textPrimary(context));
+            setSingleLine(true);
+            setIncludeFontPadding(false);
+        }
+
+        @Override protected void onMeasure(int widthSpec,int heightSpec) {
+            float width=MeasureSpec.getMode(widthSpec)==MeasureSpec.UNSPECIFIED
+                    ?Float.MAX_VALUE:Math.max(0,MeasureSpec.getSize(widthSpec)-getCompoundPaddingLeft()-getCompoundPaddingRight());
+            String shown=TextUtils.ellipsize(stem,getPaint(),Math.max(0,width-getPaint().measureText(extension)),
+                    TextUtils.TruncateAt.END).toString()+extension;
+            if(!TextUtils.equals(getText(),shown))setText(shown);
+            super.onMeasure(widthSpec,heightSpec);
+        }
     }
     private static String metadata(String type,long bytes,String time) {
         return type+" · "+RecentFilePolicy.size(bytes)+(time.isEmpty()?"":" · "+time);

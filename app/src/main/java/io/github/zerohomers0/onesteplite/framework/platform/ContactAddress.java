@@ -11,24 +11,38 @@ import java.nio.charset.StandardCharsets;
 record ContactAddress(String address, String label, String avatar) {
     ContactAddress(String address,String label) {this(address,label,null);}
     static Intent picker() {
-        return new Intent(Intent.ACTION_PICK).setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE);
+        return new Intent(Intent.ACTION_PICK,ContactsContract.CommonDataKinds.Phone.CONTENT_URI);
     }
 
     static ContactAddress read(Context context,Uri uri) {
-        if(uri==null || !"content".equals(uri.getScheme()) || !ContactsContract.AUTHORITY.equals(uri.getAuthority()))return null;
-        try(var cursor=context.getContentResolver().query(uri,
-                new String[]{ContactsContract.CommonDataKinds.Phone.NUMBER,ContactsContract.Contacts.DISPLAY_NAME,ContactsContract.Contacts.PHOTO_THUMBNAIL_URI},null,null,null)){
-            if(cursor==null || !cursor.moveToFirst())return null;
-            ContactAddress result=create(cursor.getString(0),cursor.getString(1));
-            if(result==null)return null;
-            return new ContactAddress(result.address,result.label,thumbnail(context,cursor.getString(2)));
-        } catch(RuntimeException unavailable){return null;}
+        if(uri==null || !"content".equals(uri.getScheme()) || !contactsAuthority(uri.getAuthority()))return null;
+        var resolver=context.getContentResolver();
+        String number=ContactsContract.CommonDataKinds.Phone.NUMBER;
+        String label=ContactsContract.Contacts.DISPLAY_NAME;
+        ContactAddress result;
+        try(var cursor=resolver.query(uri,new String[]{number,label},null,null,null)){
+            result=cursor!=null && cursor.moveToFirst()?create(cursor.getString(0),cursor.getString(1)):null;
+        }catch(RuntimeException unavailable){result=null;}
+        if(result==null)try(var cursor=resolver.query(uri,new String[]{number},null,null,null)){
+            if(cursor!=null && cursor.moveToFirst())result=create(cursor.getString(0),null);
+        }catch(RuntimeException unavailable){return null;}
+        if(result==null)return null;
+        try(var cursor=resolver.query(uri,new String[]{ContactsContract.Contacts.PHOTO_THUMBNAIL_URI},null,null,null)){
+            if(cursor!=null && cursor.moveToFirst())
+                return new ContactAddress(result.address,result.label,thumbnail(context,cursor.getString(0)));
+        }catch(RuntimeException unavailable){ /* The picker may grant the number without granting its photo. */ }
+        return result;
+    }
+
+    private static boolean contactsAuthority(String authority) {
+        return ContactsContract.AUTHORITY.equals(authority)
+                || (android.os.Process.myUid()/100000+"@"+ContactsContract.AUTHORITY).equals(authority);
     }
 
     private static String thumbnail(Context context,String value) {
         if(value==null)return null;
         Uri uri=Uri.parse(value);
-        if(!"content".equals(uri.getScheme()) || !ContactsContract.AUTHORITY.equals(uri.getAuthority()))return null;
+        if(!"content".equals(uri.getScheme()) || !contactsAuthority(uri.getAuthority()))return null;
         try{
             var source=android.graphics.ImageDecoder.createSource(context.getContentResolver(),uri);
             var image=android.graphics.ImageDecoder.decodeBitmap(source,(decoder,info,input)->{

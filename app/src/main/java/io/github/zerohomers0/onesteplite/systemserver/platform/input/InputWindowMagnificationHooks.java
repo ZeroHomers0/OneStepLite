@@ -10,7 +10,21 @@ import java.util.function.Supplier;
 
 /** Scopes native IME and system-window magnification to the active workspace display. */
 final class InputWindowMagnificationHooks {
+    private static volatile boolean fullWidthSystemBars;
     private InputWindowMagnificationHooks() {}
+
+    static boolean fullWidthSystemBars() {return fullWidthSystemBars;}
+
+    static void setFullWidthSystemBars(boolean enabled,Object display,Consumer<String> log) {
+        if(fullWidthSystemBars==enabled)return;
+        fullWidthSystemBars=enabled;
+        if(display==null)return;
+        try{
+            ShellCompat.call(display,"reapplyMagnificationSpec",XposedHelpers.callMethod(display,"getPendingTransaction"));
+            XposedHelpers.callMethod(display,"assignWindowLayers",false);
+            XposedHelpers.callMethod(display,"setLayoutNeeded");
+        }catch(Throwable error){log.accept("system bar mode refresh unavailable: "+error);}
+    }
 
     static void install(ClassLoader loader, BooleanSupplier zoomed, Supplier<Object> displayContent, LongSupplier shadeGeneration, LongSupplier shadeUntil, Consumer<String> log) {
         installMagnificationPolicy(loader, zoomed, displayContent, shadeGeneration, shadeUntil, log);
@@ -35,6 +49,10 @@ final class InputWindowMagnificationHooks {
                                 && Packages.SYSTEM_UI.equals(attrs.packageName)
                                 && "NotificationShade".contentEquals(attrs.getTitle())) {
                             p.setResult(Boolean.FALSE);
+                            return;
+                        }
+                        if(InputMagnificationPolicy.workspaceSystemBar(attrs.type,attrs.packageName,attrs.getTitle())){
+                            p.setResult(!fullWidthSystemBars);
                             return;
                         }
                         if (ImeViewport.imeWindow(p.thisObject)

@@ -37,8 +37,9 @@ final class DesktopContactShortcuts {
 
     static List<Entry> read(Context context,java.util.Collection<String> keys) {
         var selected=new ArrayList<String>();
-        for(String key:keys)if(isWechatKey(key))selected.add(key);
-        Bundle input=new Bundle();input.putStringArrayList("keys",selected);
+        if(keys!=null)for(String key:keys)if(isWechatKey(key))selected.add(key);
+        Bundle input=new Bundle();
+        if(keys!=null)input.putStringArrayList("keys",selected);
         try {
             Bundle reply = context.getContentResolver().call(URI, ContentProtocol.WECHAT_SHORTCUTS, null, input);
             if (reply == null) return null;

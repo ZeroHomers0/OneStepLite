@@ -34,6 +34,7 @@ final class SettingsProtocol {
     static final String KEY_DATE = "show_date";
     static final String KEY_SWAP = "swap_mode";
     static final String KEY_ENTRY_GESTURE = "entry_gesture";
+    static final String KEY_FULL_WIDTH_SYSTEM_BARS = "full_width_system_bars";
     static final String KEY_FULL_WIDTH_KEYBOARD = "full_width_keyboard";
     static final String KEY_KEEP_ON_LOCK = "keep_on_lock";
     static final String KEY_SCROLL_SIDE_TASKS = "scroll_side_tasks";

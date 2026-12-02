@@ -301,7 +301,10 @@ final class SystemServerHooks {
                 sMainImeProcessConfiguration.update(window, sDisplayContent, imeOwner, HostEntry::log);
                 return;
             }
-            sMainSystemUiRotation.update(window, sDisplayContent, app, HostEntry::log);
+            WindowManager.LayoutParams attrs=(WindowManager.LayoutParams)XposedHelpers.getObjectField(window,"mAttrs");
+            boolean full=InputWindowMagnificationHooks.fullWidthSystemBars()
+                    && InputMagnificationPolicy.workspaceSystemBar(attrs.type,attrs.packageName,attrs.getTitle());
+            sMainSystemUiRotation.update(window,sDisplayContent,full?null:app,HostEntry::log);
             Object imeApp = sInteractiveImeViewport.update(window, sDisplayContent,
                     DesktopLaunchBridge::ownsTopTask, HostEntry::log);
             sMainImeProcessConfiguration.update(window, sDisplayContent,
@@ -429,7 +432,7 @@ final class SystemServerHooks {
                 @Override protected void afterHookedMethod(MethodHookParam p) {
                     ZoomTarget target = sZoomTarget;
                     if (p.hasThrowable() || !sZoomed || !sFullscreenRotationActive
-                            || target == null || target.display != sDisplayContent
+                            || InputWindowMagnificationHooks.fullWidthSystemBars() || target == null || target.display != sDisplayContent
                             || !Thread.holdsLock(target.globalLock)) return;
                     try {
                         MainPanelTouchRegion.crop(p.thisObject, target.display,
@@ -449,12 +452,13 @@ final class SystemServerHooks {
                     if (p.hasThrowable() || !sZoomed || sDisplayContent == null) return;
                     try {
                         if (sFullscreenRotationActive)
-                            sMainWindowClip.update(p.thisObject, sDisplayContent, HostEntry::log);
+                            sMainWindowClip.update(p.thisObject,sDisplayContent,
+                                    !InputWindowMagnificationHooks.fullWidthSystemBars(),HostEntry::log);
                     } catch (Throwable error) { log("main window animation clip unavailable: " + error); }
                     rotations.refreshWideVideoSignal(p.thisObject);
                     try {
                         Object spec = XposedHelpers.getObjectField(sDisplayContent, "mMagnificationSpec");
-                        if (spec != null) SystemUiRotation.magnifyPrivacy(p.thisObject,
+                        if (spec != null && !InputWindowMagnificationHooks.fullWidthSystemBars()) SystemUiRotation.magnifyPrivacy(p.thisObject,
                                 sDisplayContent, spec,
                                 XposedHelpers.callMethod(sDisplayContent, "getPendingTransaction"));
                     } catch (Throwable error) {

@@ -84,6 +84,14 @@ public final class InputMagnificationPolicyTest {
             check(!InputMagnificationPolicy.shouldForceMagnification(2026,0,"com.miui.securitycenter",title),"only the exact sidebar handle is admitted");
         check(!InputMagnificationPolicy.shouldForceMagnification(2038,0,
                 "com.miui.securitycenter","DockAssistantView"),"other security overlays keep native magnification");
+        check(InputMagnificationPolicy.workspaceSystemBar(WindowTypes.STATUS_BAR,Packages.SYSTEM_UI,"StatusBar")
+                && InputMagnificationPolicy.workspaceSystemBar(WindowTypes.NOTIFICATION_SHADE,Packages.SYSTEM_UI,"NotificationShade")
+                && InputMagnificationPolicy.workspaceSystemBar(2009,Packages.SYSTEM_UI,"DynamicIslandWindow")
+                && !InputMagnificationPolicy.workspaceSystemBar(2009,"other.app","DynamicIslandWindow")
+                && InputMagnificationPolicy.workspaceSystemBar(WindowTypes.SYSTEM_UI_PANEL,Packages.SYSTEM_UI,"ControlCenterWindow")
+                && !InputMagnificationPolicy.workspaceSystemBar(WindowTypes.SYSTEM_UI_DIALOG,Packages.SYSTEM_UI,"OneStepLiteContentPanel")
+                && !InputMagnificationPolicy.workspaceSystemBar(WindowTypes.STATUS_BAR,"other.app","StatusBar"),
+                "system bars share one mode without including module panels or other apps");
         System.out.println("InputMagnificationPolicy: " + checks + " checks passed");
     }
 

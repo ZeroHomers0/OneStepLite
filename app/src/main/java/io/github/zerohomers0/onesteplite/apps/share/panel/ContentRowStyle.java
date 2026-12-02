@@ -7,7 +7,7 @@ import android.view.View;
 final class ContentRowStyle {
     private ContentRowStyle(){}
     static int height(Context context) {
-        return Math.max(HyperOsStyle.dp(context,68),Math.round(44*context.getResources().getDisplayMetrics().scaledDensity)+HyperOsStyle.dp(context,24));
+        return Math.max(HyperOsStyle.dp(context,48),Math.round(36*context.getResources().getDisplayMetrics().scaledDensity)+HyperOsStyle.dp(context,12));
     }
     static void apply(View view) {
         Context context=view.getContext();view.setMinimumHeight(height(context));

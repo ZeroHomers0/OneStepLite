@@ -303,7 +303,7 @@ final class SourceCaptureController implements AutoCloseable {
             return event.getAction()!=DragEvent.ACTION_DROP;
         });
         dialog.setContentView(body);
-        positionDialog(dialog.getWindow(),themed,false);
+        positionDialog(dialog.getWindow(),themed,true);
         crop=null;confirmCrop=null;
         if(island!=null)island.close();island=new ModalIslandLease(body);island.start();
     }

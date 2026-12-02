@@ -54,6 +54,7 @@ final class SystemServerZoomBridge {
             WorkspaceSettingsClient settings = new WorkspaceSettingsClient(context, handler, options -> {
                 sDragShareEnabled = options.dragShareEnabled;
                 updateFullWidthKeyboard(options.fullWidthKeyboard);
+                updateSystemBars(options.fullWidthSystemBars);
             });
             context.registerReceiver(new BroadcastReceiver() {
                 @Override public void onReceive(Context ignored, Intent intent) { settings.refresh(); }
@@ -61,6 +62,20 @@ final class SystemServerZoomBridge {
         } catch (Throwable error) {
             log("zoom broadcast bridge failed: " + error);
         }
+    }
+
+    private static void updateSystemBars(boolean fullWidth) {
+        ZoomTarget target=sZoomTarget;
+        if(target==null){
+            InputWindowMagnificationHooks.setFullWidthSystemBars(fullWidth,null,HostEntry::log);
+            return;
+        }
+        target.handler.post(()->{
+            synchronized(target.globalLock){
+                Object display=sZoomed && target==sZoomTarget && target.display==sDisplayContent?target.display:null;
+                InputWindowMagnificationHooks.setFullWidthSystemBars(fullWidth,display,HostEntry::log);
+            }
+        });
     }
 
     private static void updateFullWidthKeyboard(boolean enabled) {

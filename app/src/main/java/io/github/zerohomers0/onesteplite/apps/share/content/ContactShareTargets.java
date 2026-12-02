@@ -25,15 +25,13 @@ final class ContactShareTargets {
                 String id=ShareRoutes.shortcutId(target.component);
                 if(id!=null && target.enabled)indexed.putIfAbsent(DesktopContactShortcuts.key(id),target);
             }
-            List<String> order=QuickAppOrder.decode(ShortcutSettingsClient.read(context,ShortcutSettingsClient.RAIL_ORDER));
             var entries=new ArrayList<ShareTarget>();
             var icons=new LinkedHashMap<String,DesktopContactShortcuts.Entry>();
             if(selected.stream().anyMatch(indexed::containsKey)){
                 var shortcuts=DesktopContactShortcuts.read(context,selected);
                 if(shortcuts!=null)for(var entry:shortcuts)icons.put(entry.key(),entry);
             }
-            for(String key:QuickAppOrder.arrange(selected,order.stream().filter(k->k.startsWith("contact-shortcut:"))
-                    .map(k->k.substring("contact-shortcut:".length())).toList(),k->k)){
+            for(String key:selected){
                 ContactAddress address=ContactAddress.fromKey(key);
                 if(address!=null){
                     ShareTarget target=sms(context,content,count,address);

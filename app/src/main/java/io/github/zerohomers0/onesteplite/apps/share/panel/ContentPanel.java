@@ -159,17 +159,12 @@ final class ContentPanel {
         attrs.setTitle("OneStepLiteContentPanel");
         attrs.gravity = Gravity.TOP | Gravity.LEFT;
         attrs.flags|=WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                |WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
-        int[] location = new int[2];
-        anchor.getLocationOnScreen(location);
-        android.graphics.Rect main = bounds.get();
-        if (main == null || main.isEmpty()) { close(); return; }
-        int top=Math.max(main.top,location[1]+anchor.getHeight())+dp(4);
-        int minimum=Math.min(dp(220),main.height());
-        attrs.y=Math.min(top,main.bottom-minimum);
-        attrs.width=Math.max(1,Math.min(dp(320),main.width()-2*dp(8)));
-        attrs.height=Math.max(1,Math.min(dp(640),Math.min(Math.round(main.height()*.84f),main.bottom-attrs.y)));
-        attrs.x=main.centerX()-attrs.width/2;
+                |WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+        attrs.setFitInsetsTypes(0);
+        attrs.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        var main=bounds.get();
+        if(main==null || main.isEmpty()){close();return;}
+        positionPanel(window,attrs);
         HostWindowPolicy.configure(attrs);
         window.setAttributes(attrs);
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
@@ -491,7 +486,6 @@ final class ContentPanel {
         View view;
         if(tab==2) {
             ClipboardRow row=new ClipboardRow(context,entry);
-            if(entry.text!=null)row.setCopyAction(()->copyClipboardEntry(entry));
             view=row;
         } else if(tab==1 && entry.uri!=null) {
             view=new RecentFileRow(context,entry);
@@ -596,11 +590,6 @@ final class ContentPanel {
         refreshSelection();
     }
 
-    private void copyClipboardEntry(ContentEntry entry) {
-        if(history.copy(entry.text)){message("已复制");close();}
-        else message("无法复制，请长按拖曳分享");
-    }
-
     private void openFile(ContentEntry entry) {
         if(entry.uri==null)return;
         android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_VIEW)
@@ -670,7 +659,6 @@ final class ContentPanel {
             tile.getValue().setForeground(mark);
             boolean selected=selection.contains(tab,tile.getKey());
             tile.getValue().setSelected(selected);
-            if(tile.getValue() instanceof ClipboardRow row)row.setSelecting(selecting);
             if(tab==0){
                 ContentEntry entry=entries.get(tile.getKey());
                 if(entry!=null)tile.getValue().setContentDescription(
@@ -890,16 +878,33 @@ final class ContentPanel {
 
     void reposition() {
         if(dialog==null || dragging || dialog.getWindow()==null)return;
-        android.graphics.Rect main=bounds.get();
-        if(main==null || main.isEmpty())return;
         Window window=dialog.getWindow();
         WindowManager.LayoutParams attrs=window.getAttributes();
-        int[] location=new int[2];anchor.getLocationOnScreen(location);
-        int x=main.centerX()-attrs.width/2;
-        int y=Math.min(Math.max(main.top,location[1]+anchor.getHeight())+dp(4),
-                Math.max(main.top,main.bottom-attrs.height));
-        if(x==attrs.x && y==attrs.y)return;
-        attrs.x=x;attrs.y=y;window.setAttributes(attrs);
+        int oldX=attrs.x,oldY=attrs.y,oldWidth=attrs.width,oldHeight=attrs.height;
+        positionPanel(window,attrs);
+        if(oldX==attrs.x && oldY==attrs.y && oldWidth==attrs.width && oldHeight==attrs.height)return;
+        window.setAttributes(attrs);
+        if(oldWidth!=attrs.width){
+            contentWidth=Math.max(1,attrs.width-2*dp(ContentPanelLayout.INSET_DP));
+            imageSize=Math.max(1,(contentWidth-6*dp(1))/3);
+            load();
+        }
+    }
+
+    void positionPanel(Window window,WindowManager.LayoutParams attrs) {
+        var metrics=window.getContext().getSystemService(WindowManager.class).getMaximumWindowMetrics();
+        var display=metrics.getBounds();
+        var safe=metrics.getWindowInsets().getInsetsIgnoringVisibility(
+                android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());
+        int left=display.left+safe.left, right=display.right-safe.right;
+        int top=display.top+safe.top, bottom=display.bottom-safe.bottom-dp(8);
+        int[] location=new int[2];
+        anchor.getLocationOnScreen(location);
+        int availableHeight=Math.max(1,bottom-top);
+        attrs.width=Math.max(1,Math.min(dp(440),right-left-2*dp(8)));
+        attrs.height=Math.max(1,Math.min(dp(640),availableHeight));
+        attrs.x=left+(right-left-attrs.width)/2-display.left;
+        attrs.y=Math.max(top,Math.min(location[1]+anchor.getHeight()+dp(4),bottom-attrs.height))-display.top;
     }
 
     private void setDragWindow(Window window,boolean visible) {

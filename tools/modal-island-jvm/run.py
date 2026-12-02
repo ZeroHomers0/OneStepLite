@@ -5,7 +5,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from source_paths import package_dir
 src=package_dir(Path(__file__).resolve().parents[2]);out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
 files={
-'android/view/WindowManager.java':'''package android.view;public class WindowManager {public static class LayoutParams {public int type=2009;public String title="DynamicIslandWindow";public String getTitle(){return title;}}}''',
+'android/view/WindowManager.java':'''package android.view;public class WindowManager {public static class LayoutParams {public static final int TYPE_STATUS_BAR=2000;public int type=2009;public String title="DynamicIslandWindow";public String getTitle(){return title;}}}''',
 'android/view/Display.java':'package android.view;public class Display {public int id;public int getDisplayId(){return id;}}',
 'android/view/ViewTreeObserver.java':'''package android.view;import java.util.*;public class ViewTreeObserver {public interface OnPreDrawListener {boolean onPreDraw();}public List<OnPreDrawListener> listeners=new ArrayList<>();public boolean isAlive(){return true;}public void addOnPreDrawListener(OnPreDrawListener l){listeners.add(l);}public void removeOnPreDrawListener(OnPreDrawListener l){listeners.remove(l);}public void draw(){for(var l:List.copyOf(listeners))l.onPreDraw();}}''',
 'android/view/View.java':'''package android.view;public class View {public static final int VISIBLE=0,INVISIBLE=4,GONE=8;public int visibility;public int getVisibility(){return visibility;}public void setVisibility(int v){visibility=v;}public interface OnAttachStateChangeListener {void onViewAttachedToWindow(View v);void onViewDetachedFromWindow(View v);}public OnAttachStateChangeListener attachment;public float alpha=1;public Display display=new Display();public WindowManager.LayoutParams params=new WindowManager.LayoutParams();public ViewTreeObserver observer=new ViewTreeObserver();public Display getDisplay(){return display;}public Object getLayoutParams(){return params;}public float getAlpha(){return alpha;}public void setAlpha(float f){alpha=f;}public ViewTreeObserver getViewTreeObserver(){return observer;}public void addOnAttachStateChangeListener(OnAttachStateChangeListener l){attachment=l;}public void removeOnAttachStateChangeListener(OnAttachStateChangeListener l){if(attachment==l)attachment=null;}public boolean post(Runnable r){r.run();return true;}}''',
@@ -29,6 +29,10 @@ public class ModalIslandRegression {
   lease.close();check(island.alpha==.7f,"close is idempotent");
   island.alpha=0;WindowInspector.roots=List.of(island);lease=new ModalIslandLease(modal);lease.start();modal.attachment.onViewDetachedFromWindow(modal);
   check(island.alpha==0&&modal.attachment==null,"detach cleans up without resurrecting an originally hidden island");
+  WindowInspector.roots=List.of(island,status,foreign);status.alpha=.8f;
+  lease=new ModalIslandLease(modal,true);lease.start();
+  check(status.visibility==View.INVISIBLE && status.alpha==0 && foreign.alpha==1,"upper app hides the status bar and island only on the workspace display");
+  lease.close();check(status.visibility==View.VISIBLE && status.alpha==.8f,"return from upper app restores the prior status bar");
   System.out.println("Production modal island visibility lease checks="+checks+" passed");
  }
 }'''

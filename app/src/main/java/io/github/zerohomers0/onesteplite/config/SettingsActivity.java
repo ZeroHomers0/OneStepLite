@@ -172,13 +172,19 @@ public final class SettingsActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if(result==RESULT_OK && request==PICK_CONTACT_SMS && data!=null){
+            android.net.Uri selected=data.getData();
+            if(selected==null && data.getClipData()!=null && data.getClipData().getItemCount()==1)
+                selected=data.getClipData().getItemAt(0).getUri();
+            settings.addContactAddress(selected);
+            return;
+        }
         if (data == null || data.getData() == null) return;
         if (request == PICK_WORKSPACE_BACKGROUND && result == RESULT_OK) {
             updateWorkspaceBackground(data.getData());
         } else if (request == CREATE_DIAGNOSTICS && result == RESULT_OK) {
             writeDiagnosticReport(data.getData());
-        } else if (result==RESULT_OK && request==PICK_CONTACT_SMS) {
-            settings.addContactAddress(data.getData());
+
         }
     }
 

@@ -1,7 +1,6 @@
 package io.github.zerohomers0.onesteplite;
 
 import android.content.Context;
-import android.content.Intent;
 import android.content.pm.LauncherApps;
 import android.content.pm.ShortcutInfo;
 import android.os.Bundle;
@@ -17,15 +16,22 @@ final class LauncherContactCapture {
         HookGuard.install("contact shortcut capture",loader,message->android.util.Log.i(Tags.PROBE,message),session->{
             Class<?> receiver=session.findClass("com.miui.home.launcher.InstallShortcutReceiver");
             Class<?> request=session.findClass("com.miui.launcher.common.PinItemRequestCompat");
-            var method=receiver.getDeclaredMethod("checkToAddShortcut",Context.class,request,Intent.class,String.class,int.class);
-            if(method.getReturnType()!=void.class)throw new NoSuchMethodException("Unexpected shortcut callback");
-            session.hookMethod(method,new XC_MethodHook(){
+            XC_MethodHook callback=new XC_MethodHook(){
                 @Override protected void beforeHookedMethod(MethodHookParam call) {
                     try {
                         if(capture((Context)call.args[0],call.args[1]))call.setResult(null);
-                    }catch(RuntimeException unavailable){ /* Preserve Xiaomi Home's original request. */ }
+                    }catch(RuntimeException unavailable){android.util.Log.w(Tags.PROBE,"WeChat shortcut capture unavailable",unavailable);}
                 }
-            });
+            };
+            int hooks=0;
+            for(var method:receiver.getDeclaredMethods()){
+                Class<?>[] args=method.getParameterTypes();
+                if(method.getName().equals("checkToAddShortcut") && method.getReturnType()==void.class
+                        && args.length>=2 && args[0]==Context.class && args[1]==request){
+                    session.hookMethod(method,callback);hooks++;
+                }
+            }
+            if(hooks==0)throw new NoSuchMethodException("Missing launcher shortcut callback");
         });
     }
 

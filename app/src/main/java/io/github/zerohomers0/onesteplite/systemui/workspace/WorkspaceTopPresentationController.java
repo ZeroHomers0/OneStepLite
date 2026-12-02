@@ -525,11 +525,29 @@ final class WorkspaceTopPresentationController {
         });
     }
 
+    private ModalIslandLease topSystemBars;
+    private View topSystemBarsRoot;
+
     void updateTopExitWindow() {
+        Slot upper=host.slots[WorkspaceHost.SLOT_TOP];
+        boolean hide=host.root!=null && host.scene==WorkspaceHost.ACTIVE
+                && host.screenOn && !host.keyguardLocked && host.topFace && upper!=null && upper.occupied;
+        if(!hide || topSystemBarsRoot!=host.root)restoreTopSystemBars();
+        if(hide && topSystemBars==null){
+            topSystemBarsRoot=host.root;
+            topSystemBars=new ModalIslandLease(host.root,true);
+            topSystemBars.start();
+        }
         if(host.topPresentation!=null)host.topPresentation.refreshControls();
     }
 
+    private void restoreTopSystemBars() {
+        if(topSystemBars!=null)topSystemBars.close();
+        topSystemBars=null;topSystemBarsRoot=null;
+    }
+
     void releaseTopExitWindow() {
+        restoreTopSystemBars();
         if(host.topPresentation!=null)host.topPresentation.hideControls();
     }
 

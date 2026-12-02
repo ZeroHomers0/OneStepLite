@@ -448,6 +448,10 @@ final class WorkspaceSideRowController {
             int visibility = near ? View.VISIBLE : View.INVISIBLE;
             if (slot.view.getVisibility() != visibility) slot.view.setVisibility(visibility);
         }
+        if(slot.pausedPreview!=null){
+            placeSideView(slot.pausedPreview,rect,crop);
+            slot.pausedPreview.setVisibility(shown?View.VISIBLE:View.INVISIBLE);
+        }
         if (changed || preparationChanged) workspace.slotLifecycle.updateHint(slot);
         else if (shown) workspace.wallpapers.refreshEmptyHintBackdrop(slot);
         if (preparing && slot.occupied) workspace.scales.reapplyScale(slot);

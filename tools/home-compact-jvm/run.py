@@ -75,6 +75,7 @@ public class HomeCompactRegression {
   Object taskToken,scaleSurface,bufferedDown,controller,layoutSnapshot;String pkg;View view=new View();int[]rect;
   boolean nativeReleasePending,closing,occupied,parked,frozen,promoting,taskVisible,launching,injecting,modeAdmissionPending,scaleOnLeash,reassertPending;
   long taskEpoch=3,modeGuardUntil=1000;float scaleApplied;WindowState windowState;
+  boolean paused;
   VisibilityRepair visibilityRepair=new VisibilityRepair();PendingSidePromotion pendingSidePromotion;
   Slot(int i){index=i;}public int position(){return index;}public void position(int v){index=v;}
  }
@@ -121,7 +122,7 @@ public class HomeCompactRegression {
  void releaseRetainedTopSnapshot(){}
  void finishPendingSuspend(){focusDone++;}void log(String s){}void closeSwapPreview(){}
  void recycleBuffered(Slot s){s.bufferedDown=null;}
- static class SideActions {void release(Slot s){}}
+ static class SideActions {void release(Slot s){} void clearPause(Slot s){s.paused=false;}}
  SideActions sideActions=new SideActions();
  void clearFrameRateHint(Slot s){}void cancelScaleRepair(Slot s){}void trimTrailingEmptySideRows(){}
  void updateHint(Slot s){s.view.hintUpdates++;}void updateTouchRegion(Slot s){s.view.touchUpdates++;}
@@ -273,9 +274,11 @@ public class HomeCompactRegression {
   check(h.promotionChecks==0&&h.main.queue.isEmpty(),"no ownership handoff before original transition completion");
   h.observed.run();check(h.promotionChecks==0&&h.transitions.queue.size()==1,"finish signal waits for native tracks idle");
   h.transitions.queue.remove(0).run();h.main.queue.remove(0).run();check(h.promotionChecks==1,"handoff observation follows original transition idle");
-  h=new HomeCompactRegression();moving=h.slots[1];moving.windowMode=6;h.queueSidePromotion(moving,true);
+  h=new HomeCompactRegression();moving=h.slots[1];moving.windowMode=6;moving.paused=true;h.queueSidePromotion(moving,true);
   check(h.promotion==null&&moving.pendingSidePromotion!=null&&!h.main.queue.isEmpty(),"early Launcher notice waits for actual native mode1");
+  check(moving.paused,"early Launcher notice retains the pause preview");
   moving.windowMode=1;h.main.queue.remove(0).run();check(h.promotion!=null&&h.promotion.externalLaunch,"same binding mode1 consumes early notice");
+  check(!moving.paused,"native fullscreen takeover clears the pause preview before transition idle");
   Runnable late=h.observed;h.clearSlot(moving);late.run();check(h.transitions.queue.isEmpty(),"late finish for retired task cannot affect a replacement binding");
   h=new HomeCompactRegression();h.legacyTaskInfoCallbacks=true;ShellCompat.info=new Object();
   h.onTaskIdKnown(1,h.slots[1].taskId);

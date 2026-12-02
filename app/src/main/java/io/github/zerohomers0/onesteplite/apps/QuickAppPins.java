@@ -27,11 +27,7 @@ final class QuickAppPins {
     static List<QuickApp> arrange(Context context, List<QuickApp> apps) {
         try {
             int current=user();
-            List<QuickApp> showing=visible(apps,configuration(context,current));
-            try {
-                String order=ShortcutSettingsClient.readForUser(context,ShortcutSettingsClient.RAIL_ORDER,current);
-                return QuickAppOrder.arrange(showing,QuickAppOrder.decode(order),QuickApp::key);
-            } catch(RuntimeException unavailable){return showing;}
+            return visible(apps,configuration(context,current));
         } catch (Throwable unavailable) { return visible(apps,QuickAppOrder.Configuration.read(null,null,true)); }
     }
 

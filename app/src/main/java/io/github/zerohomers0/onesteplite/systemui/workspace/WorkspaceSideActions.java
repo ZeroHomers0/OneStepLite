@@ -228,6 +228,10 @@ final class WorkspaceSideActions {
     void release(Slot slot) {
         closeMenu();
         audio.release(slot);
+        clearPause(slot);
+    }
+
+    void clearPause(Slot slot) {
         Pause pause = pauses.get(slot);
         if (pause == null) return;
         if (slot.userPaused) setHidden(pause.token, false);

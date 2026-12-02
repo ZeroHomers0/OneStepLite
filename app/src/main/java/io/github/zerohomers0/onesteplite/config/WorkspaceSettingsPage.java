@@ -23,13 +23,13 @@ import android.widget.Toast;
 final class WorkspaceSettingsPage extends FrameLayout {
     private static final int HOME = 0, SWAP = 3, GESTURE = 5, LANDSCAPE = 6, APPS = 7, SHARE = 8, APP_DRAG = 9;
     private static final int ABOUT = 10, WINDOWS = 11, TOP_BAR = 12, APPEARANCE = 13, SHARING = 14;
-    private static final int CONTACTS = 15, MINI_PROGRAMS = 16, RAIL_ORDER = 17;
+    private static final int CONTACTS = 15, MINI_PROGRAMS = 16;
     private static final java.util.concurrent.Executor WECHAT_WORKER=BackgroundExecutor.single("OneStepLite-wechat-shortcuts");
     private static final int BLUE = HyperOsStyle.CONTROL_ACCENT;
     private final SettingsActivity activity;
     private final boolean dark;
     private final int primary, secondary, surface;
-    private final int[] scrollPositions = new int[RAIL_ORDER + 1];
+    private final int[] scrollPositions = new int[MINI_PROGRAMS + 1];
     private View releaseDot;
     private LinearLayout releaseRow;
     private ShortcutManagementPage shortcutPage;
@@ -64,7 +64,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
         shortcutDraft=state==null?null:state.getBundle("shortcuts");
         show(switch (restored) {
             case SWAP, GESTURE, LANDSCAPE, APPS, SHARE, APP_DRAG, ABOUT,
-                    WINDOWS, TOP_BAR, APPEARANCE, SHARING, CONTACTS, MINI_PROGRAMS, RAIL_ORDER -> restored;
+                    WINDOWS, TOP_BAR, APPEARANCE, SHARING, CONTACTS, MINI_PROGRAMS -> restored;
             default -> HOME;
         }, false);
     }
@@ -84,7 +84,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
         if (screen == HOME) return false;
         show(switch (screen) {
             case LANDSCAPE -> WINDOWS;
-            case APPS, SHARE, APP_DRAG, CONTACTS, MINI_PROGRAMS, RAIL_ORDER -> TOP_BAR;
+            case APPS, SHARE, APP_DRAG, CONTACTS, MINI_PROGRAMS -> TOP_BAR;
             default -> HOME;
         }, true);
         return true;
@@ -128,7 +128,6 @@ final class WorkspaceSettingsPage extends FrameLayout {
             case SHARING -> "内容分享";
             case CONTACTS -> "管理联系人快捷方式";
             case MINI_PROGRAMS -> "管理微信小程序快捷方式";
-            case RAIL_ORDER -> "排列快捷应用栏";
             default -> "OneStepLite";
         });
         switch (next) {
@@ -142,7 +141,6 @@ final class WorkspaceSettingsPage extends FrameLayout {
             case APPEARANCE -> appearanceOptions();
             case SHARING -> sharingOptions();
             case CONTACTS, MINI_PROGRAMS -> wechatOptions(next==CONTACTS);
-            case RAIL_ORDER -> railOrder();
             default -> home();
         }
         ScrollView page = scroll;
@@ -227,68 +225,24 @@ final class WorkspaceSettingsPage extends FrameLayout {
     private void topBarOptions() {
         WorkspaceOptions options = WorkspaceSettingsStore.read(activity);
         LinearLayout shortcuts=card();
-        menu(shortcuts,"管理快捷应用","选择显示的应用并调整顺序",()->show(APPS,true));
+        menu(shortcuts,"管理快捷应用","设置显示方式与应用顺序",()->show(APPS,true));
         divider(shortcuts);
         menu(shortcuts,"管理联系人快捷方式",null,()->show(CONTACTS,true));
         divider(shortcuts);
         menu(shortcuts,"管理微信小程序快捷方式",null,()->show(MINI_PROGRAMS,true));
         divider(shortcuts);
-        menu(shortcuts,"排列快捷应用栏","一起排列应用、联系人和小程序",()->show(RAIL_ORDER,true));
-        divider(shortcuts);
-        menu(shortcuts,"管理分享入口","应用功能、操作与可用会话入口",()->show(SHARE,true));
+        menu(shortcuts,"管理分享入口","设置分享入口及顺序",()->show(SHARE,true));
         divider(shortcuts);
         switchOption(shortcuts,"顶栏控件随窗口换边","开启时，顶部操作按钮和前台、分享标记一起换边；关闭时按默认位置显示",
                 options.followTopBarSide,value->persist(WorkspaceSettingsStore.read(activity).withFollowTopBarSide(value)));
         divider(shortcuts);
         menu(shortcuts,"拖入空小窗","长按快捷应用再拖入高亮空槽",()->show(APP_DRAG,true));
+        divider(shortcuts);
+        menu(shortcuts,"系统栏显示范围",(options.fullWidthSystemBars?"全屏":"主窗")
+                +" · 状态栏、灵动岛、通知栏和控制中心",()->
+                showChoiceDialog("系统栏显示范围",java.util.List.of("主窗","全屏"),options.fullWidthSystemBars?1:0,
+                        index->persist(WorkspaceSettingsStore.read(activity).withFullWidthSystemBars(index==1))));
         add(shortcuts, 0, 0);
-    }
-
-    private void railOrder() {
-        previewNote("长按图标拖动。保存后，顶栏按这里的顺序显示，新加入的项目排在后面。");
-        LinearLayout group=card();add(group,0,0);
-        ScrollView owner=scroll;
-        WECHAT_WORKER.execute(()->{
-            try {
-                String saved=ShortcutSettingsClient.read(activity,ShortcutSettingsClient.APPS);
-                String legacy=saved==null?android.provider.Settings.Secure.getString(activity.getContentResolver(),
-                        ShortcutSettingsClient.LEGACY_APPS):null;
-                var config=QuickAppOrder.Configuration.read(saved,legacy,true);
-                var entries=new java.util.ArrayList<>(QuickApp.loadByUsage(activity));
-                QuickApp.appendDesktopShortcuts(activity,entries);
-                var savedOrder=QuickAppOrder.decode(ShortcutSettingsClient.read(activity,ShortcutSettingsClient.RAIL_ORDER));
-                var sorted=QuickAppOrder.arrange(QuickAppPins.visible(entries,config),savedOrder,QuickApp::key);
-                activity.runOnUiThread(()->{if(scroll==owner && isAttachedToWindow())showRailOrder(group,sorted,savedOrder);});
-            } catch(RuntimeException unavailable){
-                activity.runOnUiThread(()->{if(scroll==owner)menu(group,"无法读取顶栏顺序","点此重试",()->show(RAIL_ORDER,false));});
-            }
-        });
-    }
-
-    private void showRailOrder(LinearLayout group,java.util.List<QuickApp> apps,java.util.List<String> savedOrder) {
-        var byKey=new java.util.LinkedHashMap<String,QuickApp>();
-        for(QuickApp app:apps)byKey.put(app.key(),app);
-        var chosen=new java.util.LinkedHashSet<>(byKey.keySet());
-        ScrollView owner=scroll;
-        PinnedAppEditor editor=new PinnedAppEditor(activity,byKey,chosen,()->{
-            var order=new java.util.LinkedHashSet<>(chosen);order.addAll(savedOrder);
-            saveRailOrder(owner,QuickAppOrder.encode(order));
-        });
-        editor.setEmptyLabel("暂无已显示的快捷项");editor.refresh();
-        group.addView(editor,new LinearLayout.LayoutParams(-1,dp(64)));
-        divider(group);
-        menu(group,"恢复原排序",null,()->saveRailOrder(owner,""));
-    }
-
-    private void saveRailOrder(ScrollView owner,String encoded) {
-        WECHAT_WORKER.execute(()->{
-            boolean saved=Boolean.TRUE.equals(ShortcutSettingsClient.write(activity,ShortcutSettingsClient.RAIL_ORDER,encoded));
-            activity.runOnUiThread(()->{
-                if(scroll!=owner || !isAttachedToWindow())return;
-                if(!saved)Toast.makeText(activity,"保存失败，请重试",Toast.LENGTH_SHORT).show();
-                if(!saved || encoded.isEmpty())show(RAIL_ORDER,false);
-            });
-        });
     }
 
     private void wechatOptions(boolean contacts) {
@@ -303,6 +257,8 @@ final class WorkspaceSettingsPage extends FrameLayout {
             divider(actions);
             menu(actions,"添加短信联系人",null,activity::pickContactAddress);
         }
+        divider(actions);
+        menu(actions,"导入已有微信快捷方式","可重新添加之前删除的快捷方式",()->pickDesktopShortcut(kind));
         add(actions,0,12);
         section(contacts?"联系人快捷方式":"微信小程序快捷方式");
         LinearLayout group=card();add(group,0,0);
@@ -330,6 +286,39 @@ final class WorkspaceSettingsPage extends FrameLayout {
             activity.runOnUiThread(()->{
                 if(scroll!=owner || !isAttachedToWindow())return;
                 populateWechatOptions(group,kind,available,selected,contacts);
+            });
+        });
+    }
+
+    private void pickDesktopShortcut(String kind) {
+        ScrollView owner=scroll;
+        WECHAT_WORKER.execute(()->{
+            var entries=DesktopContactShortcuts.read(activity,null);
+            activity.runOnUiThread(()->{
+                if(scroll!=owner || !isAttachedToWindow())return;
+                if(entries==null || entries.isEmpty()){
+                    Toast.makeText(activity,"没有可导入的微信快捷方式",Toast.LENGTH_SHORT).show();return;
+                }
+                var labels=entries.stream().map(DesktopContactShortcuts.Entry::label).toList();
+                showChoiceDialog("选择已有微信快捷方式",labels,-1,index->addDesktopShortcut(kind,entries.get(index).key()));
+            });
+        });
+    }
+
+    private void addDesktopShortcut(String kind,String key) {
+        ScrollView owner=scroll;
+        WECHAT_WORKER.execute(()->{
+            boolean saved=false;
+            try {
+                var keys=new java.util.LinkedHashSet<>(QuickAppOrder.decode(ShortcutSettingsClient.read(activity,kind)));
+                keys.add(key);
+                saved=Boolean.TRUE.equals(ShortcutSettingsClient.write(activity,kind,QuickAppOrder.encode(keys)));
+            }catch(RuntimeException unavailable){ /* Preserve existing entries. */ }
+            boolean complete=saved;
+            activity.runOnUiThread(()->{
+                if(scroll!=owner || !isAttachedToWindow())return;
+                if(complete)show(screen,false);
+                else Toast.makeText(activity,"无法导入，最多添加 5 项",Toast.LENGTH_SHORT).show();
             });
         });
     }

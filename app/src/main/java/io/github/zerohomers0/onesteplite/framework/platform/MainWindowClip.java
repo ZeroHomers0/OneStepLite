@@ -14,7 +14,11 @@ final class MainWindowClip {
     }
     private final IdentityHashMap<Object, Owned> owned = new IdentityHashMap<>();
 
-    void update(Object window, Object display, Consumer<String> log) {
+    void update(Object window,Object display,Consumer<String> log) {
+        update(window,display,true,log);
+    }
+
+    void update(Object window, Object display, boolean clipStatusBar, Consumer<String> log) {
         if (window == null || display == null
                 || XposedHelpers.callMethod(window, "getDisplayContent") != display) return;
         Object attrs = XposedHelpers.getObjectField(window, "mAttrs");
@@ -28,6 +32,13 @@ final class MainWindowClip {
         if (token == null || XposedHelpers.callMethod(token, "getParent") == null) return;
         Object surface = XposedHelpers.callMethod(token, "getSurfaceControl");
         if (surface == null || !Boolean.TRUE.equals(XposedHelpers.callMethod(surface, "isValid"))) return;
+        if(statusBar && !clipStatusBar){
+            Owned prior=owned.remove(token);
+            if(prior!=null && prior.surface==surface && prior.display==display)
+                XposedHelpers.callMethod(XposedHelpers.callMethod(token,"getPendingTransaction"),
+                        "setCrop",surface,(Object)null);
+            return;
+        }
         Rect bounds = (Rect) XposedHelpers.callMethod(token, "getBounds");
         if (bounds == null || bounds.width() <= 0 || bounds.height() <= 0) return;
         // The token is outside the moving window/insets leash. Its own native rotation

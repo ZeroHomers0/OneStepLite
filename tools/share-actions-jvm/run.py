@@ -65,18 +65,15 @@ public class ShareActionsRegression{
 static int checks;static void check(boolean ok,String why){checks++;if(!ok)throw new AssertionError(why);}
 static ShareTarget find(List<ShareTarget> values,String op){for(ShareTarget t:values)if(ShareActions.operation(t.component).equals(op))return t;return null;}
 public static void main(String[] args){Context c=new Context();SharePayload text=new SharePayload(ClipData.newPlainText("t","涓婃捣 铏规ˉ &?"));
-c.pm.available.add("https");Intent map=ShareActions.intent(c,text,ShareActions.MAP);
-check(map.data.toString().startsWith("https://www.bing.com/maps?q="),"missing map uses browser");
-check(map.data.toString().contains("%20")&&map.data.toString().contains("%26%3F"),"query safely encoded");
-c.pm.available.add("geo");check(ShareActions.intent(c,text,ShareActions.MAP).data.toString().startsWith("geo:"),"installed map preferred");
-check(ShareActions.intent(c,text,ShareActions.SEARCH).data.toString().startsWith("https:"),"search browser fallback");
-c.pm.available.add("search");check(ShareActions.intent(c,text,ShareActions.SEARCH).action.equals("search"),"native search preferred");
+c.pm.available.add("https");
+check(!ShareActions.known("search") && ShareActions.retired("module/drag_operation_search"),"old text search pin is retired");
+check(!ShareActions.known("map") && ShareActions.retired("module/drag_operation_map"),"old map pin is retired");
 check(ShareActions.intent(c,text,ShareActions.TRANSLATE).data.toString().contains("translator"),"translation browser fallback");
 c.pm.available.add("android.intent.action.TRANSLATE");check(ShareActions.intent(c,text,ShareActions.TRANSLATE).action.contains("TRANSLATE"),"native translation preferred");
 ClipDescription types=new ClipDescription("t",new String[]{"text/plain"});List<ShareTarget> edit=ShareActions.load(c,types,1,true);
 check(!ShareActions.known("note"),"duplicate built-in note action removed");
 check(ShareActions.retired("module/drag_operation_note"),"old built-in note pin migrated");
-check(find(edit,ShareActions.MAP).icon instanceof ShareActionIcon,"built-in uses original function icon");
+check(find(edit,ShareActions.TRANSLATE).icon instanceof ShareActionIcon,"built-in uses original function icon");
 check(!ShareActions.known("paste")&&ShareActions.retired("module/drag_operation_paste"),"toolbar paste removed while input service stays separate");
 SharePayload image=new SharePayload(new ClipData("i",new String[]{"image/jpeg"},new ClipData.Item(android.net.Uri.parse("content://owned/1"))));
 ClipDescription imageType=new ClipDescription("i",new String[]{"image/jpeg"});
@@ -106,11 +103,11 @@ check(c.pm.exactTextQueries==before,"share rail reuses the exact queries used fo
 ContentAccessCompat.saved="";check(ShareTargetCatalog.load(c,types,1,false).isEmpty(),"explicit empty configuration stays empty");
 ShortcutSettingsClient.ranking="module/drag_operation_edit\\nmodule/drag_operation_image_search";
 var manual=new QuickAppOrder.Configuration(QuickAppOrder.Mode.MANUAL,
-        List.of("module/drag_operation_image_search","module/drag_operation_search","module/drag_operation_stage",
+        List.of("module/drag_operation_image_search","module/drag_operation_translate","module/drag_operation_stage",
             "module/drag_operation_edit"),List.of());
 ContentAccessCompat.saved=manual.encode();
 check(ShareTargetCatalog.load(c,types,1,false).stream().map(ShareTarget::key).toList().equals(
-        List.of("module/drag_operation_search")),"manual share list shows only its compatible selections");
+        List.of("module/drag_operation_translate")),"manual share list shows only its compatible selections");
 var imageOrder=List.of("module/drag_operation_image_search","module/drag_operation_edit");
 check(ShareTargetCatalog.load(c,imageType,1,false).stream().map(ShareTarget::key).toList().equals(imageOrder),
         "manual share order overrides usage and hides unselected recognition");
@@ -123,8 +120,8 @@ ContentAccessCompat.saved=null;
 check(ShareTargetCatalog.load(c,imageType,1,false).get(0).key().equals("module/drag_operation_edit"),
         "automatic share ranking uses recorded usage");
 check(!ShareActions.known("custom_rule"),"no configurable rule route");
-Context empty=new Context();check(find(ShareActions.load(empty,types,1,false),ShareActions.SEARCH)==null,"no browser or search handler hides operation");
-check(!find(ShareActions.load(empty,types,1,true),ShareActions.MAP).enabled,"missing browser and map disabled in manager");
+Context empty=new Context();check(find(ShareActions.load(empty,types,1,false),ShareActions.TRANSLATE)==null,"no browser or search handler hides operation");
+check(!find(ShareActions.load(empty,types,1,true),ShareActions.TRANSLATE).enabled,"missing browser and map disabled in manager");
 check(!ShareActions.known("stage") && ShareActions.retired(ShareActions.component("stage").flattenToString()),"retired shelf cannot reappear from saved shortcuts");
 check(ShareTargetCatalog.contentMime(new ClipDescription("mixed",new String[]{"image/jpeg","image/png"})).equals("image/*"),"whole image group queries common image type");
 check(ShareTargetCatalog.contentMime(new ClipDescription("mixed",new String[]{"image/jpeg","application/pdf"})).equals("*/*"),"mixed files do not enable image-only targets");

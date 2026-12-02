@@ -31,6 +31,15 @@ final class InputMagnificationPolicy {
         return shouldForceMagnification(windowType, privateFlags);
     }
 
+    static boolean workspaceSystemBar(int type,String packageName,CharSequence title) {
+        if(!Packages.SYSTEM_UI.equals(packageName))return false;
+        if(type==WindowTypes.STATUS_BAR || type==WindowTypes.NOTIFICATION_SHADE)return true;
+        if(title==null)return false;
+        return "ControlCenter".contentEquals(title) || "ControlCenterWindow".contentEquals(title)
+                || "DynamicIslandWindow".contentEquals(title)
+                || type==WindowTypes.SYSTEM_UI_DIALOG && "FlaresView".contentEquals(title);
+    }
+
     static boolean shouldExcludeFromMagnification(int windowType,
             String packageName, CharSequence title) {
         if (!Packages.SYSTEM_UI.equals(packageName) || title == null) return false;

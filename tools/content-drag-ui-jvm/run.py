@@ -12,7 +12,7 @@ def member(signature):
     while depth:
         depth+=(source[end]=='{')-(source[end]=='}');end+=1
     return source[start:end]
-methods='\n'.join(member(s) for s in ['    void reposition(','    private void setDragWindow(','    void dragEnded('])
+methods='\n'.join(member(s) for s in ['    void reposition(','    void positionPanel(','    private void setDragWindow(','    void dragEnded('])
 style=(src/'WorkspacePopupStyle.java').read_text(encoding='utf-8-sig')
 start=style.index('    static void dragWindow(');end=style.index('{',start)+1;depth=1
 while depth:
@@ -34,18 +34,23 @@ public float getRawX(int index){return 0;}public float getRawY(int index){return
 public boolean isAttachedToWindow(){return attached;}public Resources getResources(){return new Resources();}public static class Resources{public Metrics getDisplayMetrics(){return new Metrics();}}
 public static class Metrics{public float density=1;public int heightPixels=1000;}}''',
 'android/view/WindowManager.java':'package android.view;public class WindowManager{public static class LayoutParams{public static final int FLAG_NOT_TOUCHABLE=16;public float alpha=1;public int x,y,width=320,height=600;}}',
+'android/view/WindowInsets.java':'package android.view;public class WindowInsets{public static class Type{public static int systemBars(){return 1;}public static int displayCutout(){return 2;}}}',
 'android/view/Window.java':'''package android.view;public class Window{public WindowManager.LayoutParams attrs=new WindowManager.LayoutParams();public int radius=28,flags;
+public Window getContext(){return this;}public Window getSystemService(Class<?> cls){return this;}public Window getMaximumWindowMetrics(){return this;}
+public android.graphics.Rect getBounds(){return new android.graphics.Rect(0,0,1000,1000);}public Window getWindowInsets(){return this;}
+public android.graphics.Rect getInsetsIgnoringVisibility(int mask){return new android.graphics.Rect(0,24,0,16);}
 public WindowManager.LayoutParams getAttributes(){return attrs;}public void setAttributes(WindowManager.LayoutParams a){attrs=a;}public void setBackgroundBlurRadius(int v){radius=v;}
 public void clearFlags(int f){flags&=~f;}public void addFlags(int f){flags|=f;}public Decor getDecorView(){return new Decor();}public static class Decor{public void setAlpha(float v){}}}''',
 'io/github/zerohomers0/onesteplite/ContentDragUiRegression.java':'''package io.github.zerohomers0.onesteplite;
 import android.view.*;
 class WorkspacePopupStyle{__STYLE__}
+class ContentPanelLayout{static final int INSET_DP=10;}
 class ContentDragShadow{boolean recycled;static int offset(android.content.ClipDescription d){return 312;}
 void recycleThumbnail(){recycled=true;}}
 public class ContentDragUiRegression{
 static int checks;static void check(boolean ok,String why){checks++;if(!ok)throw new AssertionError(why);}
 static class Dialog{Window window=new Window();Window getWindow(){return window;}}
-static class Panel{boolean dragging=true;Dialog dialog=new Dialog(),preview=new Dialog();int closes;int dp(int v){return v;}void close(){closes++;}
+static class Panel{boolean dragging=true;Dialog dialog=new Dialog(),preview=new Dialog();int closes,contentWidth,imageSize;int dp(int v){return v;}void close(){closes++;}void load(){}
 View anchor=new View();android.graphics.Rect mainBounds=new android.graphics.Rect(0,100,700,1000);
 java.util.function.Supplier<android.graphics.Rect> bounds=()->mainBounds;
 __METHODS__
@@ -56,9 +61,9 @@ check(main.attrs.alpha==0&&main.radius==0,"main window blur hidden with content"
 check(secondary.attrs.alpha==0&&secondary.radius==0,"secondary window blur hidden too");
 panel.reposition();check(main.attrs.x==0,"side updates do not move a hidden drag window");
 main.flags=secondary.flags=16;panel.dragEnded(false);
-check(main.attrs.x==190&&main.attrs.y==144,"cancelled drag returns over the current left main window");
+check(main.attrs.x==280&&main.attrs.y==144&&main.attrs.width==440,"cancelled drag restores the display-centered panel");
 panel.mainBounds=new android.graphics.Rect(300,100,1000,1000);panel.reposition();
-check(main.attrs.x==490&&main.attrs.y==144,"open popup follows the right main window");
+check(main.attrs.x==280&&main.attrs.y==144,"open popup stays centered when the main window swaps sides");
 check(main.attrs.alpha==1&&main.radius==28&&main.flags==0,"cancel restores main material and input");
 check(secondary.attrs.alpha==1&&secondary.radius==28&&secondary.flags==0,"cancel restores secondary material");
 panel.dragging=true;panel.dragEnded(true);check(panel.closes==1&&!panel.dragging,"accepted drop closes popup once");

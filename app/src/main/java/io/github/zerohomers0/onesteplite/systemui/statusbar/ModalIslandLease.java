@@ -12,6 +12,7 @@ import java.util.function.Consumer;
 /** Temporarily hides only the island drawing while our modal owns the screen. */
 final class ModalIslandLease implements AutoCloseable {
     private final View modal;
+    private final boolean hideStatusBar;
     private final Map<View,Hold> held=new IdentityHashMap<>();
     private final Consumer<List<View>> roots=this::include;
     private boolean closed;
@@ -20,7 +21,11 @@ final class ModalIslandLease implements AutoCloseable {
         @Override public void onViewDetachedFromWindow(View view) {close();}
     };
 
-    ModalIslandLease(View modal) {this.modal=modal;}
+    ModalIslandLease(View modal) {this(modal,false);}
+
+    ModalIslandLease(View modal,boolean hideStatusBar) {
+        this.modal=modal;this.hideStatusBar=hideStatusBar;
+    }
 
     void start() {
         modal.addOnAttachStateChangeListener(attachment);
@@ -34,8 +39,9 @@ final class ModalIslandLease implements AutoCloseable {
         for(View view:views) {
             if(view.getDisplay()==null || view.getDisplay().getDisplayId()!=0
                     || !(view.getLayoutParams() instanceof WindowManager.LayoutParams params)
-                    || params.type!=2009 || !"DynamicIslandWindow".contentEquals(params.getTitle())
                     || held.containsKey(view))continue;
+            boolean island=params.type==2009 && "DynamicIslandWindow".contentEquals(params.getTitle());
+            if(!island && !(hideStatusBar && params.type==WindowManager.LayoutParams.TYPE_STATUS_BAR))continue;
             Hold hold=new Hold(view);held.put(view,hold);
         }
     }

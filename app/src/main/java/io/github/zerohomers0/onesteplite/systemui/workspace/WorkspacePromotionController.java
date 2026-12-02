@@ -92,6 +92,7 @@ final class WorkspacePromotionController {
                         request.sceneEpoch, request.bindingEpoch, request.pkg,
                         slot.taskId, slot.taskToken, host.sceneEpoch, slot.taskEpoch, slot.pkg)
                 || slot.windowMode != 1) return;
+        host.sideActions.clearPause(slot);
         Promotion ticket = new Promotion(slot, host.slots);
         ticket.sceneEpoch = host.sceneEpoch;
         ticket.bindingEpoch = slot.taskEpoch;

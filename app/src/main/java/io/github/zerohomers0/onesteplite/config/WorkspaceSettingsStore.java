@@ -16,6 +16,7 @@ final class WorkspaceSettingsStore {
             HIDE_RECENTS = SettingsProtocol.KEY_HIDE_RECENTS, PARK_MAIN = SettingsProtocol.KEY_PARK_MAIN,
             DELETE_SHARED_IMAGES = SettingsProtocol.KEY_DELETE_SHARED_IMAGES;
     static final String DRAG_SHARE=SettingsProtocol.KEY_DRAG_SHARE;
+    static final String FULL_WIDTH_SYSTEM_BARS=SettingsProtocol.KEY_FULL_WIDTH_SYSTEM_BARS;
     static final String FULL_WIDTH_KEYBOARD = SettingsProtocol.KEY_FULL_WIDTH_KEYBOARD;
     static final String THEME=SettingsProtocol.KEY_THEME;
     static final String FOLLOW_TOP_BAR_SIDE=SettingsProtocol.KEY_FOLLOW_TOP_BAR_SIDE;
@@ -37,7 +38,7 @@ final class WorkspaceSettingsStore {
                 preferences.getBoolean(PARK_MAIN, false),preferences.getBoolean(DELETE_SHARED_IMAGES,false),preferences.getInt(THEME,0),
                 preferences.getBoolean(FOLLOW_TOP_BAR_SIDE,true),preferences.getBoolean(DRAG_SHARE,true),
                 preferences.getBoolean(TIME,true),preferences.getBoolean(DATE,true),
-                preferences.getBoolean(FULL_WIDTH_KEYBOARD,false));
+                preferences.getBoolean(FULL_WIDTH_KEYBOARD,false),preferences.getBoolean(FULL_WIDTH_SYSTEM_BARS,false));
     }
 
     static boolean write(Context context, WorkspaceOptions options) {
@@ -50,6 +51,7 @@ final class WorkspaceSettingsStore {
                 .putBoolean(FOLLOW_TOP_BAR_SIDE,options.followTopBarSide).putBoolean(DRAG_SHARE,options.dragShareEnabled)
                 .putBoolean(KEEP_ON_LOCK, options.keepOnLock)
                 .putBoolean(FULL_WIDTH_KEYBOARD, options.fullWidthKeyboard)
+                .putBoolean(FULL_WIDTH_SYSTEM_BARS,options.fullWidthSystemBars)
                 .putBoolean(SCROLL_SIDE_TASKS, options.scrollSideTasks)
                 .putInt(LANDSCAPE_VIDEO, options.landscapeVideo)
                 .putBoolean(HIDE_RECENTS, options.hideSideRecents)
@@ -79,6 +81,7 @@ final class WorkspaceSettingsStore {
         result.putInt(ENTRY_GESTURE, options.entryGesture);
         result.putBoolean(KEEP_ON_LOCK, options.keepOnLock);
         result.putBoolean(FULL_WIDTH_KEYBOARD, options.fullWidthKeyboard);
+        result.putBoolean(FULL_WIDTH_SYSTEM_BARS,options.fullWidthSystemBars);
         result.putBoolean(SCROLL_SIDE_TASKS, options.scrollSideTasks);
         result.putInt(LANDSCAPE_VIDEO, options.landscapeVideo);
         result.putBoolean(HIDE_RECENTS, options.hideSideRecents);
@@ -101,6 +104,6 @@ final class WorkspaceSettingsStore {
                 bundle.getBoolean(PARK_MAIN, false),bundle.getBoolean(DELETE_SHARED_IMAGES,false),bundle.getInt(THEME,0),
                 bundle.getBoolean(FOLLOW_TOP_BAR_SIDE,true),bundle.getBoolean(DRAG_SHARE,true),
                 bundle.getBoolean(TIME,true),bundle.getBoolean(DATE,true),
-                bundle.getBoolean(FULL_WIDTH_KEYBOARD,false));
+                bundle.getBoolean(FULL_WIDTH_KEYBOARD,false),bundle.getBoolean(FULL_WIDTH_SYSTEM_BARS,false));
     }
 }

@@ -20,11 +20,7 @@ final class ShareActionIcon extends Drawable {
         canvas.drawCircle(19,19,19,paint);paint.setShader(null);paint.setColor(0xffffffff);paint.setAlpha(opacity);
         paint.setStrokeWidth(1.8f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);paint.setStyle(Paint.Style.STROKE);
         canvas.translate(7,7);
-        if(ShareActions.MAP.equals(operation)) {
-            canvas.drawLine(3,7,3,21,paint);canvas.drawLine(3,21,9,18,paint);canvas.drawLine(9,18,15,21,paint);
-            canvas.drawLine(15,21,21,18,paint);canvas.drawLine(21,18,21,7,paint);canvas.drawLine(9,12,9,18,paint);
-            canvas.drawCircle(14,6,4,paint);canvas.drawLine(12,9,14,12,paint);canvas.drawLine(14,12,16,9,paint);
-        } else if(ShareActions.TRANSLATE.equals(operation) || "recognize".equals(operation)) {
+        if(ShareActions.TRANSLATE.equals(operation) || "recognize".equals(operation)) {
             paint.setStyle(Paint.Style.FILL);paint.setTextSize(20);paint.setTextAlign(Paint.Align.CENTER);
             canvas.drawText("recognize".equals(operation)?"文":"译",12,20,paint);
         } else if(ShareActions.EDIT.equals(operation)) {

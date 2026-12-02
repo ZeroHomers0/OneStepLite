@@ -174,6 +174,7 @@ final class WorkspaceMainTaskActions {
             WorkspaceHost.log("promote: task token not ready; keep cell" + slotIndex);
             return;
         }
+        host.sideActions.clearPause(cellSlot);
         final Promotion ticket = new Promotion(cellSlot, host.slots);
         ticket.sceneEpoch = host.sceneEpoch;
         ticket.bindingEpoch = cellSlot.taskEpoch;

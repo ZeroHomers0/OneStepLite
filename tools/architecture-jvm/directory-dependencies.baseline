@@ -57,7 +57,6 @@ apps/share/panel -> apps/share/extract
 apps/share/panel -> apps/share/media
 apps/share/panel -> core
 apps/share/panel -> framework/platform
-apps/share/panel -> icons
 apps/share/panel -> multiapp
 apps/share/panel -> policy
 apps/share/panel -> systemserver/platform/content
