@@ -149,7 +149,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
 
     private void showShortcuts(int next) {
         activity.setPageTitle(next==APPS?"管理快捷应用":"管理分享入口");
-        shortcutPage=new ShortcutManagementPage(activity,next==APPS,shortcutDraft,shortcutWarmup);
+        shortcutPage=new ShortcutManagementPage(activity,next==APPS,shortcutDraft,shortcutWarmup,this);
         addView(shortcutPage,new FrameLayout.LayoutParams(-1,-1));
     }
 
@@ -468,7 +468,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
         return false;
     }
 
-    private LinearLayout card() {
+    LinearLayout card() {
         LinearLayout group = new LinearLayout(activity);
         group.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable material = new GradientDrawable();
@@ -490,6 +490,10 @@ final class WorkspaceSettingsPage extends FrameLayout {
     }
 
     private LinearLayout menu(LinearLayout group, String title, String summary, Runnable action) {
+        return menuRow(group,title,summary==null?null:text(summary,12,secondary),action);
+    }
+
+    LinearLayout menuRow(LinearLayout group,String title,TextView summary,Runnable action) {
         LinearLayout row = row();
         LinearLayout labels = new LinearLayout(activity);
         labels.setOrientation(LinearLayout.VERTICAL);
@@ -497,14 +501,14 @@ final class WorkspaceSettingsPage extends FrameLayout {
         if (summary != null) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.topMargin = dp(3);
-            labels.addView(text(summary, 12, secondary), lp);
+            labels.addView(summary, lp);
         }
         row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
         View arrow = new View(activity);
         arrow.setBackground(new Chevron());
         arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(arrow, new LinearLayout.LayoutParams(dp(22), dp(22)));
-        row.setContentDescription(summary == null ? title : title+"，"+summary);
+        row.setContentDescription(summary == null ? title : title+"，"+summary.getText());
         row.setOnClickListener(v -> action.run());
         group.addView(row);
         return row;
@@ -526,25 +530,36 @@ final class WorkspaceSettingsPage extends FrameLayout {
     }
 
     private void chooseTheme(int current) {
+        java.util.List<String> labels=new java.util.ArrayList<>();
+        for(int mode=WorkspaceOptions.THEME_SYSTEM;mode<=WorkspaceOptions.THEME_DARK;mode++)
+            labels.add(WorkspaceOptions.themeLabel(mode));
+        showChoiceDialog("主题模式",labels,current-WorkspaceOptions.THEME_SYSTEM,index->{
+            int choice=index+WorkspaceOptions.THEME_SYSTEM;
+            if(persist(WorkspaceSettingsStore.read(activity).withThemeMode(choice)))activity.recreate();
+        });
+    }
+
+    android.app.Dialog showChoiceDialog(String title,java.util.List<String> labels,int current,
+            java.util.function.IntConsumer select) {
         android.app.Dialog dialog=new android.app.Dialog(activity);
         dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
         WorkspacePopupStyle.decorate(body,null);
-        WorkspacePopupStyle.heading(body,"主题模式",dialog::dismiss);
+        WorkspacePopupStyle.heading(body,title,dialog::dismiss);
         LinearLayout choices=card();
-        for(int mode=WorkspaceOptions.THEME_SYSTEM;mode<=WorkspaceOptions.THEME_DARK;mode++){
-            int choice=mode;
-            if(mode!=WorkspaceOptions.THEME_SYSTEM)divider(choices);
-            choiceOption(choices,WorkspaceOptions.themeLabel(mode),null,current==mode,true,()->{
+        for(int index=0;index<labels.size();index++){
+            int choice=index;
+            if(index>0)divider(choices);
+            choiceOption(choices,labels.get(index),null,current==index,true,()->{
                 dialog.dismiss();
-                if(choice!=current && persist(WorkspaceSettingsStore.read(activity).withThemeMode(choice)))
-                    activity.recreate();
+                if(choice!=current)select.accept(choice);
             });
         }
         body.addView(choices,new LinearLayout.LayoutParams(-1,-2));
         dialog.setContentView(body);dialog.show();
         android.view.Window window=dialog.getWindow();
         if(window!=null){WorkspacePopupStyle.size(window,activity);window.setLayout(WorkspacePopupStyle.width(activity),-2);}
+        return dialog;
     }
 
     private void chooseWorkspaceBackground() {

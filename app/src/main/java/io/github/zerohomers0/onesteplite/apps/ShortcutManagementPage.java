@@ -24,11 +24,13 @@ final class ShortcutManagementPage extends FrameLayout {
     private final boolean applications;
     private final Bundle restored;
     private final Warmup warmup;
+    private final WorkspaceSettingsPage settings;
     private ShortcutSettingsContent editor;
     private int generation;
 
-    ShortcutManagementPage(Context context,boolean applications,Bundle restored,Warmup warmup) {
-        super(context);this.applications=applications;this.restored=restored;this.warmup=warmup;
+    ShortcutManagementPage(Context context,boolean applications,Bundle restored,Warmup warmup,
+            WorkspaceSettingsPage settings) {
+        super(context);this.applications=applications;this.restored=restored;this.warmup=warmup;this.settings=settings;
         setPadding(dp(20),dp(4),dp(20),dp(32));
     }
 
@@ -108,7 +110,7 @@ final class ShortcutManagementPage extends FrameLayout {
 
     private void showEditor(List<ShareTarget> targets,QuickAppOrder.Configuration initial) {
         removeAllViews();
-        editor=new ShortcutSettingsContent(getContext(),targets,initial,applications,this::persist);
+        editor=new ShortcutSettingsContent(getContext(),targets,initial,applications,this::persist,settings);
         int width=getResources().getDisplayMetrics().widthPixels;
         addView(editor,new LayoutParams(Math.min(width-dp(40),dp(640)),-1,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
     }

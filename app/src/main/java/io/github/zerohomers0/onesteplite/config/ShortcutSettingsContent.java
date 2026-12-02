@@ -1,5 +1,6 @@
 package io.github.zerohomers0.onesteplite;
 
+import android.app.Dialog;
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
@@ -12,8 +13,6 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.Switch;
 import android.widget.TextView;
 import java.util.ArrayList;
@@ -22,6 +21,7 @@ import java.util.List;
 
 /** Full-page shortcut preferences share the outer Settings spacing, cards and typography. */
 final class ShortcutSettingsContent extends LinearLayout {
+    private static final List<String> MODE_LABELS=List.of("手动","按常用排序","自动＋置顶");
     private final LinkedHashSet<String> chosen=new LinkedHashSet<>();
     private final LinkedHashSet<String> preview=new LinkedHashSet<>();
     private final List<ShareTarget> targets;
@@ -30,25 +30,30 @@ final class ShortcutSettingsContent extends LinearLayout {
     private QuickAppOrder.Mode mode;
     private final List<ShareTarget> rows;
     private final TextView count;
-    private final TextView help,previewHeading;
+    private final TextView help,previewHeading,modeLabel;
+    private final View modeRow;
+    private Dialog modeDialog;
     private final PinnedAppEditor pinned,automatic;
     private final Runnable persist;
-    private final int primary,secondary,surface;
+    private final int primary,secondary,surface,dividerColor;
     private final BaseAdapter adapter;
 
     ShortcutSettingsContent(Context context,List<ShareTarget> targets,QuickAppOrder.Configuration configuration,
-            boolean applications,Runnable persist) {
+            boolean applications,Runnable persist,WorkspaceSettingsPage settings) {
         super(context);this.targets=targets;this.persist=persist;rows=new ArrayList<>(targets);
         for(int index=0;index<targets.size();index++)rank.put(targets.get(index),index);
         boolean dark=HyperOsStyle.dark(context);primary=dark?0xfff4f5f8:0xff000000;
         secondary=dark?0xff999ca7:0xff999999;surface=dark?0xff1b1d23:0xffffffff;
+        dividerColor=dark?0x12ffffff:0x0a000000;
         setOrientation(VERTICAL);
         mode=configuration.mode();manual=configuration.manual();pins=configuration.pinned();
         loadSelection();
 
         LinearLayout header=new LinearLayout(context);header.setOrientation(VERTICAL);
-        header.addView(heading("排序方式",8));
-        header.addView(modePicker());
+        LinearLayout modeCard=settings.card();
+        modeLabel=text("",12,secondary);
+        modeRow=settings.menuRow(modeCard,"排序方式",modeLabel,()->openModeDialog(settings));
+        header.addView(modeCard,new LayoutParams(-1,-2));
         help=text("",12,secondary);help.setPadding(dp(16),dp(10),dp(16),0);header.addView(help);
         count=heading("",16);header.addView(count);
         List<QuickApp> apps=new ArrayList<>();
@@ -75,23 +80,16 @@ final class ShortcutSettingsContent extends LinearLayout {
         });
     }
 
-    private RadioGroup modePicker() {
-        RadioGroup picker=new RadioGroup(getContext());
-        picker.setOrientation(VERTICAL);picker.setBackground(card());
-        picker.setPadding(dp(12),dp(4),dp(12),dp(4));
-        addMode(picker,QuickAppOrder.Mode.MANUAL,"手动");
-        addMode(picker,QuickAppOrder.Mode.AUTOMATIC,"按常用排序");
-        addMode(picker,QuickAppOrder.Mode.PINNED,"自动＋置顶");
-        picker.check(mode.ordinal()+1);
-        picker.setOnCheckedChangeListener((group,id)->{if(id>0)switchMode(QuickAppOrder.Mode.values()[id-1]);});
-        return picker;
+    private void openModeDialog(WorkspaceSettingsPage settings) {
+        if(modeDialog!=null && modeDialog.isShowing())return;
+        modeDialog=settings.showChoiceDialog("排序方式",MODE_LABELS,mode.ordinal(),
+                index->switchMode(QuickAppOrder.Mode.values()[index]));
+        modeDialog.setOnDismissListener(dialog->{if(modeDialog==dialog)modeDialog=null;});
     }
 
-    private void addMode(RadioGroup picker,QuickAppOrder.Mode value,String label) {
-        RadioButton button=new RadioButton(getContext());
-        button.setId(value.ordinal()+1);button.setText(label);button.setTextSize(16);button.setTextColor(primary);
-        button.setMinHeight(dp(48));
-        picker.addView(button,new RadioGroup.LayoutParams(-1,-2));
+    @Override protected void onDetachedFromWindow() {
+        if(modeDialog!=null){modeDialog.dismiss();modeDialog=null;}
+        super.onDetachedFromWindow();
     }
 
     private EditText addSearch(LinearLayout header,boolean applications) {
@@ -131,6 +129,9 @@ final class ShortcutSettingsContent extends LinearLayout {
     }
 
     private void updateMode() {
+        String current=MODE_LABELS.get(mode.ordinal());
+        modeLabel.setText(current);
+        modeRow.setContentDescription("排序方式，"+current);
         boolean editable=mode!=QuickAppOrder.Mode.AUTOMATIC;
         boolean auto=mode!=QuickAppOrder.Mode.MANUAL;
         count.setVisibility(editable?VISIBLE:GONE);pinned.setVisibility(editable?VISIBLE:GONE);
@@ -146,7 +147,7 @@ final class ShortcutSettingsContent extends LinearLayout {
 
     private BaseAdapter createAdapter(){return new BaseAdapter(){
         public int getCount(){return rows.size();}public Object getItem(int p){return rows.get(p);}public long getItemId(int p){return p;}
-        public View getView(int p,View old,ViewGroup parent){return row(rows.get(p));}
+        public View getView(int p,View old,ViewGroup parent){return groupedRow(p);}
         @Override public void notifyDataSetChanged(){
             java.util.Map<String,Integer> order=new java.util.HashMap<>();int i=0;for(String key:chosen)order.put(key,i++);
             rows.sort(java.util.Comparator.<ShareTarget>comparingInt(item->order.getOrDefault(item.key(),Integer.MAX_VALUE))
@@ -154,9 +155,29 @@ final class ShortcutSettingsContent extends LinearLayout {
             super.notifyDataSetChanged();
         }
     };}
+
+    private View groupedRow(int position) {
+        boolean first=position==0,last=position==rows.size()-1;
+        LinearLayout group=new LinearLayout(getContext());
+        group.setOrientation(VERTICAL);
+        GradientDrawable background=new GradientDrawable();background.setColor(surface);
+        float top=first?dp(16):0,bottom=last?dp(16):0;
+        background.setCornerRadii(new float[]{top,top,top,top,bottom,bottom,bottom,bottom});
+        group.setBackground(background);
+        group.addView(row(rows.get(position)),new LayoutParams(-1,-2));
+        if(!last){
+            View divider=new View(getContext());divider.setBackgroundColor(dividerColor);
+            divider.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LayoutParams bounds=new LayoutParams(-1,Math.max(1,dp(1)/2));
+            bounds.setMarginStart(dp(68));bounds.setMarginEnd(dp(20));
+            group.addView(divider,bounds);
+        }
+        return group;
+    }
+
     private View row(ShareTarget target){
         LinearLayout row=new LinearLayout(getContext());row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(20),dp(12),dp(20),dp(12));
-        row.setBackground(card());row.setMinimumHeight(dp(72));ImageView icon=new ImageView(getContext());icon.setImageDrawable(target.icon);
+        row.setMinimumHeight(dp(72));ImageView icon=new ImageView(getContext());icon.setImageDrawable(target.icon);
         row.addView(icon,new LayoutParams(dp(36),dp(36)));LinearLayout labels=new LinearLayout(getContext());labels.setOrientation(VERTICAL);
         TextView name=text(target.label,16,primary);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);labels.addView(name);
         if(!target.unavailableReason.isEmpty()){TextView detail=text(target.unavailableReason,12,secondary);detail.setMaxLines(2);
