@@ -19,6 +19,15 @@ helper = helper[:-1] + r'''
  public static Object newInstance(Class<?> c,Object...a){try{for(var k:c.getDeclaredConstructors())if(k.getParameterCount()==a.length){k.setAccessible(true);return k.newInstance(a);}throw new IllegalStateException("constructor");}catch(Exception e){throw new RuntimeException(e);}}
 }'''
 FILES = {
+    "io/github/zerohomers0/onesteplite/ShellCompat.java": """package io.github.zerohomers0.onesteplite;
+class ShellCompat {
+    static boolean hasMethod(Class<?> type, String name, int count) {
+        for (var method : type.getMethods())
+            if (method.getName().equals(name) && method.getParameterCount() == count) return true;
+        return false;
+    }
+}""",
+
     "de/robv/android/xposed/XposedHelpers.java": helper,
     "android/graphics/Rect.java": (ROOT / "tools/test-stubs/android/graphics/Rect.java").read_text().replace(
         "public int width()", "public Rect(Rect r){this(r.left,r.top,r.right,r.bottom);} public int width()"),
@@ -90,7 +99,7 @@ for name, content in FILES.items():
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
     sources.append(str(path))
-for name in ["ImeViewport", "ImePolicy", "SideRoleChange",
+for name in ["ImeViewport", "ImeWindow", "ImePolicy", "SideRoleChange",
              "ZoomChannelState", "ZoomCommand", "ZoomAnimCommand"]:
     sources.append(str(package_dir(ROOT)/f"{name}.java"))
 subprocess.run([str(JDK / "javac.exe"), "-encoding", "UTF-8", "--release", "17",

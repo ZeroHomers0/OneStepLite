@@ -15,8 +15,12 @@ import de.robv.android.xposed.XposedHelpers;
 
 /** Adapts native task and activity corner radii to the workspace main pane. */
 final class WorkspaceTaskCornerHooks {
-    private enum Path { PAGE, UNLOCK, MAXIMIZE }
+    private static final float MAXIMIZE_START_SCALE = 0.85f;
+    private static final float MAXIMIZE_SCALE_RANGE = 0.14f;
     private static final long TRANSITION_LIMIT_MS = 1800L;
+
+    private enum Path { PAGE, UNLOCK, MAXIMIZE }
+
     private static volatile WorkspaceTaskCornerHooks installed;
 
     private static final class Mark {
@@ -262,9 +266,9 @@ final class WorkspaceTaskCornerHooks {
         if (mark.path == Path.MAXIMIZE) {
             mark.radiusMethod = (Method) call.method;
             mark.radiusArguments = call.args.clone();
-            scaleRadii(mark.radiusArguments, 1f);
+            CornerRadii.scaleRadii(mark.radiusArguments, 1f);
         }
-        if (mark.factor != 1f) scaleRadii(call.args, mark.factor);
+        if (mark.factor != 1f) CornerRadii.scaleRadii(call.args, mark.factor);
     }
 
     private Mark findUnlockLeash(Object surface) {
@@ -283,27 +287,15 @@ final class WorkspaceTaskCornerHooks {
         Mark mark = current(call.args[0]);
         if (mark == null || mark.path != Path.MAXIMIZE) return;
         if (!Float.isFinite(scale) || scale <= 0f) return;
-        float t = Math.max(0f, Math.min(1f, (scale - .85f) / .14f));
+        float t = Math.max(0f, Math.min(1f, (scale - MAXIMIZE_START_SCALE) / MAXIMIZE_SCALE_RANGE));
         float factor = 1f - t * t * (3f - 2f * t);
         if (mark.factor == factor) return;
         mark.factor = factor;
         if (mark.radiusMethod != null) {
             Object[] args = mark.radiusArguments.clone();
             args[0] = call.args[0];
-            scaleRadii(args, factor);
+            CornerRadii.scaleRadii(args, factor);
             XposedBridge.invokeOriginalMethod(mark.radiusMethod, call.thisObject, args);
-        }
-    }
-
-    private static void scaleRadii(Object[] args, float factor) {
-        for (int i = 1; i < args.length; i++) {
-            if (args[i] instanceof Float radius && radius >= 0f) {
-                args[i] = radius * factor;
-            } else if (args[i] instanceof float[] source) {
-                float[] radii = source.clone();
-                for (int j = 0; j < radii.length; j++) if (radii[j] >= 0f) radii[j] *= factor;
-                args[i] = radii;
-            }
         }
     }
 

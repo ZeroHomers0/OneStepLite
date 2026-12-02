@@ -34,6 +34,7 @@ apps/share/drag -> systemserver/platform/drag
 apps/share/drag -> systemui/statusbar
 apps/share/drag -> workspace
 apps/share/extract -> apps/share/content
+apps/share/extract -> contract
 apps/share/extract -> core
 apps/share/extract -> framework
 apps/share/extract -> framework/platform
@@ -85,6 +86,7 @@ framework/platform -> policy
 framework/platform -> safety
 icons -> workspace
 launcher/recents -> framework/platform
+logging/platform -> contract
 logging/platform -> core
 logging/platform -> framework/platform
 logging/platform -> logging
@@ -100,6 +102,7 @@ systemserver -> policy
 systemserver -> systemserver/platform/window
 systemserver -> systemserver/platform/zoom
 systemserver -> xposed
+systemserver/platform -> contract
 systemserver/platform -> core
 systemserver/platform -> framework/platform
 systemserver/platform -> launcher/recents
@@ -165,6 +168,7 @@ systemserver/zoom -> policy
 systemserver/zoom -> systemserver/platform/window
 systemserver/zoom -> systemserver/platform/zoom
 systemui -> config
+systemui -> contract
 systemui -> core
 systemui -> display/side
 systemui -> display/swap
@@ -187,6 +191,7 @@ systemui -> task
 systemui -> task/platform
 systemui -> workspace
 systemui -> xposed
+systemui/diagnostics -> core
 systemui/diagnostics -> logging/platform
 systemui/diagnostics -> safety
 systemui/diagnostics -> systemui

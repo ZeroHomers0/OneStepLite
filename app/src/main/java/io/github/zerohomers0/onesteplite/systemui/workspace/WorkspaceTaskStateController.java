@@ -1,5 +1,9 @@
 package io.github.zerohomers0.onesteplite;
 
+import static io.github.zerohomers0.onesteplite.FullscreenRotationPolicy.WINDOWING_MODE_FREEFORM;
+import static io.github.zerohomers0.onesteplite.FullscreenRotationPolicy.WINDOWING_MODE_FULLSCREEN;
+import static io.github.zerohomers0.onesteplite.FullscreenRotationPolicy.WINDOWING_MODE_MULTI_WINDOW;
+
 import android.content.ComponentName;
 import android.graphics.Rect;
 import android.os.SystemClock;
@@ -129,11 +133,11 @@ final class WorkspaceTaskStateController {
             if (slot.promoting || slot.parked || slot.retiredTaskId == taskId) return;
             Object token = XposedHelpers.getObjectField(info, "token");
             if (slot.sideRow >= 0 && taskId == slot.taskId && token != null
-                    && token.equals(slot.taskToken) && windowModeOf(info) == 1) {
+                    && token.equals(slot.taskToken) && windowModeOf(info) == WINDOWING_MODE_FULLSCREEN) {
                 // A fullscreen callback can still be queued when the collect transaction
                 // has already given the same task back to this TaskView.
                 Object current = currentOrganizedTaskInfo(slot, taskId, token);
-                if (windowModeOf(current) == 6) info = current;
+                if (windowModeOf(current) == WINDOWING_MODE_MULTI_WINDOW) info = current;
             }
             boolean visible = XposedHelpers.getBooleanField(info, "isVisible");
             boolean running = XposedHelpers.getBooleanField(info, "isRunning");
@@ -141,18 +145,19 @@ final class WorkspaceTaskStateController {
             try { focused = XposedHelpers.getBooleanField(info, "isFocused"); }
             catch (Throwable ignored) { /* Some OEM callbacks omit focus. */ }
             int mode = windowModeOf(info);
-            if (host.retainedOnExit && (host.scene == WorkspaceHost.SUSPENDING || host.scene == WorkspaceHost.SUSPENDED) && running && mode == 1
+            if (host.retainedOnExit && (host.scene == WorkspaceHost.SUSPENDING || host.scene == WorkspaceHost.SUSPENDED)
+                    && running && mode == WINDOWING_MODE_FULLSCREEN
                     && slot.occupied && taskId == slot.taskId && token != null
                     && token.equals(slot.taskToken)) {
                 if (host.scene == WorkspaceHost.SUSPENDED) host.exits.releaseRetainedTaskToMain(slot, true);
                 return;
             }
-            if(slotIndex==SLOT_TOP && mode==1 && slot.occupied && taskId==slot.taskId
-                    && token!=null && token.equals(slot.taskToken)) {
+            if (slotIndex == SLOT_TOP && mode == WINDOWING_MODE_FULLSCREEN && slot.occupied && taskId == slot.taskId
+                    && token != null && token.equals(slot.taskToken)) {
                 if (running && visible) host.exits.finishExternalTopLaunch(slot);
                 return;
             }
-            if (slotIndex > SLOT_MAIN && mode == 5 && slot.occupied
+            if (slotIndex > SLOT_MAIN && mode == WINDOWING_MODE_FREEFORM && slot.occupied
                     && taskId == slot.taskId && token != null && token.equals(slot.taskToken)) {
                 releaseNativeFreeformSide(slot, taskId, token);
                 return;
@@ -175,9 +180,9 @@ final class WorkspaceTaskStateController {
             slot.taskVisible = visible;
             host.sideActions.onVisibility(slot, visible);
             slot.windowMode = mode;
-            if(slotIndex==SLOT_TOP && running && mode==6)TopNativeCaption.refresh();
+            if (slotIndex == SLOT_TOP && running && mode == WINDOWING_MODE_MULTI_WINDOW) TopNativeCaption.refresh();
             if (!running && changed) host.cells.requestCompaction();
-            if (slotIndex > SLOT_MAIN && mode == 6) {
+            if (slotIndex > SLOT_MAIN && mode == WINDOWING_MODE_MULTI_WINDOW) {
                 slot.modeAdmissionPending = false;
                 slot.modeRepairAttempts = 0;
             }
@@ -206,24 +211,28 @@ final class WorkspaceTaskStateController {
             } else if (running && focusChanged) {
                 host.scales.refreshFrameRateHint(slot);
             }
-            if (running && slotIndex > SLOT_MAIN && mode == 6 && surfaceGeometryChanged) {
+            if (running && slotIndex > SLOT_MAIN && mode == WINDOWING_MODE_MULTI_WINDOW && surfaceGeometryChanged) {
                 host.scheduleSideSurfaceRestore(slot, taskId, token, slot.taskEpoch, host.sceneEpoch);
             }
             if (running && !visible) host.retainedSurfaces.scheduleSideVisibilityRepair(slot);
-            if (running && mode == 1 && slotIndex > SLOT_MAIN
-                    && !slot.promoting && !slot.launching && !slot.parked) {
-                if (slot.modeAdmissionPending) {
-                    if (SystemClock.uptimeMillis() >= slot.modeGuardUntil)
-                        repairSideWindowMode(slot, taskId);
-                    else scheduleSideModeResolution(slot, taskId);
-                } else promoteExternalLaunch(slot);
-            } else if (slot.pendingSidePromotion != null
-                    && !slot.pendingSidePromotion.desktopLaunch && mode != 1) {
-                slot.pendingSidePromotion = null;
-            }
+            reconcileFullscreenSide(slot, slotIndex, taskId, running, mode);
             if (changed) host.publishDesktopSideTasks();
         } catch (Throwable t) {
             WorkspaceHost.log("onTaskInfo slot=" + slotIndex + " failed: " + t);
+        }
+    }
+
+    private void reconcileFullscreenSide(Slot slot, int slotIndex, int taskId, boolean running, int mode) {
+        if (running && mode == WINDOWING_MODE_FULLSCREEN && slotIndex > SLOT_MAIN
+                && !slot.promoting && !slot.launching && !slot.parked) {
+            if (slot.modeAdmissionPending) {
+                if (SystemClock.uptimeMillis() >= slot.modeGuardUntil)
+                    repairSideWindowMode(slot, taskId);
+                else scheduleSideModeResolution(slot, taskId);
+            } else promoteExternalLaunch(slot);
+        } else if (slot.pendingSidePromotion != null
+                && !slot.pendingSidePromotion.desktopLaunch && mode != WINDOWING_MODE_FULLSCREEN) {
+            slot.pendingSidePromotion = null;
         }
     }
 

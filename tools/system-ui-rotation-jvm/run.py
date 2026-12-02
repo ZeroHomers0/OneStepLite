@@ -176,9 +176,18 @@ public class SystemUiRotationRegression {
 }''',encoding='utf8')
 area=OUT/'com/android/server/wm/DisplayArea.java';area.parent.mkdir(parents=True,exist_ok=True)
 area.write_text('''package com.android.server.wm;public class DisplayArea {public static class Tokens extends io.github.zerohomers0.onesteplite.SystemUiRotationRegression.Node {public Tokens(Object display){super(display,null);}}}''',encoding='utf8')
+compat=test.with_name('ShellCompat.java')
+compat.write_text("""package io.github.zerohomers0.onesteplite;
+class ShellCompat {
+    static boolean hasMethod(Class<?> type, String name, int count) {
+        for (var method : type.getMethods())
+            if (method.getName().equals(name) && method.getParameterCount() == count) return true;
+        return false;
+    }
+}""",encoding='utf8')
 source=package_dir(ROOT)/'SystemUiRotation.java'
 rect=ROOT/'tools/test-stubs/android/graphics/Rect.java'
 extra=[package_dir(ROOT)/f"{n}.java" for n in
        ["ZoomChannelState","ZoomCommand","ZoomAnimCommand","Packages"]]
-subprocess.run([str(JDK/'javac.exe'),'-encoding','UTF-8','--release','17','-d',str(OUT),str(fake),str(rect),str(test),str(area),str(source),str(package_dir(ROOT)/'ImePolicy.java'),str(package_dir(ROOT)/'SideRoleChange.java'),str(package_dir(ROOT)/'WindowTypes.java'),*map(str,extra)],check=True)
+subprocess.run([str(JDK/'javac.exe'),'-encoding','UTF-8','--release','17','-d',str(OUT),str(fake),str(rect),str(test),str(area),str(source),str(compat),str(package_dir(ROOT)/"ImeWindow.java"),str(package_dir(ROOT)/'ImePolicy.java'),str(package_dir(ROOT)/'SideRoleChange.java'),str(package_dir(ROOT)/'WindowTypes.java'),*map(str,extra)],check=True)
 subprocess.run([str(JDK/'java.exe'),'-cp',str(OUT),'io.github.zerohomers0.onesteplite.SystemUiRotationRegression'],check=True)

@@ -1,5 +1,6 @@
 package io.github.zerohomers0.onesteplite;
 
+import android.content.Context;
 import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
@@ -8,38 +9,23 @@ import java.util.function.Consumer;
 
 /** Developer-only broadcast console; capability checks stay in the host entry. */
 final class DebugConsole {
+    private static final String EXTRA_GESTURE_SPY = "gestureSpy";
+    private static final long DEBUG_ACTION_DELAY_MS = 1500L;
+
     private DebugConsole() {}
 
-    static void handle(android.content.Intent intent, android.content.Context context,
-            Object factory, java.util.concurrent.Executor executor, Object transitions,
-            java.util.function.Consumer<String> log) {
+    static void handle(Intent intent, Context context, Object factory, Executor executor,
+            Object transitions, Consumer<String> log) {
         if (context == null) return;
 
         if (intent.getBooleanExtra("stopInputTrace", false)) {
             InputTrace.stop();
-            if (context != null) context.sendBroadcast(new Intent(InputTrace.ACTION)
-                    .setPackage("android").putExtra("stopInputTrace", true));
+            context.sendBroadcast(new Intent(InputTrace.ACTION)
+                    .setPackage(Packages.SYSTEM_SERVER).putExtra("stopInputTrace", true));
             return;
         }
         if (!EntryGuard.canOpen(context)) return;
-        if (intent.hasExtra("gestureSpy")) {
-            boolean enabled = intent.getBooleanExtra("gestureSpy", true);
-            HotZoneGesture.setDebugSuspended(!enabled);
-            log.accept("broadcast DEBUG gestureSpy=" + enabled
-                    + " attached=" + HotZoneGesture.isAttached());
-            return;
-        }
-        if (intent.hasExtra("legacyBottomSign")) {
-            HotZoneGesture.completeBottomReplay(intent.getIntExtra("legacyBottomSign", 0),
-                    intent.getLongExtra("legacyBottomDown", -1),
-                    intent.getLongExtra("legacyBottomTime", -1));
-            return;
-        }
-        if (intent.getBooleanExtra("traceInput", false)) {
-            InputTrace.arm(context, false, context.getClassLoader());
-            context.sendBroadcast(new Intent(InputTrace.ACTION).setPackage("android"));
-            return;
-        }
+        if (handleInputCommand(intent, context, log)) return;
         if (intent.getBooleanExtra("traceNextSwap", false)) {
             WorkspaceHost.debugTraceNextSwap();
             return;
@@ -70,7 +56,7 @@ final class DebugConsole {
             WorkspaceHost.toggleOrStartIfNeeded(context, executor, factory,
                     transitions);
             new Handler(Looper.getMainLooper()).postDelayed(
-                    () -> WorkspaceHost.debugLeashAnim(animSlot, duration, animPkg), 1500L);
+                    () -> WorkspaceHost.debugLeashAnim(animSlot, duration, animPkg), DEBUG_ACTION_DELAY_MS);
             return;
         }
         if (intent.hasExtra("mirrorTask") || intent.getBooleanExtra("mirror", false)) {
@@ -92,7 +78,7 @@ final class DebugConsole {
             WorkspaceHost.toggleOrStartIfNeeded(context, executor, factory,
                     transitions);
             new Handler(Looper.getMainLooper()).postDelayed(
-                    () -> WorkspaceHost.debugMirror(task, x, y, w, h, hold, hideMode), 1500L);
+                    () -> WorkspaceHost.debugMirror(task, x, y, w, h, hold, hideMode), DEBUG_ACTION_DELAY_MS);
             return;
         }
         log.accept("broadcast DEBUG slot=" + slot + " pkg=" + pkg + " swap=" + swap);
@@ -113,6 +99,28 @@ final class DebugConsole {
                     WorkspaceHost.debugLaunch(slot, pkg);
                 }
             }
-        }, 1500L);
+        }, DEBUG_ACTION_DELAY_MS);
+    }
+
+    private static boolean handleInputCommand(Intent intent, Context context, Consumer<String> log) {
+        if (intent.hasExtra(EXTRA_GESTURE_SPY)) {
+            boolean enabled = intent.getBooleanExtra(EXTRA_GESTURE_SPY, true);
+            HotZoneGesture.setDebugSuspended(!enabled);
+            log.accept("broadcast DEBUG gestureSpy=" + enabled
+                    + " attached=" + HotZoneGesture.isAttached());
+            return true;
+        }
+        if (intent.hasExtra("legacyBottomSign")) {
+            HotZoneGesture.completeBottomReplay(intent.getIntExtra("legacyBottomSign", 0),
+                    intent.getLongExtra("legacyBottomDown", -1),
+                    intent.getLongExtra("legacyBottomTime", -1));
+            return true;
+        }
+        if (intent.getBooleanExtra("traceInput", false)) {
+            InputTrace.arm(context, false, context.getClassLoader());
+            context.sendBroadcast(new Intent(InputTrace.ACTION).setPackage(Packages.SYSTEM_SERVER));
+            return true;
+        }
+        return false;
     }
 }

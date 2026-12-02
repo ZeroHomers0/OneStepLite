@@ -27,7 +27,6 @@ import de.robv.android.xposed.XposedHelpers;
 public final class WorkspaceHost {
     static final String LANDSCAPE_MODE_ACTION = Actions.LANDSCAPE_MODE;
 
-    private static final String TAG = Tags.PROBE;
     static final int SLOT_MAIN = 0;
     int CELL_SLOT_COUNT = 1 + WorkspaceLayout.CELL_COUNT;
     static final int SLOT_TOP = 1 + WorkspaceLayout.MAX_CELL_COUNT;

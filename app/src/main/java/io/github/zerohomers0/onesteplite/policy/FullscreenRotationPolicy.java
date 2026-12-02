@@ -23,6 +23,7 @@ final class FullscreenRotationPolicy {
     private static final int ORIENTATION_LOCKED = 14;
     static final int WINDOWING_MODE_FULLSCREEN = 1;
     static final int WINDOWING_MODE_FREEFORM = 5;
+    static final int WINDOWING_MODE_MULTI_WINDOW = 6;
 
     private FullscreenRotationPolicy() {}
 

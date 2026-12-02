@@ -66,8 +66,7 @@ final class SystemUiRotation {
             Object attrs = XposedHelpers.getObjectField(window, "mAttrs");
             int type = XposedHelpers.getIntField(attrs, "type");
             if (mainState != null && (type == 2011 || type == 2012)) {
-                Object target = XposedHelpers.callMethod(display, "getImeInputTarget");
-                Object targetWindow = target == null ? null : XposedHelpers.callMethod(target, "getWindowState");
+                Object targetWindow = ImeWindow.inputTarget(display);
                 Object task = targetWindow == null ? null : XposedHelpers.callMethod(targetWindow, "getTask");
                 if (task != null && !Integer.valueOf(1).equals(XposedHelpers.callMethod(task, "getWindowingMode")))
                     mainState = null;
@@ -116,9 +115,7 @@ final class SystemUiRotation {
         if (token == null) return null;
         updating = true;
         try {
-            Object inputTarget = XposedHelpers.callMethod(display, "getImeInputTarget");
-            Object targetWindow = inputTarget == null ? null
-                    : XposedHelpers.callMethod(inputTarget, "getWindowState");
+            Object targetWindow = ImeWindow.inputTarget(display);
             Object activity = targetWindow == null ? null
                     : XposedHelpers.getObjectField(targetWindow, "mActivityRecord");
             Object activityState = activity == null ? null : state(activity);

@@ -13,5 +13,10 @@ final class ImeWindow {
             throw new IllegalStateException("IME window belongs to another display");
         return window;
     }
+    static Object inputTarget(Object display) {
+        Object target = XposedHelpers.callMethod(display, "getImeInputTarget");
+        return target == null ? null : XposedHelpers.callMethod(target, "getWindowState");
+    }
+
     private ImeWindow() {}
 }

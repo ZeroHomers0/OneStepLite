@@ -6,6 +6,8 @@ import de.robv.android.xposed.XposedHelpers;
 
 /** Publish viewport, magnification and parent together on native input-target changes. */
 final class ImeTargetRefresh {
+    private static final int DISPLAY_LAYER = 0;
+
     private static volatile boolean fullWidthKeyboard;
     private boolean updating;
 
@@ -31,8 +33,7 @@ final class ImeTargetRefresh {
         if (!fullWidthKeyboard || !TopRotation.phone(display)
                 || XposedHelpers.getIntField(XposedHelpers.callMethod(display, "getConfiguration"),
                         "orientation") != 1) return false;
-        Object target = XposedHelpers.callMethod(display, "getImeInputTarget");
-        Object window = target == null ? null : XposedHelpers.callMethod(target, "getWindowState");
+        Object window = ImeWindow.inputTarget(display);
         if (window == null || XposedHelpers.callMethod(window, "getDisplayContent") != display)
             return false;
         Object activity = XposedHelpers.getObjectField(window, "mActivityRecord");
@@ -60,9 +61,9 @@ final class ImeTargetRefresh {
         if (!validSurface(surface)) return false;
         // The IME placeholder is above the magnification area in the display hierarchy.
         // A relative layer anchored to the focused app would put the keyboard back below the host.
-        XposedHelpers.callMethod(transaction, "setLayer", surface, 0);
+        XposedHelpers.callMethod(transaction, "setLayer", surface, DISPLAY_LAYER);
         XposedHelpers.setObjectField(container, "mLastRelativeToLayer", null);
-        XposedHelpers.setIntField(container, "mLastLayer", 0);
+        XposedHelpers.setIntField(container, "mLastLayer", DISPLAY_LAYER);
         return true;
     }
 

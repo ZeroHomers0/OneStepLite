@@ -61,8 +61,7 @@ final class ImeViewport {
         int height = XposedHelpers.getIntField(info, "logicalHeight");
         int density = XposedHelpers.getIntField(info, "logicalDensityDpi");
         if (width <= height || density <= 0 || height * 160f / density < 600f) return null;
-        Object input = XposedHelpers.callMethod(display, "getImeInputTarget");
-        Object window = input == null ? null : XposedHelpers.callMethod(input, "getWindowState");
+        Object window = ImeWindow.inputTarget(display);
         if (!ImePolicy.isFocusedTopWindow(window, display, lease)) return null;
         Object container = XposedHelpers.getObjectField(display, "mImeContainer");
         if (Boolean.TRUE.equals(XposedHelpers.callMethod(container, "isOrganized"))) return null;

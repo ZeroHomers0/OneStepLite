@@ -2,7 +2,6 @@ package io.github.zerohomers0.onesteplite;
 
 import android.graphics.Rect;
 import android.os.Looper;
-import android.os.SystemClock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;

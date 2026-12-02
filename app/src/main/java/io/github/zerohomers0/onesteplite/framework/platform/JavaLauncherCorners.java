@@ -11,6 +11,8 @@ import de.robv.android.xposed.XposedHelpers;
 
 /** Adapts the Java launcher's fullscreen task animation transactions. */
 final class JavaLauncherCorners {
+    private static final float MAXIMIZE_START_SCALE = 0.74f;
+    private static final float MAXIMIZE_SCALE_RANGE = 0.25f;
     private record Viewport(int width, int height) {}
     private static final class Frame {
         float factor = 1f;
@@ -94,13 +96,13 @@ final class JavaLauncherCorners {
         frame.method = (Method) call.method;
         frame.radius = call.args.clone();
         frame.radius[0] = null;
-        scaleRadii(frame.radius, 1f);
-        if (frame.factor != 1f) scaleRadii(call.args, frame.factor);
+        CornerRadii.scaleRadii(frame.radius, 1f);
+        if (frame.factor != 1f) CornerRadii.scaleRadii(call.args, frame.factor);
     }
 
     private void updateScale(XC_MethodHook.MethodHookParam call, float scale) throws Throwable {
         if (!Float.isFinite(scale) || scale <= 0f) return;
-        float progress = Math.max(0f, Math.min(1f, (scale - .74f) / .25f));
+        float progress = Math.max(0f, Math.min(1f, (scale - MAXIMIZE_START_SCALE) / MAXIMIZE_SCALE_RANGE));
         float factor = 1f - progress * progress * (3f - 2f * progress);
         Method method;
         Object[] radius;
@@ -112,7 +114,7 @@ final class JavaLauncherCorners {
             method = frame.method;
             radius = frame.radius.clone();
             radius[0] = call.args[0];
-            scaleRadii(radius, factor);
+            CornerRadii.scaleRadii(radius, factor);
         }
         XposedBridge.invokeOriginalMethod(method, call.thisObject, radius);
     }
@@ -121,17 +123,5 @@ final class JavaLauncherCorners {
         if (viewport == null || frames.isEmpty() || !(leash instanceof SurfaceControl surface)
                 || !surface.isValid()) return null;
         return frames.get((int) XposedHelpers.callMethod(surface, "getLayerId"));
-    }
-
-    private static void scaleRadii(Object[] args, float factor) {
-        for (int i = 1; i < args.length; i++) {
-            if (args[i] instanceof Float value && value >= 0f) {
-                args[i] = value * factor;
-            } else if (args[i] instanceof float[] source) {
-                float[] radii = source.clone();
-                for (int j = 0; j < radii.length; j++) if (radii[j] >= 0f) radii[j] *= factor;
-                args[i] = radii;
-            }
-        }
     }
 }
