@@ -24,6 +24,9 @@ final class ImeTargetRefresh {
             ShellCompat.call(display, "reapplyMagnificationSpec",
                     XposedHelpers.callMethod(display, "getPendingTransaction"));
             XposedHelpers.callMethod(display, "assignWindowLayers", false);
+            Object target = ImeWindow.inputTarget(display);
+            if (target != null && XposedHelpers.callMethod(target, "getDisplayContent") == display)
+                XposedHelpers.callMethod(target, "notifyInsetsChanged");
         } catch (Throwable error) {
             log.accept("workspace keyboard setting refresh unavailable: " + error);
         }

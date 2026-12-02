@@ -149,6 +149,8 @@ final class SystemServerHooks {
         installNativeFreeformCoexistence(cl);
         rotations.installFixedMainRotationHooks(cl);
         installMainSystemUiRotation(cl);
+        FullWidthImeInsetsHooks.install(cl, () -> sZoomed ? sDisplayContent : null,
+                () -> sZoomScale, () -> sZoomOffset, HostEntry::log);
         rotations.installFixedMainTouchableCropHook(cl);
         installSideSystemBarPolicy(cl);
         installWorkspaceFocus(cl);
