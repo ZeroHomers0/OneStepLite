@@ -73,6 +73,10 @@ public class ModalLayersRegression {
   modal.mSession.mUid=1000;modal.mOwnerUid=2000;check(!WindowIdentity.ownsShareReceiver(modal),"receiver title cannot override package ownership");
   modal.mOwnerUid=1000;modal.mAttrs.type=2038;modal.mAttrs.title="WorkspaceHost";
   check(WindowIdentity.ownsShareReceiver(modal),"authenticated workspace host accepts forwarded drops");
+  modal.mAttrs.title="TransitionInput";
+  check(WindowIdentity.ownsShareReceiver(modal),"authenticated transition input accepts a drop from the SystemUI content panel");
+  modal.mSession.mUid=2000;
+  check(!WindowIdentity.ownsShareReceiver(modal),"transition input title cannot override session ownership");
   System.out.println("Modal screenshot layering checks="+checks+" passed (WM doubles; visual/input acceptance pending)");
  }
 }'''

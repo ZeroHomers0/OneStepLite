@@ -15,7 +15,7 @@ final class WindowIdentity {
             Object display=XposedHelpers.callMethod(window,"getDisplayContent");
             WindowManager.LayoutParams attrs=(WindowManager.LayoutParams)XposedHelpers.getObjectField(window,"mAttrs");
             if(SHARE_RECEIVER_TITLE.contentEquals(attrs.getTitle()))return ownsPicker(window,display);
-            return ownsHost(window,display);
+            return ownsDropRelay(window,display);
         }catch(RuntimeException unavailable){return false;}
     }
 
