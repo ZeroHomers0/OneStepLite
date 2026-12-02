@@ -1,5 +1,6 @@
 package io.github.zerohomers0.onesteplite;
 
+import android.os.Build;
 import android.view.MotionEvent;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
@@ -15,48 +16,6 @@ final class NativeFreeformCoordinates {
                     "com.android.wm.shell.multitasking.miuifreeform.MiuiFreeformModeTouchState", cl);
             Class<?> velocity = XposedHelpers.findClass(
                     "com.android.wm.shell.multitasking.common.MultiTaskingVelocityMonitor", cl);
-            Class<?> handler = XposedHelpers.findClass(
-                    "com.android.wm.shell.multitasking.miuifreeform.MiuiFreeformModeGestureHandler", cl);
-            XposedBridge.hookAllMethods(handler, "handleMotionEvents", new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam p) {
-                    if (p.args.length < 1 || !(p.args[0] instanceof MotionEvent original)
-                            || !Integer.valueOf(0).equals(XposedHelpers.callMethod(original, "getDisplayId"))
-                            || !original.isFromSource(android.view.InputDevice.SOURCE_TOUCHSCREEN)) return;
-                    if (original.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                        handlerTransform.remove();
-                        float[] active = WorkspaceWindowLayout.activeMainTransform();
-                        android.graphics.Rect main = WorkspaceWindowLayout.activeMainBounds();
-                        if (active != null && active.length == 3 && main != null
-                                && active[0] > 0f && active[0] < 1f
-                                && main.contains((int) original.getRawX(), (int) original.getRawY()))
-                            handlerTransform.set(active);
-                    }
-                    float[] transform = handlerTransform.get();
-                    if (transform == null || transform.length != 3
-                            || !Float.isFinite(transform[0]) || transform[0] <= 0f || transform[0] >= 1f
-                            || !Float.isFinite(transform[1]) || !Float.isFinite(transform[2])) return;
-                    MotionEvent mapped = MotionEvent.obtain(original);
-                    mapped.offsetLocation(-transform[2], -transform[1]);
-                    XposedHelpers.callMethod(mapped, "scale", 1f / transform[0]);
-                    p.args[0] = mapped;
-                    p.setObjectExtra("onestepliteMappedFreeformEvent", mapped);
-                    if (original.getActionMasked() == MotionEvent.ACTION_DOWN)
-                        XposedBridge.log("OneStepLiteProbe: native freeform handler mapped raw="
-                                + original.getRawX() + "," + original.getRawY() + " to="
-                                + mapped.getX() + "," + mapped.getY() + "/" + mapped.getRawX()
-                                + "," + mapped.getRawY());
-                }
-
-                @Override protected void afterHookedMethod(MethodHookParam p) {
-                    Object mapped = p.getObjectExtra("onestepliteMappedFreeformEvent");
-                    if (mapped instanceof MotionEvent event) {
-                        int action = event.getActionMasked();
-                        event.recycle();
-                        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)
-                            handlerTransform.remove();
-                    }
-                }
-            });
             XposedHelpers.findAndHookMethod(velocity, "update", float[].class, new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
                     MotionEvent event = velocityEvent.get();
@@ -92,5 +51,57 @@ final class NativeFreeformCoordinates {
         } catch (Throwable error) {
             XposedBridge.log("OneStepLiteProbe: native freeform velocity mapping unavailable: " + error);
         }
+        // HyperOS 2 requires the physical-to-logical mapping for the scaled main pane.
+        if (Build.VERSION.INCREMENTAL.startsWith("OS2.")) {
+            try {
+                installPhysicalHandlerMapping(cl);
+            } catch (Throwable error) {
+                XposedBridge.log("OneStepLiteProbe: native freeform handler mapping unavailable: " + error);
+            }
+        }
+    }
+
+    private static void installPhysicalHandlerMapping(ClassLoader cl) {
+        Class<?> handler = XposedHelpers.findClass(
+                "com.android.wm.shell.multitasking.miuifreeform.MiuiFreeformModeGestureHandler", cl);
+        XposedBridge.hookAllMethods(handler, "handleMotionEvents", new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                if (p.args.length < 1 || !(p.args[0] instanceof MotionEvent original)
+                        || !Integer.valueOf(0).equals(XposedHelpers.callMethod(original, "getDisplayId"))
+                        || !original.isFromSource(android.view.InputDevice.SOURCE_TOUCHSCREEN)) return;
+                if (original.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    handlerTransform.remove();
+                    float[] active = WorkspaceWindowLayout.activeMainTransform();
+                    android.graphics.Rect main = WorkspaceWindowLayout.activeMainBounds();
+                    if (active != null && active.length == 3 && main != null
+                            && active[0] > 0f && active[0] < 1f
+                            && main.contains((int) original.getRawX(), (int) original.getRawY()))
+                        handlerTransform.set(active);
+                }
+                float[] transform = handlerTransform.get();
+                if (transform == null || transform.length != 3
+                        || !Float.isFinite(transform[0]) || transform[0] <= 0f || transform[0] >= 1f
+                        || !Float.isFinite(transform[1]) || !Float.isFinite(transform[2])) return;
+                MotionEvent mapped = MotionEvent.obtain(original);
+                mapped.offsetLocation(-transform[2], -transform[1]);
+                XposedHelpers.callMethod(mapped, "scale", 1f / transform[0]);
+                p.args[0] = mapped;
+                p.setObjectExtra("onestepliteMappedFreeformEvent", mapped);
+                if (original.getActionMasked() == MotionEvent.ACTION_DOWN)
+                    XposedBridge.log("OneStepLiteProbe: native freeform handler mapped raw="
+                            + original.getRawX() + "," + original.getRawY() + " to="
+                            + mapped.getX() + "," + mapped.getY() + "/" + mapped.getRawX()
+                            + "," + mapped.getRawY());
+            }
+            @Override protected void afterHookedMethod(MethodHookParam p) {
+                Object mapped = p.getObjectExtra("onestepliteMappedFreeformEvent");
+                if (mapped instanceof MotionEvent event) {
+                    int action = event.getActionMasked();
+                    event.recycle();
+                    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)
+                        handlerTransform.remove();
+                }
+            }
+        });
     }
 }

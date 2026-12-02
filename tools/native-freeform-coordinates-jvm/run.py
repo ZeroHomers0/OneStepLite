@@ -7,6 +7,8 @@ import subprocess, tempfile
 root = Path(__file__).resolve().parents[2]
 jdk = Path(os.environ["ONESTEPLITE_JAVA_BIN"])
 sources = {
+'android/os/Build.java': '''package android.os;
+public class Build { public static class VERSION { public static String INCREMENTAL; } }''',
 'android/graphics/Rect.java': '''package android.graphics;
 public class Rect {
  public int left,top,right,bottom;
@@ -85,10 +87,13 @@ public class NativeFreeformCoordinatesTest {
   float[] a=(float[])p.args[0];if(a[0]!=x||a[1]!=y)throw new AssertionError("velocity space or scope leaked");checks++;
  }
  public static void main(String[] args)throws Throwable{
-  NativeFreeformCoordinates.install(NativeFreeformCoordinatesTest.class.getClassLoader());
+  ClassLoader loader=NativeFreeformCoordinatesTest.class.getClassLoader();
+  android.os.Build.VERSION.INCREMENTAL="OS3.0.1.0";
+  NativeFreeformCoordinates.install(loader);
+  check(!XposedBridge.hooks.containsKey(key(FakeHandler.class,"handleMotionEvents")),
+      "non-HyperOS 2 ROM had its handler coordinates remapped");
   touch=XposedBridge.hooks.get(key(FakeTouchState.class,"handleMotionEvents"));
   velocity=XposedBridge.hooks.get(key(FakeVelocity.class,"update"));
-  handler=XposedBridge.hooks.get(key(FakeHandler.class,"handleMotionEvents"));
   sample(747,771);
   MotionEvent e=new MotionEvent(1000,200,747,771,0);
   MethodHookParam outer=new MethodHookParam(e,new Object(),new Object());touch.before(outer);
@@ -103,6 +108,10 @@ public class NativeFreeformCoordinatesTest {
   check(((float[])wide.args[0])[0]==1,"unrelated velocity sample modified");
   touch.after(outer);sample(747,771);
 
+  android.os.Build.VERSION.INCREMENTAL="OS2.0.1.0";
+  NativeFreeformCoordinates.install(loader);
+  handler=XposedBridge.hooks.get(key(FakeHandler.class,"handleMotionEvents"));
+  check(handler!=null,"HyperOS 2 ROM lost its handler coordinate mapping");
   WorkspaceWindowLayout.transform=new float[]{.5f,100f,50f};WorkspaceWindowLayout.bounds=new android.graphics.Rect(0,0,1000,1000);
   MotionEvent physical=new MotionEvent(300,200,300,200,0);physical.action=MotionEvent.ACTION_DOWN;
   MethodHookParam mapped=new MethodHookParam(physical,new Object());
