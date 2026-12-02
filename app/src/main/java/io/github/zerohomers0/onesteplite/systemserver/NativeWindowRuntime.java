@@ -30,6 +30,10 @@ final class NativeWindowRuntime {
                     if (inactive) return;
                     try { layerWorkspaceWithNativeFreeforms(p.thisObject, p.args[0]); }
                     catch (Throwable error) { log("native freeform layering skipped: " + error); }
+                    if (sZoomed && !p.hasThrowable()) {
+                        try { ImeTargetRefresh.usePlainDisplayLayer(p.thisObject, p.args[0]); }
+                        catch (Throwable error) { log("workspace IME layer unavailable: " + error); }
+                    }
                 }
             });
             log("native freeform inherits main zoom; workspace masks overflow outside main");

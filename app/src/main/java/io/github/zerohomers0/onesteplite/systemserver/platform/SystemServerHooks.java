@@ -330,22 +330,63 @@ final class SystemServerHooks {
         } catch (Throwable error) { log("main UI configuration publication unavailable: " + error); }
     }
 
+    private static void installImeDisplayParent(ClassLoader cl, Class<?> display) {
+        XposedHelpers.findAndHookMethod(display, "shouldImeAttachedToApp", new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam p) {
+                if (!sZoomed || p.thisObject != sDisplayContent || p.hasThrowable()) return;
+                try {
+                    if (ImeTargetRefresh.usesDisplayParent(p.thisObject)) {
+                        p.setResult(Boolean.FALSE);
+                        return;
+                    }
+                    if (ImeViewport.target(p.thisObject,
+                            DesktopLaunchBridge::ownsTopTask) != null
+                            && Boolean.TRUE.equals(XposedHelpers.callMethod(
+                                    p.thisObject, "isImeControlledByApp"))) p.setResult(Boolean.TRUE);
+                } catch (Throwable error) { log("interactive native IME parent unavailable: " + error); }
+            }
+        });
+        HookGuard.install("workspace-ime-display-parent", cl, HostEntry::log, session -> {
+            session.hookMethod(display.getDeclaredMethod("computeImeParent"), new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam p) {
+                    if (!sZoomed || p.thisObject != sDisplayContent || p.hasThrowable()) return;
+                    try {
+                        if (!ImeTargetRefresh.usesDisplayParent(p.thisObject)) return;
+                        Object placeholder = XposedHelpers.getObjectField(p.thisObject, "mImePlaceholder");
+                        if (placeholder instanceof android.view.SurfaceControl surface && surface.isValid())
+                            p.setResult(surface);
+                    } catch (NoSuchFieldError ignored) {
+                        // Native computeImeParent handles ROMs without an IME placeholder.
+                    } catch (Throwable error) {
+                        log("workspace IME placeholder unavailable: " + error);
+                    }
+                }
+            });
+        });
+        installImeLayering(cl, display);
+    }
+
+    private static void installImeLayering(ClassLoader cl, Class<?> display) {
+        HookGuard.install("workspace-ime-layer", cl, HostEntry::log, session -> {
+            session.hookAllMethods(display, "assignRelativeLayerForIme", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam p) {
+                    if (!sZoomed || p.thisObject != sDisplayContent || p.args.length == 0
+                            || !(p.args[0] instanceof android.view.SurfaceControl.Transaction tx)) return;
+                    try {
+                        if (ImeTargetRefresh.usePlainDisplayLayer(p.thisObject, tx)) p.setResult(null);
+                    }
+                    catch (Throwable error) { log("workspace IME layer unavailable: " + error); }
+                }
+            });
+        });
+    }
+
     private void installMainSystemUiRotation(ClassLoader cl) {
         rotations.installTopSystemBarReturn(cl);
         try {
             sMainImeProcessConfiguration.install(cl);
             Class<?> display = XposedHelpers.findClass("com.android.server.wm.DisplayContent", cl);
-            XposedHelpers.findAndHookMethod(display, "shouldImeAttachedToApp", new XC_MethodHook() {
-                @Override protected void afterHookedMethod(MethodHookParam p) {
-                    if (!sZoomed || p.thisObject != sDisplayContent || p.hasThrowable()) return;
-                    try {
-                        if (ImeViewport.target(p.thisObject,
-                                DesktopLaunchBridge::ownsTopTask) != null
-                                && Boolean.TRUE.equals(XposedHelpers.callMethod(
-                                        p.thisObject, "isImeControlledByApp"))) p.setResult(Boolean.TRUE);
-                    } catch (Throwable error) { log("interactive native IME parent unavailable: " + error); }
-                }
-            });
+            installImeDisplayParent(cl, display);
             XposedBridge.hookAllMethods(display, "updateImeInputAndControlTarget", new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam p) {
                     if (!sZoomed || p.thisObject != sDisplayContent || p.hasThrowable()) return;

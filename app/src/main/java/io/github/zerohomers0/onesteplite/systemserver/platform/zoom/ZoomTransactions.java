@@ -64,12 +64,14 @@ final class ZoomTransactions {
         try {
             if (sZoomed) owner.beginFixedMainRotationLocked(dc);
             else owner.endFixedMainRotationLocked(dc);
+            if (previous != sZoomed) ImeTargetRefresh.refreshParent(dc, HostEntry::log);
             installZoomCommit(target,dc,commit);
             XposedHelpers.callMethod(dc, "applyMagnificationSpec", spec);
         } catch (Throwable error) {
             sZoomed = previous;
             sNativeLandscapeState = previousLandscapeState;
             if (!rotationWasActive) owner.endFixedMainRotationLocked(dc);
+            if (previous != (scale != 1f)) ImeTargetRefresh.refreshParent(dc, HostEntry::log);
             throw error;
         }
         sZoomScale = scale;

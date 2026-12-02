@@ -16,6 +16,7 @@ final class WorkspaceSettingsStore {
             HIDE_RECENTS = SettingsProtocol.KEY_HIDE_RECENTS, PARK_MAIN = SettingsProtocol.KEY_PARK_MAIN,
             DELETE_SHARED_IMAGES = SettingsProtocol.KEY_DELETE_SHARED_IMAGES;
     static final String DRAG_SHARE=SettingsProtocol.KEY_DRAG_SHARE;
+    static final String FULL_WIDTH_KEYBOARD = SettingsProtocol.KEY_FULL_WIDTH_KEYBOARD;
     static final String THEME=SettingsProtocol.KEY_THEME;
     static final String FOLLOW_TOP_BAR_SIDE=SettingsProtocol.KEY_FOLLOW_TOP_BAR_SIDE;
     private WorkspaceSettingsStore() {}
@@ -35,7 +36,8 @@ final class WorkspaceSettingsStore {
                 preferences.getBoolean(HIDE_RECENTS, false),
                 preferences.getBoolean(PARK_MAIN, false),preferences.getBoolean(DELETE_SHARED_IMAGES,false),preferences.getInt(THEME,0),
                 preferences.getBoolean(FOLLOW_TOP_BAR_SIDE,true),preferences.getBoolean(DRAG_SHARE,true),
-                preferences.getBoolean(TIME,true),preferences.getBoolean(DATE,true));
+                preferences.getBoolean(TIME,true),preferences.getBoolean(DATE,true),
+                preferences.getBoolean(FULL_WIDTH_KEYBOARD,false));
     }
 
     static boolean write(Context context, WorkspaceOptions options) {
@@ -47,6 +49,7 @@ final class WorkspaceSettingsStore {
                 .putInt(THEME,options.themeMode).putInt(SWAP, options.swapMode).putInt(ENTRY_GESTURE, options.entryGesture)
                 .putBoolean(FOLLOW_TOP_BAR_SIDE,options.followTopBarSide).putBoolean(DRAG_SHARE,options.dragShareEnabled)
                 .putBoolean(KEEP_ON_LOCK, options.keepOnLock)
+                .putBoolean(FULL_WIDTH_KEYBOARD, options.fullWidthKeyboard)
                 .putBoolean(SCROLL_SIDE_TASKS, options.scrollSideTasks)
                 .putInt(LANDSCAPE_VIDEO, options.landscapeVideo)
                 .putBoolean(HIDE_RECENTS, options.hideSideRecents)
@@ -54,12 +57,18 @@ final class WorkspaceSettingsStore {
         if (saved) {
             context.getContentResolver().notifyChange(URI, null);
             // A wakeup only: receivers reread the authenticated provider, never extras.
-            try {
-                context.sendBroadcast(new android.content.Intent(Actions.SETTINGS_CHANGED).setPackage(Packages.SYSTEM_UI).putExtra(WorkspaceContract.EXTRA_PROTOCOL_VERSION,ProtocolVersion.CURRENT),
-                        Actions.SETTINGS_WAKEUP_PERMISSION);
-            } catch(RuntimeException unavailable) { /* The provider observer remains the primary channel. */ }
+            wakeSettingsClient(context, Packages.SYSTEM_UI);
+            wakeSettingsClient(context, Packages.SYSTEM_SERVER);
         }
         return saved;
+    }
+
+    private static void wakeSettingsClient(Context context, String hostPackage) {
+        try {
+            context.sendBroadcast(new android.content.Intent(Actions.SETTINGS_CHANGED).setPackage(hostPackage)
+                            .putExtra(WorkspaceContract.EXTRA_PROTOCOL_VERSION,ProtocolVersion.CURRENT),
+                    Actions.SETTINGS_WAKEUP_PERMISSION);
+        } catch (RuntimeException unavailable) { /* The provider observer remains the primary channel. */ }
     }
 
     static Bundle bundle(WorkspaceOptions options) {
@@ -69,6 +78,7 @@ final class WorkspaceSettingsStore {
         result.putBoolean(TIME,options.showTime);result.putBoolean(DATE,options.showDate);result.putInt(SWAP, options.swapMode);
         result.putInt(ENTRY_GESTURE, options.entryGesture);
         result.putBoolean(KEEP_ON_LOCK, options.keepOnLock);
+        result.putBoolean(FULL_WIDTH_KEYBOARD, options.fullWidthKeyboard);
         result.putBoolean(SCROLL_SIDE_TASKS, options.scrollSideTasks);
         result.putInt(LANDSCAPE_VIDEO, options.landscapeVideo);
         result.putBoolean(HIDE_RECENTS, options.hideSideRecents);
@@ -90,6 +100,7 @@ final class WorkspaceSettingsStore {
                 bundle.getBoolean(HIDE_RECENTS, false),
                 bundle.getBoolean(PARK_MAIN, false),bundle.getBoolean(DELETE_SHARED_IMAGES,false),bundle.getInt(THEME,0),
                 bundle.getBoolean(FOLLOW_TOP_BAR_SIDE,true),bundle.getBoolean(DRAG_SHARE,true),
-                bundle.getBoolean(TIME,true),bundle.getBoolean(DATE,true));
+                bundle.getBoolean(TIME,true),bundle.getBoolean(DATE,true),
+                bundle.getBoolean(FULL_WIDTH_KEYBOARD,false));
     }
 }

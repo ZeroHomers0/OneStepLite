@@ -10,20 +10,33 @@ out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
 files = {
 'de/robv/android/xposed/XposedHelpers.java': '''package de.robv.android.xposed;
 public class XposedHelpers {
+ public static void setObjectField(Object o,String n,Object v){try{o.getClass().getField(n).set(o,v);}catch(Exception e){throw new RuntimeException(e);}}
+ public static void setIntField(Object o,String n,int v){setObjectField(o,n,v);}
+ public static int getIntField(Object o,String n){return (Integer)getObjectField(o,n);}
  public static Object getObjectField(Object o,String n){try{return o.getClass().getField(n).get(o);}catch(Exception e){throw new RuntimeException(e);}}
  public static Object callMethod(Object o,String n,Object...args){try{for(var m:o.getClass().getMethods())if(m.getName().equals(n)&&m.getParameterCount()==args.length)return m.invoke(o,args);throw new NoSuchMethodException(n);}catch(Exception e){throw new RuntimeException(e);}}
 }''',
 'io/github/zerohomers0/onesteplite/ImeViewport.java': '''package io.github.zerohomers0.onesteplite;import java.util.function.Predicate;
 class ImeViewport {static void refreshLayering(Object o,Predicate<Object> p){((ImeTargetRegression.Display)o).steps.add("layering");}}''',
+'io/github/zerohomers0/onesteplite/TopRotation.java': '''package io.github.zerohomers0.onesteplite;class TopRotation {static boolean phone(Object o){return ((ImeTargetRegression.Display)o).phone;}}''',
 'io/github/zerohomers0/onesteplite/ShellCompat.java': '''package io.github.zerohomers0.onesteplite;class ShellCompat {static boolean hasMethod(Class<?> c,String n,int count){for(var m:c.getMethods())if(m.getName().equals(n)&&m.getParameterCount()==count)return true;return false;}static Object call(Object o,String n,Object...a){return de.robv.android.xposed.XposedHelpers.callMethod(o,n,a);}}''',
 'io/github/zerohomers0/onesteplite/ImeTargetRegression.java': '''package io.github.zerohomers0.onesteplite;import java.util.*;
 public class ImeTargetRegression {
+ public static class Surface {public boolean isValid(){return true;}}
+ public static class Transaction {Object surface; int layer; public void setLayer(Object s,int z){surface=s;layer=z;}}
+ public static class Container {boolean organized;public Object mLastRelativeToLayer=new Object();public int mLastLayer=1;Surface surface=new Surface();public Surface getSurfaceControl(){return surface;}public boolean isOrganized(){return organized;}}
  static int checks;static void check(boolean b,String m){checks++;if(!b)throw new AssertionError(m);}
- public static class Window {Object display;Window(Object d){display=d;}public Object getDisplayContent(){return display;}}
+ public static class Window {public Object mActivityRecord=new Activity();int mode=1;public int getWindowingMode(){return mode;}Object display;Window(Object d){display=d;}public Object getDisplayContent(){return display;}}
+ public static class Activity {boolean fixed;public boolean hasFixedRotationTransform(){return fixed;}}
  public static class Display {
-  public Object mInputMethodWindow=new Window(this);Object tx=new Object();List<String> steps=new ArrayList<>();Runnable parent;
+  final Container mImeContainer=new Container();
+  public Container getImeContainer(){return mImeContainer;}
+  boolean phone=true;public int orientation=1;Window target=new Window(this);
+  public Display getConfiguration(){return this;}public Display getImeInputTarget(){return this;}public Window getWindowState(){return target;}
+  public Object mInputMethodWindow=new Window(this);Transaction tx=new Transaction();List<String> steps=new ArrayList<>();Runnable parent;
   public Object getPendingTransaction(){steps.add("pending");return tx;}
   public void reapplyMagnificationSpec(Object t){check(t==tx,"uses the native pending WM transaction");steps.add("magnification");}
+  public void assignWindowLayers(boolean layout){steps.add("layers");}
   public void updateImeParent(){steps.add("parent");if(parent!=null)parent.run();}
  }
  public static class Modern {public Object ime=new Window(this);public Object getImeWindow(){return ime;}}
@@ -40,6 +53,34 @@ public class ImeTargetRegression {
   check(d.steps.equals(List.of("layering")),"no stale matrix or parent after failed configuration");
   d.steps.clear();h.update(d,t->true,w->d.steps.add("viewport/process"));check(d.steps.size()==5,"failure releases recursion guard");
   h.update(null,t->true,w->{throw new AssertionError("null display");});
+  var portrait=new Display();
+  check(!ImeTargetRefresh.usesDisplayParent(portrait),"default keeps native keyboard scaling");
+  check(ImeTargetRefresh.setFullWidthKeyboard(true),"setting enables the display path");
+  check(!ImeTargetRefresh.setFullWidthKeyboard(true),"same setting skips repeat refresh");
+  ImeTargetRefresh.refreshFullWidthKeyboard(portrait,m->{throw new AssertionError(m);});
+  check(portrait.steps.equals(List.of("parent","pending","magnification","layers")),
+        "setting refresh publishes parent and matrix in the native transaction");
+  check(ImeTargetRefresh.usesDisplayParent(portrait),"portrait phone fullscreen editor uses display parent");
+  check(ImeTargetRefresh.usePlainDisplayLayer(portrait,portrait.tx),"IME adopts the display placeholder layer");
+  check(portrait.tx.surface==portrait.mImeContainer.surface && portrait.tx.layer==0,
+        "only the IME container is layered in the native transaction");
+  check(portrait.mImeContainer.mLastRelativeToLayer==null && portrait.mImeContainer.mLastLayer==0,
+        "WM layer cache supports restoring native ownership");
+  portrait.mImeContainer.organized=true;
+  check(!ImeTargetRefresh.usePlainDisplayLayer(portrait,portrait.tx),"vendor-organized IME keeps its native layer");
+  ((Activity)portrait.target.mActivityRecord).fixed=true;
+  check(!ImeTargetRefresh.usesDisplayParent(portrait),"fixed-rotation editor keeps native rotation path");
+  ((Activity)portrait.target.mActivityRecord).fixed=false;portrait.target.mode=6;
+  check(!ImeTargetRefresh.usesDisplayParent(portrait),"embedded TOP keeps its native path");
+  portrait.target.mode=1;portrait.phone=false;
+  check(!ImeTargetRefresh.usesDisplayParent(portrait),"tablet retains its viewport path");
+  portrait.phone=true;portrait.orientation=2;
+  check(!ImeTargetRefresh.usesDisplayParent(portrait),"landscape phone keeps native rotation path");
+  portrait.orientation=1;portrait.target=new Window(new Display());
+  check(!ImeTargetRefresh.usesDisplayParent(portrait),"foreign display editor is ignored");
+  portrait.target=new Window(portrait);
+  check(ImeTargetRefresh.setFullWidthKeyboard(false) && !ImeTargetRefresh.usesDisplayParent(portrait),
+        "switch off restores native keyboard scaling");
   System.out.println("actual IME target handoff checks="+checks+" passed");
  }
 }'''

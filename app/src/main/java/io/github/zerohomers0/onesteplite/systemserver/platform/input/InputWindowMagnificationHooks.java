@@ -38,8 +38,9 @@ final class InputWindowMagnificationHooks {
                             return;
                         }
                         if (ImeViewport.imeWindow(p.thisObject)
-                                && ImeViewport.target(display,
-                                        DesktopLaunchBridge::ownsTopTask) != null) {
+                                && (ImeTargetRefresh.usesDisplayParent(display)
+                                        || ImeViewport.target(display,
+                                                DesktopLaunchBridge::ownsTopTask) != null)) {
                             p.setResult(Boolean.FALSE);
                             return;
                         }

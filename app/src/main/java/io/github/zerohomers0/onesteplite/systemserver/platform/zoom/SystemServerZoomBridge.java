@@ -51,10 +51,33 @@ final class SystemServerZoomBridge {
             sZoomBridgeArmed = true;
             BottomReplayInput.install(context, service.getClass().getClassLoader(), handler);
             log("zoom broadcast bridge armed");
-            new WorkspaceSettingsClient(context,handler,options->sDragShareEnabled=options.dragShareEnabled);
+            WorkspaceSettingsClient settings = new WorkspaceSettingsClient(context, handler, options -> {
+                sDragShareEnabled = options.dragShareEnabled;
+                updateFullWidthKeyboard(options.fullWidthKeyboard);
+            });
+            context.registerReceiver(new BroadcastReceiver() {
+                @Override public void onReceive(Context ignored, Intent intent) { settings.refresh(); }
+            }, new IntentFilter(Intent.ACTION_USER_UNLOCKED), null, handler, Context.RECEIVER_NOT_EXPORTED);
         } catch (Throwable error) {
             log("zoom broadcast bridge failed: " + error);
         }
+    }
+
+    private static void updateFullWidthKeyboard(boolean enabled) {
+        ZoomTarget target = sZoomTarget;
+        if (target == null) {
+            ImeTargetRefresh.setFullWidthKeyboard(enabled);
+            return;
+        }
+        target.handler.post(() -> {
+            synchronized (target.globalLock) {
+                boolean changed = ImeTargetRefresh.setFullWidthKeyboard(enabled);
+                if (!changed) return;
+                log("workspace full-width keyboard " + (enabled ? "enabled" : "disabled"));
+                if (sZoomed && target == sZoomTarget && target.display == sDisplayContent)
+                    ImeTargetRefresh.refreshFullWidthKeyboard(target.display, HostEntry::log);
+            }
+        });
     }
 
     static void receiveLive(Context context, Intent intent) {

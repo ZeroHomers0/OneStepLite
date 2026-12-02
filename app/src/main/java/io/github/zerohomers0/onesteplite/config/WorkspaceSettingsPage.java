@@ -166,7 +166,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
 
         section("分类");
         LinearLayout categories = card();
-        menu(categories, "窗口与操作", "小窗、横屏与锁屏", () -> show(WINDOWS, true));
+        menu(categories, "窗口与操作", "小窗、键盘、横屏与锁屏", () -> show(WINDOWS, true));
         divider(categories);
         menu(categories, "顶栏", "快捷应用、分享入口与控件", () -> show(TOP_BAR, true));
         divider(categories);
@@ -195,6 +195,14 @@ final class WorkspaceSettingsPage extends FrameLayout {
                 options.parkMainOnLaunch,
                 checked -> persist(WorkspaceSettingsStore.read(activity).withParkMainOnLaunch(checked)));
         add(interaction, 0, 12);
+
+        section("键盘");
+        LinearLayout keyboard = card();
+        switchOption(keyboard, "全宽显示键盘",
+                "手机竖屏时，主窗的键盘使用屏幕宽度。关闭后随主窗缩放",
+                options.fullWidthKeyboard,
+                checked -> persist(WorkspaceSettingsStore.read(activity).withFullWidthKeyboard(checked)));
+        add(keyboard, 0, 12);
 
         section("横屏");
         LinearLayout landscape = card();

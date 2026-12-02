@@ -38,9 +38,11 @@ public class ZoomEntryRegression {
  static class ZoomTarget {Handler handler=new Handler();Object globalLock=new Object();Display display=new Display();}
  static class Spec {float scale,offsetX,offsetY;}
  static class Rect {int width(){return 1080;}int height(){return 2460;}}
- static class Display {Spec mMagnificationSpec;boolean fail;public void applyMagnificationSpec(Spec s){if(fail)throw new IllegalStateException("apply failed");mMagnificationSpec=s;}public Object getPendingTransaction(){return new Object();}public Rect getBounds(){return new Rect();}public int getRotation(){return 0;}public Object getWindowingLayer(){return null;}}
+ static class Display {java.util.List<Boolean> imeParentStates=new java.util.ArrayList<>();Spec mMagnificationSpec;boolean fail;public void applyMagnificationSpec(Spec s){if(fail)throw new IllegalStateException("apply failed");mMagnificationSpec=s;}public Object getPendingTransaction(){return new Object();}public Rect getBounds(){return new Rect();}public int getRotation(){return 0;}public Object getWindowingLayer(){return null;}}
  static class Zoom {boolean sameTuple(float a,float b,float c){return true;}}
  static class ZoomCommit {long transactionId;float actualScale,actualX,actualY;boolean applied;Zoom zoom=new Zoom();void finish(boolean success,String reason){}}
+ static class HostEntry {static void log(String message){}}
+ static class ImeTargetRefresh {static void refreshParent(Object dc,java.util.function.Consumer<String> log){((Display)dc).imeParentStates.add(sZoomed);}}
  static class WallpaperScale {static void refresh(Object dc){refreshes++;}}
  static class RecentsInput {static void geometryChanged(Object tx,float s,float y,float x){}}
  static class NativeRawInputBridge {static void update(float s,float y,float x,int w,int h,int r){}}
@@ -72,10 +74,11 @@ public class ZoomEntryRegression {
  public static void main(String[] args)throws Throwable{
   var t=reset();apply(t,.747f);check(callbacks==1&&nativeSuspensions==0,"entry orientation callback sees incoming workspace instead of native fullscreen");check(sZoomed&&sFullscreenRotationActive&&topWorkspaceGeneration==1,"entry published once");check(t.display.mMagnificationSpec.scale==.747f&&sZoomScale==.747f,"applied state retained");
   apply(t,.747f);check(topWorkspaceGeneration==1&&nativeSuspensions==0,"animation frame keeps same workspace generation");apply(t,1);check(!sZoomed&&!sFullscreenRotationActive&&sZoomScale==1&&refreshes==2,"exit restores normal display state");
+  check(t.display.imeParentStates.equals(java.util.List.of(true,false)),"IME parent refresh only on zoom entry and exit");
   t=reset();apply(t,.747f);EntryGuard.unlocked=false;apply(t,1);
   check(sRetainedWindow.holds==1&&!sZoomed,"screen-off reset before keyguard hook hides main before restoring fullscreen geometry");
   t=reset();apply(t,.747f);apply(t,1);check(sRetainedWindow.holds==0,"ordinary unlocked exit never hides main");
-  t=reset();t.display.fail=true;try{apply(t,.747f);throw new AssertionError("failure swallowed");}catch(RuntimeException expected){}check(!sZoomed&&!sFullscreenRotationActive&&sNativeLandscapeState==0&&sZoomScale==1,"failed magnification rolls back publication and rotation");
+  t=reset();t.display.fail=true;try{apply(t,.747f);throw new AssertionError("failure swallowed");}catch(RuntimeException expected){}check(!sZoomed&&!sFullscreenRotationActive&&sNativeLandscapeState==0&&sZoomScale==1,"failed magnification rolls back publication and rotation");check(t.display.imeParentStates.equals(java.util.List.of(true,false)),"failed entry restores native IME parent");
   t=reset();failRotation=true;try{apply(t,.747f);throw new AssertionError("orientation failure swallowed");}catch(RuntimeException expected){}check(!sZoomed&&!sFullscreenRotationActive&&sNativeLandscapeState==0,"synchronous orientation failure rolls back too");
   t=reset();sFullscreenRotationActive=true;t.display.fail=true;try{apply(t,.747f);throw new AssertionError("failure swallowed");}catch(RuntimeException expected){}check(!sZoomed&&sFullscreenRotationActive,"existing rotation ownership survives apply failure");
   t=reset();var other=new ZoomTarget();apply(other,.747f);check(!sZoomed&&callbacks==0,"stale display target has no effects");

@@ -146,6 +146,14 @@ public class SettingsRegression {
        "disabled drag share survives other settings edits and reaches provider clients");
   check(WorkspaceSettingsStore.write(c,WorkspaceSettingsStore.read(c).withDragShareEnabled(true))
           && WorkspaceSettingsStore.read(c).dragShareEnabled,"drag share can be turned back on");
+  check(!old.fullWidthKeyboard && !WorkspaceSettingsStore.decode(new Bundle()).fullWidthKeyboard,
+       "legacy settings and bundles default to a keyboard scaled with the main window");
+  WorkspaceOptions wide=WorkspaceSettingsStore.read(c).withFullWidthKeyboard(true).withShowTime(false);
+  check(WorkspaceSettingsStore.write(c,wide),"keyboard choice saves after other settings edits");
+  check(WorkspaceSettingsStore.decode(WorkspaceSettingsStore.bundle(WorkspaceSettingsStore.read(c))).fullWidthKeyboard,
+       "keyboard choice reaches provider clients");
+  check(WorkspaceSettingsStore.write(c,wide.withFullWidthKeyboard(false))
+        && !WorkspaceSettingsStore.read(c).fullWidthKeyboard,"disabled keyboard setting survives reload");
   System.out.println("production settings migration, lock preference and gesture gate checks="+checks+" passed");
  }
 }'''
