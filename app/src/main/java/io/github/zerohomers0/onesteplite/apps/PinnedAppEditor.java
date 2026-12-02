@@ -20,9 +20,11 @@ import java.util.List;
 /** The selected shortcuts, using the rail's icons and the picker's existing glass palette. */
 final class PinnedAppEditor extends HorizontalScrollView {
     private final LinearLayout row;
-    private final List<QuickApp> apps;
+    private final java.util.Map<String,QuickApp> apps=new java.util.HashMap<>();
     private final LinkedHashSet<String> chosen;
     private final Runnable changed;
+    private final boolean sortable;
+    private String emptyLabel="选择后，长按图标拖动排序";
     private int dragScroll;
     private final Runnable scrollDrag=new Runnable() {
         @Override public void run() {
@@ -32,27 +34,38 @@ final class PinnedAppEditor extends HorizontalScrollView {
     };
 
     PinnedAppEditor(Context context, List<QuickApp> apps, LinkedHashSet<String> chosen, Runnable changed) {
-        super(context); this.apps=apps; this.chosen=chosen; this.changed=changed;
+        this(context,apps,chosen,changed,true);
+    }
+
+    PinnedAppEditor(Context context, List<QuickApp> apps, LinkedHashSet<String> chosen, Runnable changed,boolean sortable) {
+        super(context); this.chosen=chosen; this.changed=changed;this.sortable=sortable;
+        for(QuickApp app:apps)this.apps.putIfAbsent(app.component.flattenToString(),app);
         setHorizontalScrollBarEnabled(false);
         row=new LinearLayout(context);row.setGravity(Gravity.CENTER_VERTICAL);
         addView(row,new LayoutParams(-2,-1));refresh();
     }
 
+    void setEmptyLabel(String label){emptyLabel=label;}
+
     void refresh() {
         row.removeAllViews();
         if(chosen.isEmpty()) {
-            TextView empty=new TextView(getContext());empty.setText("选择应用后，长按图标拖动排序");
+            TextView empty=new TextView(getContext());empty.setText(emptyLabel);
             empty.setTextSize(12);empty.setTextColor(HyperOsStyle.textSecondary(getContext()));
             row.addView(empty,new LinearLayout.LayoutParams(-2,-1));return;
         }
-        for(String key:chosen)for(QuickApp app:apps)if(key.equals(app.component.flattenToString())) {
+        int position=0;
+        for(String key:chosen) {
+            QuickApp app=apps.get(key);
+            if(app==null)continue;
             LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(dp(48),dp(48));
             bounds.setMarginEnd(dp(4));
-            row.addView(tile(app,key),bounds);break;
+            row.addView(tile(app,key,++position),bounds);
         }
     }
 
     @Override public boolean dispatchDragEvent(DragEvent event) {
+        if(!sortable)return super.dispatchDragEvent(event);
         if(event.getAction()==DragEvent.ACTION_DRAG_LOCATION) {
             int direction=event.getX()<dp(32)?-1:event.getX()>getWidth()-dp(32)?1:0;
             if(direction!=Integer.signum(dragScroll)) {
@@ -69,12 +82,13 @@ final class PinnedAppEditor extends HorizontalScrollView {
         dragScroll=0;removeCallbacks(scrollDrag);super.onDetachedFromWindow();
     }
 
-    private View tile(QuickApp app, String key) {
+    private View tile(QuickApp app, String key,int position) {
         ImageView tile=new ImageView(getContext());tile.setPadding(dp(4),dp(4),dp(4),dp(4));
         Drawable.ConstantState state=app.icon==null?null:app.icon.getConstantState();
         tile.setImageDrawable(state==null?app.icon:state.newDrawable().mutate());
-        tile.setContentDescription(app.label+"，固定应用第"+(new ArrayList<>(chosen).indexOf(key)+1)+"位，长按拖动排序");
+        tile.setContentDescription(app.label+"，第"+position+"位"+(sortable?"，长按拖动排序":""));
         tile.setTooltipText(app.label);tile.setFocusable(true);
+        if(!sortable)return tile;
         tile.setOnLongClickListener(view->{
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
             return view.startDragAndDrop(ClipData.newPlainText("shortcut",key),new View.DragShadowBuilder(view),key,0);

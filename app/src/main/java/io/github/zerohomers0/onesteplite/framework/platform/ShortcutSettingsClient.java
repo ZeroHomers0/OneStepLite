@@ -16,10 +16,33 @@ final class ShortcutSettingsClient {
     }
 
     static String read(Context context,String kind) {
+        return read(context,kind,null).getString(SettingsProtocol.EXTRA_PINS);
+    }
+
+    static String shareUsage(Context context) {
+        try { return read(context,SHARE,SettingsProtocol.EXTRA_SHARE_USAGE).getString(SettingsProtocol.EXTRA_SHARE_USAGE); }
+        catch (RuntimeException unavailable) { return null; }
+    }
+
+    static String appOrder(Context context) {
+        try { return read(context,APPS,SettingsProtocol.EXTRA_APP_ORDER).getString(SettingsProtocol.EXTRA_APP_ORDER); }
+        catch (RuntimeException unavailable) { return null; }
+    }
+
+    static void publishAppOrder(Context context,String keys) {
+        try {
+            Bundle data=new Bundle();data.putString(SettingsProtocol.EXTRA_APP_ORDER,keys);
+            data.putInt(WorkspaceContract.EXTRA_PROTOCOL_VERSION,ProtocolVersion.CURRENT);
+            context.getContentResolver().call(URI,SettingsProtocol.WRITE_APP_ORDER,APPS,data);
+        } catch(RuntimeException unavailable) { /* The active rail already has the ranking. */ }
+    }
+
+    private static Bundle read(Context context,String kind,String extra) {
         Bundle request=new Bundle();request.putInt(WorkspaceContract.EXTRA_PROTOCOL_VERSION,ProtocolVersion.CURRENT);
+        if(extra!=null)request.putBoolean(extra,true);
         Bundle result=context.getContentResolver().call(URI,SettingsProtocol.READ_SHORTCUTS,kind,request);
         if(result==null)throw new IllegalStateException("Shortcut settings unavailable");
-        return result.getString(SettingsProtocol.EXTRA_PINS);
+        return result;
     }
 
     static Boolean write(Context context,String kind,String pins) {

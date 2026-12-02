@@ -8,7 +8,10 @@ final class SettingsProtocol {
     static final String READ_OPTIONS = "read";
     static final String READ_SHORTCUTS = "read_shortcuts";
     static final String WRITE_SHORTCUTS = "write_shortcuts";
+    static final String WRITE_APP_ORDER = "write_app_order";
     static final String EXTRA_PINS = "pins";
+    static final String EXTRA_SHARE_USAGE = "share_usage";
+    static final String EXTRA_APP_ORDER = "app_order";
     static final String EXTRA_SAVED = "saved";
     static final String KEY_KIND_APPS = "apps";
     static final String KEY_KIND_SHARE = "share";

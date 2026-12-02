@@ -36,14 +36,23 @@ final class QuickApp {
         QuickAppIconCache cache = null;
         try { cache = new QuickAppIconCache(ctx, user); }
         catch (RuntimeException unavailable) { /* Use PackageManager if storage is unavailable. */ }
-        List<QuickApp> list = launcherEntries(ctx, cache);
-        return sortByUsage(ctx,list);
+        return refreshUsage(ctx,user,launcherEntries(ctx,cache));
     }
 
-    static List<QuickApp> loadAlphabetical(Context ctx) {
-        List<QuickApp> list = launcherEntries(ctx, null);
-        list.sort((a,b)->a.label.compareToIgnoreCase(b.label));
-        return list;
+    static List<QuickApp> loadByUsage(Context ctx) {
+        List<QuickApp> apps=sortByUsage(ctx,launcherEntries(ctx,null));
+        List<String> ranked=QuickAppOrder.decode(ShortcutSettingsClient.appOrder(ctx));
+        return ranked.isEmpty()?apps:QuickAppOrder.arrange(apps,ranked,app->app.component.flattenToString());
+    }
+
+    static List<QuickApp> refreshUsage(Context context,int user,List<QuickApp> apps) {
+        List<QuickApp> ranked=sortByUsage(context,new ArrayList<>(apps));
+        if(user==android.os.Process.myUid()/100000){
+            List<String> keys=new ArrayList<>(ranked.size());
+            for(QuickApp app:ranked)keys.add(app.component.flattenToString());
+            ShortcutSettingsClient.publishAppOrder(context,QuickAppOrder.encode(keys));
+        }
+        return List.copyOf(ranked);
     }
 
     private static List<QuickApp> launcherEntries(Context ctx, QuickAppIconCache cache) {

@@ -1,6 +1,7 @@
 package io.github.zerohomers0.onesteplite;
 
 import android.content.ClipDescription;
+import android.content.ComponentName;
 import android.content.Context;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -23,7 +24,7 @@ final class ShortcutManagementPage extends FrameLayout {
     private final boolean applications;
     private final Bundle restored;
     private final Warmup warmup;
-    private LinkedHashSet<String> chosen;
+    private ShortcutSettingsContent editor;
     private int generation;
 
     ShortcutManagementPage(Context context,boolean applications,Bundle restored,Warmup warmup) {
@@ -35,7 +36,7 @@ final class ShortcutManagementPage extends FrameLayout {
     @Override protected void onDetachedFromWindow(){generation++;super.onDetachedFromWindow();}
 
     void saveDraft(Bundle state) {
-        if(chosen!=null)state.putStringArrayList("shortcut_draft",new ArrayList<>(chosen));
+        if(editor!=null)state.putString("shortcut_draft",editor.configuration().encode());
     }
 
     private void load() {
@@ -47,14 +48,12 @@ final class ShortcutManagementPage extends FrameLayout {
         pending.whenComplete((snapshot,failure)->post(()->{
             if(token!=generation || !isAttachedToWindow())return;
             if(failure!=null){status("无法读取配置，请返回后重试");return;}
-            ArrayList<String> draft=restored==null?null:restored.getStringArrayList("shortcut_draft");
-            LinkedHashSet<String> initial=new LinkedHashSet<>(draft==null?snapshot.keys:draft);
-            if(!applications)initial.removeIf(ShareActions::retired);
-            showEditor(snapshot.targets,initial);
+            String draft=restored==null?null:restored.getString("shortcut_draft");
+            showEditor(snapshot.targets,draft==null?snapshot.order:QuickAppOrder.Configuration.read(draft,null,applications));
         }));
     }
 
-    private record Snapshot(List<ShareTarget> targets,List<String> keys) {}
+    private record Snapshot(List<ShareTarget> targets,QuickAppOrder.Configuration order) {}
 
     static final class Warmup {
         private static final long MAX_AGE_MS=10_000;
@@ -85,38 +84,38 @@ final class ShortcutManagementPage extends FrameLayout {
     }
 
     private static Snapshot read(Context context,boolean applications) {
-        String pins=ShortcutSettingsClient.read(context,kind(applications));
-        boolean implicitApps=applications && pins==null;
-        if(pins==null)pins=Settings.Secure.getString(context.getContentResolver(),applications
-                ?ShortcutSettingsClient.LEGACY_APPS:ShortcutSettingsClient.LEGACY_SHARE);
-        List<String> keys=QuickAppOrder.decode(pins);
-        if(!applications)return new Snapshot(ShareTargetCatalog.load(context,
-                new ClipDescription("内容",new String[]{"*/*"}),0,true,keys),keys);
+        String saved=ShortcutSettingsClient.read(context,kind(applications));
+        String legacy=saved==null?Settings.Secure.getString(context.getContentResolver(),applications
+                ?ShortcutSettingsClient.LEGACY_APPS:ShortcutSettingsClient.LEGACY_SHARE):null;
+        if(!applications){
+            var order=ShareTargetCatalog.configuration(saved==null?legacy:saved);
+            return new Snapshot(ShareTargetCatalog.loadEditor(context,new ClipDescription("内容",new String[]{"*/*"}),order),order);
+        }
+        var order=QuickAppOrder.Configuration.read(saved,legacy,true);
         List<ShareTarget> targets=new ArrayList<>();
-        List<String> installed=new ArrayList<>();
-        for(QuickApp app:QuickApp.loadAlphabetical(context)) {
+        LinkedHashSet<String> missing=new LinkedHashSet<>(order.manual());missing.addAll(order.pinned());
+        for(QuickApp app:QuickApp.loadByUsage(context)) {
             targets.add(new ShareTarget(app.component,app.label,app.icon,true));
-            installed.add(app.component.flattenToString());
+            missing.remove(app.component.flattenToString());
         }
-        keys=QuickAppReconcilePolicy.prune(keys,installed);
-        if(implicitApps) {
-            LinkedHashSet<String> visible=new LinkedHashSet<>(keys);
-            visible.addAll(installed);
-            keys=new ArrayList<>(visible);
+        for(String key:missing) {
+            ComponentName component=ComponentName.unflattenFromString(key);
+            if(component!=null)targets.add(new ShareTarget(component,component.getPackageName(),
+                    context.getDrawable(android.R.drawable.sym_def_app_icon),false,"应用未安装或入口已失效"));
         }
-        return new Snapshot(targets,keys);
+        return new Snapshot(targets,order);
     }
 
-    private void showEditor(List<ShareTarget> targets,LinkedHashSet<String> initial) {
-        chosen=initial;removeAllViews();
-        ShortcutSettingsContent editor=new ShortcutSettingsContent(getContext(),targets,chosen,applications,this::persist);
+    private void showEditor(List<ShareTarget> targets,QuickAppOrder.Configuration initial) {
+        removeAllViews();
+        editor=new ShortcutSettingsContent(getContext(),targets,initial,applications,this::persist);
         int width=getResources().getDisplayMetrics().widthPixels;
         addView(editor,new LayoutParams(Math.min(width-dp(40),dp(640)),-1,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
     }
 
     private void persist() {
-        if(chosen==null)return;
-        String pins=QuickAppOrder.encode(chosen);int token=generation;
+        if(editor==null)return;
+        String pins=editor.configuration().encode();int token=generation;
         worker(applications).execute(()->{
             Boolean saved=ShortcutSettingsClient.write(getContext(),kind(applications),pins);
             post(()->{

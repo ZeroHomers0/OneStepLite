@@ -14,7 +14,11 @@ import java.util.List;
 final class ShareActions {
     static final String STAGE="stage",SEARCH="search",TRANSLATE="translate",MAP="map",EDIT="edit",IMAGE_SEARCH="image_search";
     private static final String PREFIX="drag_operation_";
+    static final ComponentName IMAGE_TEXT=new ComponentName(ContentInboxProvider.MODULE,"recognize_image_text");
     private ShareActions(){}
+    static ComponentName component(String operation) {
+        return new ComponentName(ContentInboxProvider.MODULE,PREFIX+operation);
+    }
     static String operation(ComponentName target) {
         if(target==null || !ContentInboxProvider.MODULE.equals(target.getPackageName()))return "";
         String name=target.getClassName();if(!name.startsWith(PREFIX))return "";
@@ -44,7 +48,7 @@ final class ShareActions {
             }catch(RuntimeException unavailable){available=false;}
             if(!editing && !available)continue;
             String reason=available?"":"未安装可用应用";
-            result.add(new ShareTarget(new ComponentName(ContentInboxProvider.MODULE,PREFIX+key),labels[i],new ShareActionIcon(key),available && (editing||compatible),reason));
+            result.add(new ShareTarget(component(key),labels[i],new ShareActionIcon(key),available && (editing||compatible),reason));
         }
         return result;
     }

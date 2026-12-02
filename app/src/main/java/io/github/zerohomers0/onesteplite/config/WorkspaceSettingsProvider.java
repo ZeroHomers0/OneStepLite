@@ -22,6 +22,11 @@ public final class WorkspaceSettingsProvider extends ContentProvider {
         boolean allowed = uid == Process.myUid() || uid == Process.SYSTEM_UID;
         if (!allowed) allowed = isSystemUi(uid);
         if (!allowed) throw new SecurityException("Settings snapshots are restricted to OneStepLite and SystemUI");
+        if(SettingsProtocol.WRITE_APP_ORDER.equals(method)) {
+            if(uid/100000!=Process.myUid()/100000 || !isSystemUi(uid))
+                throw new SecurityException("Only same-user SystemUI can publish app order");
+            return ShortcutSettingsStore.call(getContext(),method,arg,extras);
+        }
         if(SettingsProtocol.READ_SHORTCUTS.equals(method) || SettingsProtocol.WRITE_SHORTCUTS.equals(method)) {
             if(uid/100000!=Process.myUid()/100000)throw new SecurityException("Different shortcut user");
             if(SettingsProtocol.WRITE_SHORTCUTS.equals(method) && uid!=Process.myUid())throw new SecurityException("Only module settings can save shortcuts");

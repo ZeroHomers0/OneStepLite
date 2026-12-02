@@ -34,6 +34,18 @@ public final class QuickAppOrderTest {
         equal(QuickAppOrder.decode(QuickAppOrder.encode(QuickAppOrder.move(apps,"custom/C","often/B"))),
                 List.of("recent/A","custom/C","often/B","other/D"));
         equal(apps,List.of("recent/A","often/B","custom/C","other/D"));
+        var manual = new QuickAppOrder.Configuration(QuickAppOrder.Mode.MANUAL,List.of("custom/C","recent/A"),List.of("often/B"));
+        equal(QuickAppOrder.Configuration.read(manual.encode(),null,true),manual);
+        equal(manual.apply(apps,s->s),List.of("custom/C","recent/A"));
+        var pinned = new QuickAppOrder.Configuration(QuickAppOrder.Mode.PINNED,manual.manual(),manual.pinned());
+        equal(pinned.apply(apps,s->s),List.of("often/B","recent/A","custom/C","other/D"));
+        var automatic = new QuickAppOrder.Configuration(QuickAppOrder.Mode.AUTOMATIC,manual.manual(),manual.pinned());
+        equal(automatic.apply(apps,s->s),apps);
+        equal(QuickAppOrder.Configuration.read("custom/C\nrecent/A",null,true).apply(apps,s->s),manual.manual());
+        equal(QuickAppOrder.Configuration.read("",null,true).apply(apps,s->s),List.of());
+        equal(QuickAppOrder.Configuration.read(null,"custom/C",true).apply(apps,s->s),
+                List.of("custom/C","recent/A","often/B","other/D"));
+        equal(QuickAppOrder.Configuration.read(null,"custom/C",false).apply(apps,s->s),List.of("custom/C"));
         System.out.println("QuickAppOrder: " + checks + " checks passed");
     }
 }

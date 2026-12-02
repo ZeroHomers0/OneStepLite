@@ -55,7 +55,7 @@ class EditorPasteCompat{static boolean available(Context c){return c.paste;}}
 class ShareActionIcon extends android.graphics.drawable.Drawable{ShareActionIcon(String key){}}
 class VisualSearchActivity{}
 class ContentAccessCompat{static String saved;static String pins(Context c){return saved;}}
-class QuickAppOrder{static List<String> decode(String s){return s==null||s.isEmpty()?List.of():List.of(s.split("\\n"));}}
+class ShortcutSettingsClient{static String ranking;static String shareUsage(Context c){return ranking;}}
 class ConversationShareCompat{static List<ShareTarget> load(Context c,ClipDescription d,int n,boolean e){return List.of();}}
 class SharePayload{ClipData clip;String text,mime;ArrayList<android.net.Uri> uris=new ArrayList<>();
 SharePayload(ClipData c){clip=c;text=c.item.text==null?"":c.item.text;mime=c.types.getMimeType(0);if(c.item.uri!=null)uris.add(c.item.uri);}
@@ -99,6 +99,22 @@ var matches=ShareTargetCatalog.queryMatches(c,types,1);int before=c.pm.exactText
 ShareTargetCatalog.loadForDrag(c,types,1,matches);
 check(c.pm.exactTextQueries==before,"share rail reuses the exact queries used for small-window packages");
 ContentAccessCompat.saved="";check(ShareTargetCatalog.load(c,types,1,false).isEmpty(),"explicit empty configuration stays empty");
+ShortcutSettingsClient.ranking="module/drag_operation_stage\\nmodule/drag_operation_image_search";
+var manual=new QuickAppOrder.Configuration(QuickAppOrder.Mode.MANUAL,
+        List.of("module/drag_operation_image_search","module/drag_operation_stage"),List.of());
+ContentAccessCompat.saved=manual.encode();
+check(ShareTargetCatalog.load(c,types,1,false).stream().map(ShareTarget::key).toList().equals(
+        List.of("module/drag_operation_stage")),"manual share list shows only its compatible selections");
+check(ShareTargetCatalog.load(c,imageType,1,false).stream().map(ShareTarget::key).toList().equals(manual.manual()),
+        "manual share order overrides usage and hides unselected recognition");
+ContentAccessCompat.saved=new QuickAppOrder.Configuration(QuickAppOrder.Mode.PINNED,List.of(),
+        List.of("module/drag_operation_image_search")).encode();
+var pinned=ShareTargetCatalog.load(c,imageType,1,false).stream().map(ShareTarget::key).toList();
+check(pinned.subList(0,2).equals(manual.manual())&&Collections.frequency(pinned,"module/drag_operation_image_search")==1,
+        "share pins precede the ranked remainder without duplicates");
+ContentAccessCompat.saved=null;
+check(ShareTargetCatalog.load(c,imageType,1,false).get(0).key().equals("module/drag_operation_stage"),
+        "automatic share ranking uses recorded usage");
 check(!ShareActions.known("custom_rule"),"no configurable rule route");
 Context empty=new Context();check(find(ShareActions.load(empty,types,1,false),ShareActions.SEARCH)==null,"no browser or search handler hides operation");
 check(!find(ShareActions.load(empty,types,1,true),ShareActions.MAP).enabled,"missing browser and map disabled in manager");
@@ -113,7 +129,7 @@ System.out.println("Production share actions checks="+checks+" passed");}}
 paths=[]
 for name,body in files.items():
     path=out/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(body,encoding='utf-8');paths.append(str(path))
-paths += [str(src/'ShareActions.java'),str(src/'ShareRoutes.java'),str(src/'ShareTargetCatalog.java'),str(src/'ShareTarget.java'),str(src/'ContentSharePolicy.java')]
+paths += [str(src/'ShareActions.java'),str(src/'ShareRoutes.java'),str(src/'ShareTargetCatalog.java'),str(src/'ShareTarget.java'),str(src/'ContentSharePolicy.java'),str(src/'QuickAppOrder.java')]
 jdk=Path(os.environ['ONESTEPLITE_JAVA_BIN'])
 subprocess.run([str(jdk/'javac.exe'),'-encoding','UTF-8','--release','17','-d',str(out),*paths],check=True)
 subprocess.run([str(jdk/'java.exe'),'-cp',str(out),'io.github.zerohomers0.onesteplite.ShareActionsRegression'],check=True)

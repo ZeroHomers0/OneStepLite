@@ -1,5 +1,6 @@
 package io.github.zerohomers0.onesteplite;
 
+import android.content.ClipData;
 import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.content.Context;
@@ -59,7 +60,14 @@ public final class ContentInboxProvider extends ContentProvider {
         if("conversation_list".equals(method))return EditorPasteCompat.relay(getContext(),method,extras);
         if(method!=null && method.startsWith("shelf_")) {
             if(Binder.getCallingUid()/100000!=android.os.Process.myUid()/100000)throw new SecurityException("Different shelf user");
-            return ContentShelfStore.call(getContext(),method,extras);
+            Bundle result=ContentShelfStore.call(getContext(),method,extras);
+            if("shelf_add".equals(method) && extras!=null && extras.getBoolean(ContentProtocol.EXTRA_STAGE_FROM_SHARE))
+                ShortcutSettingsStore.recordShare(getContext(),ShareActions.component(ShareActions.STAGE).flattenToString());
+            return result;
+        }
+        if(ContentProtocol.RECOGNITION_USED.equals(method)){
+            ShortcutSettingsStore.recordShare(getContext(),ShareActions.IMAGE_TEXT.flattenToString());
+            return new Bundle();
         }
         if(method!=null && method.startsWith("paste_"))return EditorPasteCompat.relay(getContext(),method,extras);
         if("capture_image".equals(method) || "discard_capture".equals(method)) {
@@ -78,6 +86,16 @@ public final class ContentInboxProvider extends ContentProvider {
         if("prepare_share".equals(method))return prepare(extras);
         if("prepare_external".equals(method))return prepareExternal(extras);
         throw new IllegalArgumentException("Unknown inbox operation");
+    }
+
+    static boolean stageFromShare(Context context,ClipData clip) {
+        Bundle data=new Bundle();data.putParcelable("clip",clip);
+        data.putBoolean(ContentProtocol.EXTRA_STAGE_FROM_SHARE,true);
+        return context.getContentResolver().call(ROOT,"shelf_add",null,data)!=null;
+    }
+
+    static void recordRecognition(Context context) {
+        context.getContentResolver().call(ROOT,ContentProtocol.RECOGNITION_USED,null,null);
     }
 
     private Bundle prepareExternal(Bundle extras) {

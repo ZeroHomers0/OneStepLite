@@ -25,8 +25,49 @@ final class ShareTargetCatalog {
 
     private static List<ShareTarget> loadConfigured(Context context,ClipDescription content,int count,boolean editing,Matches matches) {
         String saved=ContentAccessCompat.pins(context);
-        if(!editing && saved!=null && saved.trim().isEmpty())return new ArrayList<>();
-        return load(context,content,count,editing,QuickAppOrder.decode(saved),matches);
+        var order=configuration(saved);
+        if(editing)return loadEditor(context,content,order);
+        boolean manual=order.mode()==QuickAppOrder.Mode.MANUAL;
+        if(manual && order.manual().isEmpty())return List.of();
+        List<ShareTarget> targets=load(context,content,count,false,manual?order.manual():List.of(),matches);
+        targets.removeIf(target->!target.enabled);
+        if(manual)return targets;
+        rank(context,targets);
+        return order.apply(targets,ShareTarget::key);
+    }
+
+    static QuickAppOrder.Configuration configuration(String saved) {
+        var order=QuickAppOrder.Configuration.read(saved,null,false);
+        if(order.mode()!=QuickAppOrder.Mode.MANUAL || QuickAppOrder.Configuration.isEncoded(saved))return order;
+        List<String> legacy=new ArrayList<>(order.manual());
+        String recognition=ShareActions.IMAGE_TEXT.flattenToString();
+        if(!legacy.contains(recognition))legacy.add(0,recognition);
+        return new QuickAppOrder.Configuration(order.mode(),legacy,order.pinned());
+    }
+
+    static List<ShareTarget> loadEditor(Context context,ClipDescription content,QuickAppOrder.Configuration order) {
+        List<ShareTarget> targets=load(context,content,0,true,List.of(),null);
+        rank(context,targets);
+        LinkedHashSet<String> configured=new LinkedHashSet<>(order.manual());
+        configured.addAll(order.pinned());
+        for(ShareTarget target:targets)configured.remove(target.key());
+        for(String key:configured) {
+            ComponentName component=ComponentName.unflattenFromString(key);
+            if(component!=null && !ShareActions.retired(key))targets.add(new ShareTarget(component,
+                    component.getPackageName()+"（入口已失效）",context.getDrawable(android.R.drawable.ic_menu_share),
+                    false,"应用未安装或入口已失效"));
+        }
+        return targets;
+    }
+
+    private static void rank(Context context,List<ShareTarget> targets) {
+        targets.sort(java.util.Comparator.comparing((ShareTarget target)->target.label,String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(ShareTarget::key));
+        List<String> ranked=QuickAppOrder.decode(ShortcutSettingsClient.shareUsage(context));
+        if(ranked.isEmpty())return;
+        List<ShareTarget> ordered=QuickAppOrder.arrange(targets,ranked,ShareTarget::key);
+        targets.clear();
+        targets.addAll(ordered);
     }
 
     static List<ShareTarget> load(Context context,ClipDescription content,int count,boolean editing,List<String> pins) {
@@ -51,6 +92,10 @@ final class ShareTargetCatalog {
         java.util.Map<String,ShareTarget> extra=new LinkedHashMap<>();
         for(ShareTarget action:ShareActions.load(context,effective,count,editing))extra.put(action.key(),action);
         for(ShareTarget action:ConversationShareCompat.load(context,effective,count,editing))extra.put(action.key(),action);
+        if(editing || mime.startsWith("image/") && count<=1) {
+            ComponentName recognize=ShareActions.IMAGE_TEXT;
+            extra.put(recognize.flattenToString(),new ShareTarget(recognize,"识别文字",new ShareActionIcon("recognize"),true));
+        }
         if(editing || pins.isEmpty())for(String key:extra.keySet())if(!keys.contains(key))keys.add(key);
         if(editing)for(String key:all.keySet())if(!keys.contains(key))keys.add(key);
         List<ShareTarget> result=new ArrayList<>();

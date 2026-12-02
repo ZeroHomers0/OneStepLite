@@ -11,32 +11,22 @@ final class QuickAppPins {
     static int user() { return CurrentUser.id(); }
 
     static List<String> read(Context context, int user) {
+        QuickAppOrder.Configuration order = configuration(context, user);
+        return order.mode() == QuickAppOrder.Mode.MANUAL ? order.manual() : order.pinned();
+    }
+
+    private static QuickAppOrder.Configuration configuration(Context context, int user) {
         if (user < 0 || user!=user()) throw new IllegalStateException("current user unavailable");
         try {
             String pins=ShortcutSettingsClient.readForUser(context,ShortcutSettingsClient.APPS,user);
-            if(pins!=null)return QuickAppOrder.decode(pins);
+            if(pins!=null)return QuickAppOrder.Configuration.read(pins,null,true);
         } catch(RuntimeException unavailable) { /* Keep legacy pins until the provider is available. */ }
-        return QuickAppOrder.decode(SecureSettingsCompat.legacyStringForUser(context,KEY,user));
+        return QuickAppOrder.Configuration.read(null,SecureSettingsCompat.legacyStringForUser(context,KEY,user),true);
     }
 
     static List<QuickApp> arrange(Context context, List<QuickApp> apps) {
         try {
-            int user = user();
-            String configured=ShortcutSettingsClient.readForUser(context,ShortcutSettingsClient.APPS,user);
-            List<String> saved=configured==null?read(context,user):QuickAppOrder.decode(configured);
-            if(configured!=null) {
-                java.util.Map<String,QuickApp> byKey=new java.util.HashMap<>();
-                for(QuickApp app:apps)byKey.put(app.component.flattenToString(),app);
-                List<QuickApp> showing=new java.util.ArrayList<>();
-                for(String key:saved){QuickApp match=byKey.get(key);if(match!=null)showing.add(match);}
-                return showing;
-            }
-            List<String> installed = new java.util.ArrayList<>(apps.size());
-            for (QuickApp app : apps) installed.add(app.component.flattenToString());
-            List<String> pins = QuickAppReconcilePolicy.prune(saved, installed);
-            // A cold or invalidated cache is not an authoritative uninstall list.
-            // Rendering must never overwrite the user's saved selection.
-            return QuickAppOrder.arrange(apps, pins, app -> app.component.flattenToString());
+            return configuration(context,user()).apply(apps, app -> app.component.flattenToString());
         } catch (Throwable unavailable) { return apps; }
     }
 }

@@ -70,8 +70,7 @@ final class ShareWorkspace extends FrameLayout {
     private ShareReadLease pendingRead;
     private DropPermissionContract delegatedRead;
     private final Runnable expire = ()->{if(deliveryPending)failDelivery(generation,user);else cancel();};
-    private static final ComponentName IMAGE_TEXT=new ComponentName(ContentInboxProvider.MODULE,"recognize_image_text");
-    private boolean imageDrag;
+    private static final ComponentName IMAGE_TEXT=ShareActions.IMAGE_TEXT;
     private Runnable afterDrag=()->{};
     private ShareDragCatchment catchment;
     private int tipOffset;
@@ -177,7 +176,6 @@ final class ShareWorkspace extends FrameLayout {
                         ?(SharePayload)event.getLocalState():null;
                 ClipDescription description = local==null?new ClipDescription(event.getClipDescription())
                         :new ClipDescription("内容",new String[]{local.mime});
-                imageDrag=description.hasMimeType("image/*");
                 int count=local==null?0:Math.max(1,local.uris.size());
                 if(local==null && description.getExtras()!=null)count=description.getExtras().getInt("onesteplite_item_count",0);
                 final int itemCount=count;
@@ -370,17 +368,13 @@ final class ShareWorkspace extends FrameLayout {
 
     private void showTargets(List<ShareTarget> entries) {
         targets.removeAllViews();
-        if(imageDrag && !shareOnly) {
-            ShareTarget recognize=new ShareTarget(IMAGE_TEXT,"识别文字",new ShareActionIcon("recognize"),true);
-            ShareTargetButton icon=new ShareTargetButton(getContext(),recognize);icon.setMainOnRight(mainRight);
-            targets.addView(icon,new LinearLayout.LayoutParams(dp(QuickAppRail.CELL_WIDTH_DP),-1));
-        }
         for (ShareTarget entry : entries) {
+            if(shareOnly && IMAGE_TEXT.equals(entry.component))continue;
             ShareTargetButton icon = new ShareTargetButton(getContext(),entry);
             icon.setMainOnRight(mainRight);
             targets.addView(icon, new LinearLayout.LayoutParams(dp(QuickAppRail.CELL_WIDTH_DP), -1));
         }
-        if (entries.isEmpty() && targets.getChildCount()==0) {
+        if (targets.getChildCount()==0) {
             TextView empty = new TextView(getContext());
             empty.setText("没有可用的分享入口");
             empty.setTextColor(HyperOsStyle.textPrimary(getContext()));
@@ -494,8 +488,7 @@ final class ShareWorkspace extends FrameLayout {
         WORKER.execute(()->{
             if(token!=generation || owner!=CurrentUser.id())return;
             try {
-                android.os.Bundle data=new android.os.Bundle();data.putParcelable("clip",clip);
-                if(getContext().getContentResolver().call(ContentInboxProvider.ROOT,"shelf_add",null,data)==null)
+                if(!ContentInboxProvider.stageFromShare(getContext(),clip))
                     throw new IllegalStateException("Missing shelf confirmation");
                 handler.post(()->{
                     if(token!=generation || owner!=CurrentUser.id())return;
@@ -570,7 +563,14 @@ final class ShareWorkspace extends FrameLayout {
         pendingRead=read;dropped=true;int token=generation,owner=user;
         afterDrag=()->{
             if(token!=generation || owner!=CurrentUser.id() || !isAttachedToWindow() || !ready.getAsBoolean()){read.close();return;}
-            try{panel.open();panel.recognizeImage(uri,read);if(pendingRead==read)pendingRead=null;}
+            try{
+                panel.open();panel.recognizeImage(uri,read);if(pendingRead==read)pendingRead=null;
+                WORKER.execute(()->{
+                    if(owner!=CurrentUser.id())return;
+                    try{ContentInboxProvider.recordRecognition(getContext());}
+                    catch(RuntimeException unavailable){ /* Ranking is optional after recognition opens. */ }
+                });
+            }
             catch(RuntimeException unavailable){read.close();panel.close();message("无法打开图片识字");}
         };
         return true;

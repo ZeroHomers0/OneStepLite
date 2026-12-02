@@ -27,7 +27,7 @@ public String[] getPackagesForUid(int uid){return uid==10042||uid==110042?new St
 'android/content/SharedPreferences.java': '''package android.content;import java.util.*;public class SharedPreferences {
 public Map<String,String> data=new HashMap<>();public boolean commit=true;public String getString(String k,String fallback){return data.getOrDefault(k,fallback);}
 public Editor edit(){return new Editor();}public class Editor {String key,value;
-public Editor putString(String k,String v){key=k;value=v;return this;}public boolean commit(){if(commit)data.put(key,value);return commit;}}}''',
+public Editor putString(String k,String v){key=k;value=v;return this;}public boolean commit(){if(commit)data.put(key,value);return commit;}public void apply(){commit();}}}''',
 'android/content/ContentResolver.java': '''package android.content;public class ContentResolver {
 public io.github.zerohomers0.onesteplite.WorkspaceSettingsProvider provider;public int notifications;
 public android.os.Bundle call(android.net.Uri uri,String method,String arg,android.os.Bundle data){return provider.call(method,arg,data);}
@@ -96,6 +96,23 @@ Binder.uid=110042;denied(()->ShortcutSettingsClient.read(context,"share"),"anoth
 check(ShortcutSettingsClient.write(context,"share","bad/A")==null,"another user's SystemUI cannot overwrite pins");
 Binder.uid=1000;check("s/S".equals(ShortcutSettingsClient.read(context,"share")),"same-user system identity remains supported");
 Binder.uid=12345;denied(()->provider.call("write_options",null,null),"existing options remain read only over IPC");
+ShortcutSettingsStore.recordShare(context,"b/Share");
+ShortcutSettingsStore.recordShare(context,"a/Share");
+ShortcutSettingsStore.recordShare(context,"b/Share");
+check("b/Share\\na/Share".equals(ShortcutSettingsClient.shareUsage(context)),"share usage ranks by successful delivery frequency");
+context.prefs.data.put("share_history",(System.currentTimeMillis()-8L*86400000)+"\\told/Share\\n"+context.prefs.data.get("share_history"));
+check(!ShortcutSettingsClient.shareUsage(context).contains("old/Share"),"eight-day-old events do not rank");
+Bundle order=new Bundle();order.putString(SettingsProtocol.EXTRA_APP_ORDER,"b/B\\na/A");
+Binder.uid=110042;
+denied(()->provider.call(SettingsProtocol.WRITE_APP_ORDER,"apps",order),"another user's SystemUI cannot publish ranking");
+Binder.uid=12345;
+denied(()->provider.call(SettingsProtocol.WRITE_APP_ORDER,"apps",order),"settings UI cannot spoof SystemUI ranking");
+Binder.uid=10042;ShortcutSettingsClient.publishAppOrder(context,"b/B\\na/A");
+Binder.uid=12345;
+check("b/B\\na/A".equals(ShortcutSettingsClient.appOrder(context)),"app preview reads the cached same-user SystemUI ranking");
+String modes="order:PINNED\\n--\\na/A\\n--\\nb/B";
+check(Boolean.TRUE.equals(ShortcutSettingsClient.write(context,"apps",modes))
+        && modes.equals(ShortcutSettingsClient.read(context,"apps")),"mode and both selections save atomically");
 System.out.println("Production shortcut settings checks="+checks+" passed");
 }}''',
 }

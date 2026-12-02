@@ -117,7 +117,9 @@ final class Warmup {
         int user = currentUser();
         if (user < 0) return;
         List<QuickApp> cached;
+        long request;
         synchronized (LOCK) {
+            request=generation;
             cached = cacheUser == user && appsLoaded
                     && SystemClock.elapsedRealtime() - appsPreparedAt < APPS_REFRESH_MILLIS ? apps : null;
             if (cached == null) {
@@ -125,12 +127,27 @@ final class Warmup {
                 pendingApps.add(new PendingApps(user, ready));
             }
         }
-        if (cached != null) deliver(context, new PendingApps(user, ready), cached);
+        if (cached != null) WORK.execute(()->refreshCachedOrder(context,new PendingApps(user,ready),cached,request));
         else {
             boolean firstUse = !usedBefore(context);
             markUsed(context);
             schedule(context, 0L, firstUse);
         }
+    }
+
+    private static void refreshCachedOrder(Context base,PendingApps pending,List<QuickApp> cached,long request) {
+        if(pending.user!=currentUser())return;
+        boolean current;
+        synchronized (LOCK) {current=request==generation && apps==cached;}
+        List<QuickApp> ranked=cached;
+        try {
+            if(current)ranked=QuickApp.refreshUsage(userContext(base,pending.user),pending.user,cached);
+        } catch(RuntimeException unavailable) { /* Keep the previous order available. */ }
+        synchronized (LOCK) {
+            if(request==generation && cacheUser==pending.user && apps==cached)apps=ranked;
+            else if(cacheUser==pending.user && appsLoaded)ranked=apps;
+        }
+        deliver(base,pending,ranked,request);
     }
 
     /** Nonblocking ownership transfer: no capture, rendering or Binder calls on the opening frame. */
@@ -281,12 +298,6 @@ final class Warmup {
             synchronized(LOCK) { if(request!=generation)return; }
             ChromeWarmup.prepare(context,user,apps,ready);
         });
-    }
-
-    private static void deliver(Context context, PendingApps pending, List<QuickApp> ready) {
-        long request;
-        synchronized (LOCK) { request = generation; }
-        deliver(context, pending, ready, request);
     }
 
     private static void deliver(Context context, PendingApps pending, List<QuickApp> ready, long request) {
