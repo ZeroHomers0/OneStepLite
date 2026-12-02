@@ -14,9 +14,13 @@ final class ShortcutSettingsStore {
     private static final String SHARE_HISTORY="share_history";
     private static final long HISTORY_WINDOW=7L*24*60*60*1000;
     private static final int MAX_EVENTS=512;
+    private static long contactImportDeadline;
+    private static String contactImportKey,contactImportToken,contactImportKind;
     private ShortcutSettingsStore(){}
-    static Bundle call(Context context,String method,String kind,Bundle data) {
-        if(!ShortcutSettingsClient.APPS.equals(kind) && !ShortcutSettingsClient.SHARE.equals(kind))
+    static synchronized Bundle call(Context context,String method,String kind,Bundle data) {
+        if(!ShortcutSettingsClient.APPS.equals(kind) && !ShortcutSettingsClient.SHARE.equals(kind)
+                && !SettingsProtocol.KEY_KIND_CONTACT_SHORTCUTS.equals(kind) && !SettingsProtocol.KEY_KIND_MINI_PROGRAMS.equals(kind)
+                && !ShortcutSettingsClient.RAIL_ORDER.equals(kind))
             throw new IllegalArgumentException("Unknown shortcut kind");
         SharedPreferences preferences=context.createDeviceProtectedStorageContext()
                 .getSharedPreferences("workspace_shortcuts",Context.MODE_PRIVATE);
@@ -37,14 +41,124 @@ final class ShortcutSettingsStore {
                 preferences.edit().putString(SettingsProtocol.EXTRA_APP_ORDER,order).apply();
             return result;
         }
+        if(SettingsProtocol.READ_CONTACT_AVATAR.equals(method)){
+            String key=data==null?null:data.getString(SettingsProtocol.EXTRA_PINS);
+            if(key!=null && key.startsWith("sms:") && key.length()<1600)
+                result.putString(SettingsProtocol.EXTRA_AVATAR,preferences.getString("avatar:"+smsIdentity(key),null));
+            return result;
+        }
+        if(SettingsProtocol.ADD_SMS_CONTACT.equals(method)){
+            return addSms(preferences,context,kind,data);
+        }
+        if(SettingsProtocol.REMOVE_CONTACT_SHORTCUT.equals(method)){
+            String key=data==null?null:data.getString(SettingsProtocol.EXTRA_PINS);
+            if(!shortcutKind(kind) || key==null || key.isEmpty() || key.length()>1600 || key.contains("\n"))
+                throw new IllegalArgumentException("Invalid shortcut removal");
+            var entries=new java.util.LinkedHashSet<>(List.of(preferences.getString(kind,"").split("\n")));
+            entries.remove("");entries.remove(key);
+            var editor=preferences.edit().putString(kind,String.join("\n",entries));
+            if(key.startsWith("sms:"))editor.remove("avatar:"+smsIdentity(key));
+            return saveContact(editor,context);
+        }
         if(!SettingsProtocol.WRITE_SHORTCUTS.equals(method))throw new UnsupportedOperationException("Unknown shortcut operation");
         String pins=data==null?null:data.getString(SettingsProtocol.EXTRA_PINS);
-        if(!valid(pins))
+        if(!(ShortcutSettingsClient.RAIL_ORDER.equals(kind)?validRailOrder(pins):valid(pins)))
             throw new IllegalArgumentException("Invalid shortcut selection");
+        int maximum=shortcutKind(kind)?SettingsProtocol.MAX_CONTACT_SHORTCUTS:QuickAppOrder.MAX_VISIBLE;
+        if(!ShortcutSettingsClient.RAIL_ORDER.equals(kind) && !withinLimit(pins,maximum))return limited();
         boolean saved=preferences.edit().putString(kind,pins).commit();result.putBoolean(SettingsProtocol.EXTRA_SAVED,saved);
         if(saved){context.getContentResolver().notifyChange(ShortcutSettingsClient.URI,null);
             context.getContentResolver().notifyChange(WorkspaceSettingsStore.URI,null);}
         return result;
+    }
+
+    static synchronized Bundle armContactImport(Context context,String kind) {
+        if(kind==null)kind=ShortcutSettingsClient.CONTACTS;
+        if(!shortcutKind(kind))return null;
+        String saved=call(context,SettingsProtocol.READ_SHORTCUTS,kind,null).getString(SettingsProtocol.EXTRA_PINS);
+        if(saved!=null && !withinLimit(saved,SettingsProtocol.MAX_CONTACT_SHORTCUTS-1)){
+            contactImportDeadline=0;contactImportKey=null;contactImportToken=null;contactImportKind=null;
+            return limited();
+        }
+        contactImportKind=kind;
+        contactImportDeadline=android.os.SystemClock.elapsedRealtime()+120_000L;
+        contactImportKey=null;contactImportToken=null;
+        return new Bundle();
+    }
+
+    static synchronized Bundle claimContactImport(String key) {
+        if(android.os.SystemClock.elapsedRealtime()>=contactImportDeadline || contactImportToken!=null
+                || key==null || !key.matches("[A-Za-z0-9_=-]{1,1600}"))return null;
+        contactImportKey=key;contactImportToken=java.util.UUID.randomUUID().toString();
+        Bundle reply=new Bundle();reply.putString("token",contactImportToken);
+        return reply;
+    }
+
+    static synchronized Bundle finishContactImport(Context context,String token) {
+        if(token==null || !token.equals(contactImportToken) || android.os.SystemClock.elapsedRealtime()>=contactImportDeadline)
+            return null;
+        String key=contactImportKey;
+        contactImportKey=null;contactImportToken=null;contactImportDeadline=0;
+        String kind=contactImportKind;contactImportKind=null;
+        String saved=call(context,SettingsProtocol.READ_SHORTCUTS,kind,null).getString(SettingsProtocol.EXTRA_PINS);
+        var entries=new java.util.LinkedHashSet<String>();
+        if(saved!=null && !saved.isEmpty())entries.addAll(List.of(saved.split("\n")));
+        entries.add(key);
+        Bundle data=new Bundle();data.putString(SettingsProtocol.EXTRA_PINS,String.join("\n",entries));
+        return call(context,SettingsProtocol.WRITE_SHORTCUTS,kind,data);
+    }
+
+    private static Bundle addSms(SharedPreferences prefs,Context context,String kind,Bundle data) {
+        String key=data==null?null:data.getString(SettingsProtocol.EXTRA_PINS);
+        String avatar=data==null?null:data.getString(SettingsProtocol.EXTRA_AVATAR);
+        if(key==null || !key.matches("sms:[A-Za-z0-9_=-]+:[A-Za-z0-9_=-]+") || key.length()>1600
+                || avatar!=null && avatar.length()>65_536)throw new IllegalArgumentException("Invalid SMS contact");
+        var entries=new java.util.LinkedHashSet<>(List.of(prefs.getString(kind,"").split("\n")));
+        String identity=smsIdentity(key);
+        entries.removeIf(item->item.isEmpty() || identity.equals(smsIdentity(item)));
+        entries.add(key);
+        String encoded=String.join("\n",entries);
+        if(!valid(encoded))throw new IllegalArgumentException("Invalid shortcut selection");
+        if(!withinLimit(encoded,SettingsProtocol.MAX_CONTACT_SHORTCUTS))return limited();
+        var editor=prefs.edit().putString(kind,encoded);
+        if(avatar!=null)editor.putString("avatar:"+identity,avatar);
+        return saveContact(editor,context);
+    }
+
+    private static String smsIdentity(String key) {
+        return key.startsWith("sms:") && key.indexOf(':',4)>4?key.substring(0,key.indexOf(':',4)):"";
+    }
+
+    private static Bundle saveContact(SharedPreferences.Editor editor,Context context) {
+        boolean saved=editor.commit();
+        Bundle result=new Bundle();result.putBoolean(SettingsProtocol.EXTRA_SAVED,saved);
+        if(saved){
+            context.getContentResolver().notifyChange(ShortcutSettingsClient.URI,null);
+            context.getContentResolver().notifyChange(WorkspaceSettingsStore.URI,null);
+        }
+        return result;
+    }
+
+    private static boolean shortcutKind(String kind) {
+        return SettingsProtocol.KEY_KIND_CONTACT_SHORTCUTS.equals(kind)
+                || SettingsProtocol.KEY_KIND_MINI_PROGRAMS.equals(kind);
+    }
+
+    private static boolean withinLimit(String saved,int count) {
+        if(saved.startsWith("order:")) {
+            String[] sections=saved.split("\n--\n",-1);
+            if(sections.length!=3)return false;
+            return withinLimit(sections[1],count) && withinLimit(sections[2],count);
+        }
+        return java.util.Arrays.stream(saved.split("\n")).filter(key->!key.isBlank()).distinct().count()<=count;
+    }
+
+    private static Bundle limited() {
+        Bundle result=new Bundle();result.putBoolean(SettingsProtocol.EXTRA_LIMIT_REACHED,true);return result;
+    }
+
+    private static boolean validRailOrder(String saved) {
+        return saved!=null && saved.length()<=131072 && saved.split("\n").length<=1024;
     }
 
     private static boolean valid(String saved) {

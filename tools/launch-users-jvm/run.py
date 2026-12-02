@@ -20,14 +20,16 @@ files={
 'android/content/Context.java':'package android.content;public class Context {public int launches;public android.content.pm.PackageManager getPackageManager(){return new android.content.pm.PackageManager();}public void startActivity(Intent i){launches++;}}',
 'android/provider/Settings.java':'package android.provider;public class Settings {public static final String ACTION_SETTINGS="settings";}',
 'android/widget/Toast.java':'package android.widget;public class Toast {public static final int LENGTH_SHORT=0;public static Toast makeText(Object c,String s,int d){return new Toast();}public void show(){}}',
-'de/robv/android/xposed/XposedHelpers.java':'''package de.robv.android.xposed;public class XposedHelpers {public static Object getObjectField(Object o,String n){try{var f=o.getClass().getDeclaredField(n);f.setAccessible(true);return f.get(o);}catch(Exception e){throw new RuntimeException(e);}}public static int getIntField(Object o,String n){return (Integer)getObjectField(o,n);}}''',
+'de/robv/android/xposed/XposedHelpers.java':'''package de.robv.android.xposed;public class XposedHelpers {public static Object callMethod(Object o,String n){return o;}public static Object getObjectField(Object o,String n){try{var f=o.getClass().getDeclaredField(n);f.setAccessible(true);return f.get(o);}catch(Exception e){throw new RuntimeException(e);}}public static int getIntField(Object o,String n){return (Integer)getObjectField(o,n);}}''',
 'io/github/zerohomers0/onesteplite/LaunchUsersRegression.java':'''package io.github.zerohomers0.onesteplite;
 import android.content.*;import de.robv.android.xposed.XposedHelpers;
 public class LaunchUsersRegression {
  static int checks;static void check(boolean b,String m){checks++;if(!b)throw new AssertionError(m);}
  static class Info {int userId;Object token=new Object();boolean ordinary=true;ComponentName baseActivity=new ComponentName("app");Info(int u){userId=u;}}static class Controller {Info mTaskInfo;Controller(int u){mTaskInfo=new Info(u);}}
  static class Slot {int index,taskId=42;boolean occupied=true,parked,frozen,owns=true,closing,carrier,launching,promoting;Object taskToken=new Object();String pkg="app";Controller controller;Slot(int i,int u){index=i;controller=new Controller(u);}}
- static class QuickApp {ComponentName component=new ComponentName("app");String label="app";}
+ static class QuickApp {ComponentName component=new ComponentName("app");String label="app";Integer profile;
+ boolean isDesktopShortcut(){return false;}
+ void start(Context context,Intent intent){context.startActivity(intent);}}
  static final int ACTIVE=1,SLOT_MAIN=0,SLOT_COUNT=3,SLOT_TOP=4;int scene=ACTIVE,tapped=-1,queued=-1,current;
  boolean transferBusy,taskCellsCovered,screenOn=true,keyguardLocked;Object promotion;Context ctx=new Context();Slot[]slots={new Slot(0,0),new Slot(1,999),new Slot(2,0)};
  WorkspaceOptions workspaceOptions=WorkspaceOptions.DEFAULT;Object topTransition,swapPreview,cellMotion;
@@ -50,6 +52,10 @@ public class LaunchUsersRegression {
   var h=new LaunchUsersRegression();h.launchQuick(new QuickApp());check(h.tapped==2&&h.ctx.launches==0,"owner shortcut selected clone or relaunched owner");
   h=new LaunchUsersRegression();h.slots[2].occupied=false;h.launchQuick(new QuickApp());check(h.tapped==-1&&h.ctx.launches==1,"clone captured owner shortcut");
   h=new LaunchUsersRegression();h.current=999;h.launchQuick(new QuickApp());check(h.tapped==1,"current profile shortcut lost identity");
+  h=new LaunchUsersRegression();QuickApp cloneEntry=new QuickApp();cloneEntry.profile=999;h.launchQuick(cloneEntry);
+  check(h.tapped==1&&h.ctx.launches==0,"explicit clone shortcut promotes the clone instead of the owner");
+  h=new LaunchUsersRegression();cloneEntry.profile=10;h.launchQuick(cloneEntry);
+  check(h.tapped==-1&&h.ctx.launches==0,"unassociated shortcut profile is rejected");
   h=new LaunchUsersRegression();h.promoteSideTaskForDesktopLaunch("app",999,new ComponentName("app"));check(h.queued==1,"desktop clone selection mismatched");
   h=new LaunchUsersRegression();h.promoteSideTaskForDesktopLaunch("app",0,new ComponentName("app"));check(h.queued==2,"desktop owner selection mismatched");
   h=new LaunchUsersRegression();h.slots[2].index=SLOT_TOP;h.promoteSideTaskForDesktopLaunch("app",0,new ComponentName("app"));check(h.tapped==-1&&h.queued==-1,"post-native notice must not restart TOP animation or promotion");

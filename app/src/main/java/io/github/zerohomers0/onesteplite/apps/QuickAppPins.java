@@ -26,7 +26,20 @@ final class QuickAppPins {
 
     static List<QuickApp> arrange(Context context, List<QuickApp> apps) {
         try {
-            return configuration(context,user()).apply(apps, app -> app.component.flattenToString());
-        } catch (Throwable unavailable) { return apps; }
+            int current=user();
+            List<QuickApp> showing=visible(apps,configuration(context,current));
+            try {
+                String order=ShortcutSettingsClient.readForUser(context,ShortcutSettingsClient.RAIL_ORDER,current);
+                return QuickAppOrder.arrange(showing,QuickAppOrder.decode(order),QuickApp::key);
+            } catch(RuntimeException unavailable){return showing;}
+        } catch (Throwable unavailable) { return visible(apps,QuickAppOrder.Configuration.read(null,null,true)); }
+    }
+
+    static List<QuickApp> visible(List<QuickApp> apps,QuickAppOrder.Configuration order) {
+        java.util.List<QuickApp> regular=new java.util.ArrayList<>(), shortcuts=new java.util.ArrayList<>();
+        for(QuickApp app:apps)(app.isDesktopShortcut()?shortcuts:regular).add(app);
+        java.util.List<QuickApp> showing=new java.util.ArrayList<>(QuickAppOrder.visibleLimit(order.apply(regular,QuickApp::key)));
+        showing.addAll(shortcuts);
+        return showing;
     }
 }

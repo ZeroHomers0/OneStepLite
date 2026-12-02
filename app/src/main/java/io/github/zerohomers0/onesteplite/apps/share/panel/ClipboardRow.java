@@ -8,14 +8,16 @@ import android.widget.TextView;
 
 /** A compact clipboard item; the complete payload stays in ContentEntry, never in the label. */
 final class ClipboardRow extends LinearLayout {
+    private IconButton copy;
+
     ClipboardRow(Context context,ContentEntry entry) {
         super(context);setOrientation(HORIZONTAL);setGravity(Gravity.CENTER_VERTICAL);
         setPadding(dp(10),dp(7),dp(10),dp(7));ContentRowStyle.apply(this);
         if(entry.thumbnail!=null) {
             ImageView image=new ImageView(context);image.setImageBitmap(entry.thumbnail);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
             addView(image,new LayoutParams(dp(30),dp(36)));
-        } else {
-            TextView icon=new TextView(context);icon.setText(entry.text!=null?"文":"文件");icon.setTextSize(11);
+        } else if(entry.text==null) {
+            TextView icon=new TextView(context);icon.setText("文件");icon.setTextSize(11);
             icon.setTextColor(HyperOsStyle.CONTROL_ACCENT);icon.setGravity(Gravity.CENTER);
             icon.setBackground(HyperOsStyle.controlButton(context,false,8));addView(icon,new LayoutParams(dp(30),dp(36)));
         }
@@ -29,8 +31,25 @@ final class ClipboardRow extends LinearLayout {
             time.setTextColor(HyperOsStyle.textSecondary(context));time.setTextSize(WorkspacePopupStyle.META_SP);
             time.setIncludeFontPadding(false);body.addView(time);
         }
-        LayoutParams label=new LayoutParams(0,-2,1);label.setMarginStart(dp(10));addView(body,label);
-        setContentDescription(entry.label+"，点击选词，长按拖曳全文");
+        LayoutParams label=new LayoutParams(0,-2,1);
+        if(entry.thumbnail!=null || entry.text==null)label.setMarginStart(dp(10));
+        addView(body,label);
+    }
+
+    void setCopyAction(Runnable action) {
+        copy=new IconButton(getContext(),IconButton.COPY,"复制全文");
+        copy.setTooltipText("复制全文");
+        copy.setIconColor(HyperOsStyle.textSecondary(getContext()));
+        android.util.TypedValue background=new android.util.TypedValue();
+        if(getContext().getTheme().resolveAttribute(android.R.attr.selectableItemBackground,background,true))
+            copy.setBackgroundResource(background.resourceId);
+        copy.setOnClickListener(v->action.run());
+        LayoutParams size=new LayoutParams(dp(44),dp(44));size.setMarginStart(dp(4));
+        addView(copy,size);
+    }
+
+    void setSelecting(boolean selecting) {
+        if(copy!=null)copy.setVisibility(selecting?GONE:VISIBLE);
     }
     private int dp(int value){return HyperOsStyle.dp(getContext(),value);}
 }

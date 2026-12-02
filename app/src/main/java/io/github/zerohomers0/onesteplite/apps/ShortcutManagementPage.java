@@ -97,13 +97,13 @@ final class ShortcutManagementPage extends FrameLayout {
         List<ShareTarget> targets=new ArrayList<>();
         LinkedHashSet<String> missing=new LinkedHashSet<>(order.manual());missing.addAll(order.pinned());
         for(QuickApp app:QuickApp.loadByUsage(context)) {
-            targets.add(new ShareTarget(app.component,app.label,app.icon,true));
-            missing.remove(app.component.flattenToString());
+            targets.add(new ShareTarget(app.component,app.label,app.icon,true,"",app.key()));
+            missing.remove(app.key());
         }
         for(String key:missing) {
-            ComponentName component=ComponentName.unflattenFromString(key);
+            ComponentName component=ComponentName.unflattenFromString(key.substring(key.indexOf(':')+1));
             if(component!=null)targets.add(new ShareTarget(component,component.getPackageName(),
-                    context.getDrawable(android.R.drawable.sym_def_app_icon),false,"应用未安装或入口已失效"));
+                    context.getDrawable(android.R.drawable.sym_def_app_icon),false,"应用未安装或入口已失效",key));
         }
         return new Snapshot(targets,order);
     }

@@ -21,10 +21,7 @@ final class WordSelectionPane extends LinearLayout {
     private final BitSet selected=new BitSet();
     private final FlowPane words;
     private final ScrollView scroll;
-    private final android.widget.FrameLayout content;
-    private View actionLayer;
-    private final TextView all,mode,copy,status;
-    private final android.widget.FrameLayout historyMenu;
+    private final TextView all,mode,copy;
     private final BitSet beforeSlide=new BitSet();
     private final int[] screenPosition=new int[2];
     private final Runnable edgeScroll=this::scrollSelection;
@@ -35,19 +32,11 @@ final class WordSelectionPane extends LinearLayout {
     WordSelectionPane(Context context,String source,BiPredicate<View,String> drag,Runnable back) {
         super(context);this.source=source;this.drag=drag;setOrientation(VERTICAL);
         WorkspacePopupStyle.decorate(this,null);
-        status=label("");status.setTextSize(WorkspacePopupStyle.SUPPORT_SP);status.setGravity(android.view.Gravity.START);
-        status.setTextColor(HyperOsStyle.textSecondary(context));
-        historyMenu=new android.widget.FrameLayout(context);
-        historyMenu.setVisibility(GONE);
-        WorkspacePopupStyle.heading(this,"选词",back,status,historyMenu);
-        content=new android.widget.FrameLayout(context);
-        addView(content,new LayoutParams(-1,0,1));
-        LinearLayout body=new LinearLayout(context);body.setOrientation(VERTICAL);
-        content.addView(body,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        WorkspacePopupStyle.heading(this,"选词",back);
         scroll=new WordScroll(context);scroll.setPadding(0,dp(6),0,dp(6));scroll.setClipToPadding(false);
         scroll.setVerticalScrollBarEnabled(false);
         words=new FlowPane(context);
-        scroll.addView(words);body.addView(scroll,new LayoutParams(-1,0,1));
+        scroll.addView(words);addView(scroll,new LayoutParams(-1,0,1));
 
         LinearLayout actions=new LinearLayout(context);
         all=WorkspacePopupStyle.action(context,"全选",false,()->{
@@ -58,28 +47,8 @@ final class WordSelectionPane extends LinearLayout {
         copy=WorkspacePopupStyle.action(context,"复制",true,this::copySelection);
         for(TextView action:new TextView[]{all,mode,copy})
             actions.addView(action,WorkspacePopupStyle.actionCell(context));
-        body.addView(actions,new LayoutParams(-1,-2));
+        addView(actions,new LayoutParams(-1,-2));
         segment();
-    }
-
-    void addHistoryActions(Runnable pin,Runnable delete) {
-        IconButton more=new IconButton(getContext(),IconButton.MORE_VERTICAL,"剪贴板记录操作");
-        more.setTooltipText("剪贴板记录操作");
-        historyMenu.addView(more,new android.widget.FrameLayout.LayoutParams(dp(36),dp(44)));
-        historyMenu.setVisibility(VISIBLE);
-        more.setOnClickListener(v->{
-            if(closeActionMenu())return;
-            LinearLayout menu=ContentPanelActions.createMenu(getContext());
-            ContentPanelActions.addAction(menu,"固定／取消固定",this::closeActionMenu,pin);
-            ContentPanelActions.addAction(menu,"删除记录",this::closeActionMenu,delete);
-            actionLayer=ContentPanelLayout.actionOverlay(menu,this::closeActionMenu);
-            content.addView(actionLayer,new android.widget.FrameLayout.LayoutParams(-1,-1));
-        });
-    }
-
-    boolean closeActionMenu() {
-        if(actionLayer==null)return false;
-        content.removeView(actionLayer);actionLayer=null;return true;
     }
 
     private void copySelection() {
@@ -204,7 +173,7 @@ final class WordSelectionPane extends LinearLayout {
     }
 
     @Override protected void onDetachedFromWindow() {
-        closeActionMenu();stopSlide();super.onDetachedFromWindow();
+        stopSlide();super.onDetachedFromWindow();
     }
 
     @android.annotation.SuppressLint("SetTextI18n")
@@ -214,7 +183,6 @@ final class WordSelectionPane extends LinearLayout {
         all.setText(count>0 && count==spans.size()?"取消全选":"全选");
         mode.setText(characters?"分词":"拆字");
         copy.setEnabled(count>0);copy.setAlpha(count>0?1f:.42f);
-        status.setText(count==0?"点按或横滑选词，长按拖出":"已选 "+count+" 项 · 长按拖出");
     }
     private android.graphics.drawable.Drawable chipFill(boolean active) {
         android.graphics.drawable.GradientDrawable fill=new android.graphics.drawable.GradientDrawable();

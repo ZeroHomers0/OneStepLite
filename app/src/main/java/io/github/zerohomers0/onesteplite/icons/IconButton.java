@@ -18,12 +18,12 @@ final class IconButton extends View {
     static final int SETTINGS = 0, CLOSE = 10, SIDE_LEFT = 13, SIDE_RIGHT = 14,
             PLAY = 16, PAUSE = 17, VIDEO_RETURN = 18, TOP_APP = 19, EXPAND_LEFT = 20, EXPAND_RIGHT = 21,
             VIDEO_FIT = 22, VIDEO_FILL = 23, CONTENT = 24, CAPTURE = 25, MORE = 26, CHECK = 27,
-            MORE_VERTICAL = 28, BACK = 29, RETRY = 30, SOUND = 31, MUTE = 32;
+            MORE_VERTICAL = 28, BACK = 29, RETRY = 30, SOUND = 31, MUTE = 32, COPY = 33;
     private int icon;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     /** One scratch path: a button paints exactly one glyph per frame. */
     private final Path glyph = new Path();
-    private final Path tile=IconContour.create(38);
+    private final Path tile=contentCircle();
     private int foreground;
     private boolean compactGlyph;
     private boolean topControl;
@@ -109,6 +109,11 @@ final class IconButton extends View {
             canvas.drawArc(5,5,19,19,25,300,false,paint);
             canvas.drawLine(18,4,18,8,paint);
             canvas.drawLine(18,8,14,8,paint);
+        } else if (icon == COPY) {
+            canvas.drawRoundRect(8,8,20,20,2,2,paint);
+            glyph.reset();glyph.moveTo(4,15);glyph.lineTo(4,6);
+            glyph.quadTo(4,4,6,4);glyph.lineTo(15,4);
+            canvas.drawPath(glyph,paint);
         } else if (icon == CHECK) {
             canvas.drawLine(5,11,10,16,paint);canvas.drawLine(10,16,19,6,paint);
         } else if (icon == CAPTURE) {
@@ -181,6 +186,10 @@ final class IconButton extends View {
         }
         paint.clearShadowLayer();
         canvas.restoreToCount(save);
+    }
+
+    private static Path contentCircle() {
+        Path circle=new Path();circle.addCircle(19,19,19,Path.Direction.CW);return circle;
     }
 
     private void drawContentIcon(Canvas canvas) {

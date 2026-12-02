@@ -34,10 +34,9 @@ final class ContentPanel {
     private static final ExecutorService WORKER = BackgroundExecutor.single("OneStepLite-content-panel");
     private Dialog dialog;
     private ContentPanelLayout shell;
-    private ContentPanelActions panelActions;
     private GridLayout grid;
     private ScrollView scroll;
-    private long imageDay=Long.MIN_VALUE;
+    private int timeGroup=-1;
     private Dialog preview;
     private ImageView previewImageView;
     private Bitmap previewPixels;
@@ -56,18 +55,8 @@ final class ContentPanel {
     private int imageSize,contentWidth;
     private boolean dragging;
     boolean isDragging(){return dragging;}
-    void delivery(boolean success,ClipData retained,boolean ownSource) {
-        if(success)return;
-        if(ownSource){if(dialog==null)open();return;}
-        if(retained==null)return;
-        final int user=CurrentUser.id();
-        WORKER.execute(()->{
-            try{Bundle input=new Bundle();input.putParcelable("clip",retained);
-                context.getContentResolver().call(ContentInboxProvider.ROOT,"shelf_add",null,input);
-                anchor.post(()->{if(user==CurrentUser.id() && anchor.isShown()){tab=3;if(dialog==null)open();else load();}});
-            }catch(RuntimeException unavailable){anchor.post(()->{if(user==CurrentUser.id() && anchor.isShown()){
-                message("无法暂存此内容，请重新提起");}});}
-        });
+    void delivery(boolean success,boolean ownSource) {
+        if(!success && ownSource && dialog==null)open();
     }
     private CancellationSignal query;
     private ClipboardManager visibleClipboard;
@@ -128,7 +117,6 @@ final class ContentPanel {
         }catch(RuntimeException unavailable){ /* Refresh when the page is opened again. */ }
     }
     private ModalIslandLease island;
-    private final java.util.ArrayList<TextView> tabButtons = new java.util.ArrayList<>();
 
     ContentPanel(View anchor, java.util.function.Supplier<android.graphics.Rect> bounds,
             ClipboardHistory history,Runnable capture) {
@@ -150,16 +138,14 @@ final class ContentPanel {
                 .createWindowContext(WindowTypes.SYSTEM_UI_DIALOG, null);
         Context themed=new android.view.ContextThemeWrapper(windowContext,HyperOsStyle.dark(context)
                 ?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert);
-        dialog = new WorkspaceDialog(themed,()->{if(shell!=null && shell.closeActionMenu())return;
-            if(preview!=null)closePreview();else close();});
+        dialog = new WorkspaceDialog(themed,()->{
+            if(preview!=null)closePreview();else if(selecting)finishSelection();else close();});
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         shell=new ContentPanelLayout(themed,selected->{
             selection.position(tab,scroll.getScrollY());tab=selected;load();
         });
         ContentPanelLayout panel=shell;
-        tabButtons.clear();tabButtons.addAll(shell.tabs);
         scroll=shell.scroll;grid=shell.grid;
-        panel.setActions(actions(themed));
         dialog.setContentView(panel);
         final Dialog opened = dialog;
         dialog.setOnDismissListener(ignored -> {
@@ -178,44 +164,26 @@ final class ContentPanel {
         anchor.getLocationOnScreen(location);
         android.graphics.Rect main = bounds.get();
         if (main == null || main.isEmpty()) { close(); return; }
-        attrs.x = main.left + dp(8);
-        attrs.y = Math.max(main.top, location[1] + anchor.getHeight());
+        int top=Math.max(main.top,location[1]+anchor.getHeight())+dp(4);
+        int minimum=Math.min(dp(220),main.height());
+        attrs.y=Math.min(top,main.bottom-minimum);
+        attrs.width=Math.max(1,Math.min(dp(320),main.width()-2*dp(8)));
+        attrs.height=Math.max(1,Math.min(dp(640),Math.min(Math.round(main.height()*.84f),main.bottom-attrs.y)));
+        attrs.x=main.centerX()-attrs.width/2;
         HostWindowPolicy.configure(attrs);
         window.setAttributes(attrs);
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         window.setDecorFitsSystemWindows(false);
         dialog.show();
-        contentWidth=Math.max(1,WorkspacePopupStyle.width(themed)-dp(28));
-        imageSize = Math.max(1, (contentWidth - dp(12)) / 3);
-        WorkspacePopupStyle.size(window,themed);
+        contentWidth=Math.max(1,attrs.width-2*dp(ContentPanelLayout.INSET_DP));
+        imageSize = Math.max(1, (contentWidth - 6*dp(1)) / 3);
+        WorkspacePopupStyle.glassWindow(window,themed);
         island = new ModalIslandLease(panel);
         island.start();
         load();
     }
 
-    private ContentPanelActions actions(Context context) {
-        panelActions=new ContentPanelActions(context,()->{
-            selecting=!selecting;if(!selecting)selection.clear(tab);refreshSelection();refreshMedia();refreshClipboard();
-        },this::clearRecords,this::chooseSystemFiles);
-        return panelActions;
-    }
-
-    private void chooseSystemFiles() {
-        tab=1;close();
-        try {context.startActivity(new android.content.Intent().setComponent(new android.content.ComponentName(
-                ContentInboxProvider.MODULE,ContentImportActivity.class.getName())).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));}
-        catch(RuntimeException unavailable){message("无法打开系统文件选择器，请先安装当前构建");}
-    }
-
-    private android.content.SharedPreferences preferences() {
-        if(owner!=CurrentUser.id() || !ContentAccessCompat.currentProcessUser())
-            throw new IllegalStateException("Content user changed");
-        return ContentAccessCompat.privateStorage(context)
-                .getSharedPreferences("onesteplite_content_"+owner,Context.MODE_PRIVATE);
-    }
-
     private void clearRecords() {
-        if(tab==3){removeShelf();return;}
         if(tab==2){clearClipboard();return;}
         clearMediaRecords();
     }
@@ -223,13 +191,8 @@ final class ContentPanel {
     private void clearClipboard() {
         history.clear();
         preferences().edit().putLong("clipboard_cleared_at",System.currentTimeMillis()).apply();
-        boolean cleared=false;
-        try {
-            ClipboardManager manager=context.getSystemService(ClipboardManager.class);
-            if(manager!=null){manager.clearPrimaryClip();cleared=!manager.hasPrimaryClip();}
-        }catch(RuntimeException unavailable){ /* The platform may restrict clipboard writes. */ }
         selection.clear(tab);load();
-        message(cleared?"已清空剪贴板和历史":"已清空历史，系统剪贴板清除失败");
+        message("已清空历史");
     }
 
     private void clearMediaRecords() {
@@ -242,6 +205,7 @@ final class ContentPanel {
         int token=generation;
         CancellationSignal signal=new CancellationSignal();query=signal;clearingMedia=true;
         shell.status("正在清除记录…");
+        refreshSelection();
         WORKER.execute(()->{
             java.util.Set<String> scanned=scanMediaKeys(token,page,hidden,signal);
             boolean posted=anchor.post(()->{
@@ -281,6 +245,13 @@ final class ContentPanel {
         return keys;
     }
 
+    private android.content.SharedPreferences preferences() {
+        if(owner!=CurrentUser.id() || !ContentAccessCompat.currentProcessUser())
+            throw new IllegalStateException("Content user changed");
+        return ContentAccessCompat.privateStorage(context)
+                .getSharedPreferences("onesteplite_content_"+owner,Context.MODE_PRIVATE);
+    }
+
     private TextView label(String text) {
         TextView view = new TextView(context);
         view.setText(text);
@@ -297,10 +268,9 @@ final class ContentPanel {
         watchClipboard(tab==2);
         watchMedia(tab==0?MediaStore.Images.Media.EXTERNAL_CONTENT_URI
                 :tab==1?MediaStore.Files.getContentUri("external"):null);
-        shell.select(tab);panelActions.page(tab);
+        shell.select(tab);
         shell.clearStatus();grid.removeAllViews();
         clearEntries();refreshSelection();
-        if(tab==3){int token=generation,user=CurrentUser.id();shell.status("正在读取暂存…");WORKER.execute(()->shelf(token,user));return;}
         if (tab == 2) {
             history.start();
             int token=generation,user=CurrentUser.id();
@@ -394,7 +364,7 @@ final class ContentPanel {
         grid.removeAllViews();clearEntries();
         addEntries(rows);
         if(rows.isEmpty())shell.status(page==1
-                ?(unavailable?"无法读取系统最近文件，可用“更多文件”选择":"暂无可访问的最近文件，可用“更多文件”补充")
+                ?(unavailable?"无法读取系统最近文件":"暂无可访问的最近文件")
                 :(unavailable?"无法读取相册，请检查系统媒体访问权限":"没有可读取的近期图片"));
         restorePosition(token,user);
     }
@@ -402,32 +372,44 @@ final class ContentPanel {
     private void readImages(CancellationSignal signal,java.util.Set<String> hidden,
             java.util.List<ContentEntry> rows) {
         Bundle args=new Bundle();
-        args.putString(android.content.ContentResolver.QUERY_ARG_SQL_SORT_ORDER,"date_added DESC, _id DESC");
+        args.putString(android.content.ContentResolver.QUERY_ARG_SQL_SORT_ORDER,
+                "COALESCE(NULLIF(datetaken, 0), date_added * 1000) DESC, _id DESC");
         args.putInt(android.content.ContentResolver.QUERY_ARG_LIMIT,60);
         Uri collection=MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-        try{readImageCollection(collection,collection,args,signal,hidden,rows);}
-        catch(IllegalArgumentException | SecurityException unsupported){ /* Try the indexed images in the Files collection. */ }
+        try{readImageCollection(collection,collection,args,signal,hidden,rows,true);}
+        catch(IllegalArgumentException | SecurityException unsupported){
+            args.putString(android.content.ContentResolver.QUERY_ARG_SQL_SORT_ORDER,"date_added DESC, _id DESC");
+            try{readImageCollection(collection,collection,args,signal,hidden,rows,true);}
+            catch(IllegalArgumentException | SecurityException missingCaptureTime){
+                try{readImageCollection(collection,collection,args,signal,hidden,rows,false);}
+                catch(IllegalArgumentException | SecurityException denied){ /* Try the Files collection. */ }
+            }
+        }
         if(!rows.isEmpty() || signal.isCanceled())return;
         args.putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION,"media_type=1");
-        readImageCollection(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),collection,args,signal,hidden,rows);
+        args.putString(android.content.ContentResolver.QUERY_ARG_SQL_SORT_ORDER,"date_added DESC, _id DESC");
+        readImageCollection(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),collection,args,signal,hidden,rows,false);
     }
 
     private void readImageCollection(Uri queryUri,Uri collection,Bundle args,CancellationSignal signal,
-            java.util.Set<String> hidden,java.util.List<ContentEntry> rows) {
+            java.util.Set<String> hidden,java.util.List<ContentEntry> rows,boolean captureTime) {
         Context app=context.getApplicationContext();
-        try(Cursor cursor=(app==null?context:app).getContentResolver().query(queryUri,new String[]{
+        String[] columns={
                 MediaStore.Images.Media._ID,MediaStore.Images.Media.MIME_TYPE,
                 MediaStore.Images.Media.DATE_ADDED,MediaStore.Images.Media.SIZE,
                 MediaStore.MediaColumns.RELATIVE_PATH,MediaStore.MediaColumns.IS_PENDING,
-                MediaStore.MediaColumns.IS_TRASHED},args,signal)) {
+                MediaStore.MediaColumns.IS_TRASHED,MediaStore.Images.Media.DATE_TAKEN};
+        if(!captureTime)columns=java.util.Arrays.copyOf(columns,columns.length-1);
+        try(Cursor cursor=(app==null?context:app).getContentResolver().query(queryUri,columns,args,signal)) {
             int count=0;
             while(cursor!=null && cursor.moveToNext() && count++<60 && !signal.isCanceled()) {
                 Uri uri=ContentUris.withAppendedId(collection,cursor.getLong(0));
                 if(hidden.contains(uri.toString()) || cursor.getInt(5)!=0 || cursor.getInt(6)!=0
                         || MediaStoreImageBridge.isInternalPath(cursor.getString(4)))continue;
                 String mime=cursor.getString(1);
+                long time=captureTime?cursor.getLong(7):0;
                 rows.add(new ContentEntry(uri.toString(),"近期图片",mime==null?"image/*":mime,
-                        null,uri,null,cursor.isNull(3)?-1:cursor.getLong(3),cursor.getLong(2)*1000L));
+                        null,uri,null,cursor.isNull(3)?-1:cursor.getLong(3),time>0?time:cursor.getLong(2)*1000L));
             }
         }
     }
@@ -504,12 +486,14 @@ final class ContentPanel {
     private void addEntry(ContentEntry entry) {
         if(entries.containsKey(entry.key)){if(entry.thumbnail!=null && entry.thumbnail!=entries.get(entry.key).thumbnail)entry.thumbnail.recycle();return;}
         shell.clearStatus();
-        if(tab==0 && entry.mime.startsWith("image/"))imageHeading(entry.addedAt);
+        if(tab==0 || tab==1)timeHeading(entry.addedAt);
         entries.put(entry.key,entry);
         View view;
-        if(tab==2 || tab==3 && (entry.text!=null || entry.mime.startsWith("image/"))) {
-            view=new ClipboardRow(context,entry);
-        } else if((tab==1 || tab==3) && entry.uri!=null) {
+        if(tab==2) {
+            ClipboardRow row=new ClipboardRow(context,entry);
+            if(entry.text!=null)row.setCopyAction(()->copyClipboardEntry(entry));
+            view=row;
+        } else if(tab==1 && entry.uri!=null) {
             view=new RecentFileRow(context,entry);
         } else if(entry.thumbnail!=null) {
             ImageView image=new ImageView(context);image.setImageBitmap(entry.thumbnail);
@@ -520,22 +504,24 @@ final class ContentPanel {
         } else {
             TextView text=label(entry.label);text.setMaxLines(tab==2?4:3);view=text;
         }
-        view.setContentDescription(tab==0 && entry.mime.startsWith("image/")
-                ?imageDescription(entry):entry.label+"，长按拖曳分享");
+        view.setContentDescription(tab==0 && entry.mime.startsWith("image/")?imageDescription(entry)
+                :entry.label+(tab==2 && entry.text!=null?"，点击分词，长按后移动拖曳全文"
+                :tab==1?"，点击打开，长按拖曳分享":"，长按拖曳分享"));
         view.setOnClickListener(v->{
             if(selecting) {
-                if(!selection.toggle(tab,entry.key))message("一次最多选择32项");refreshSelection();
-            } else if(tab==2 && entry.text!=null && EditorPasteCompat.paste(context,entry.text))close();
+                selectEntry(entry);
+            } else if(tab==2 && entry.text!=null)textPreview(entry);
+            else if(tab==1)openFile(entry);
             else if(tab!=1 && (entry.text!=null || entry.mime.startsWith("image/")))preview(entry);
         });
-        view.setOnLongClickListener(v->beginEntry(v,entry));
+        bindEntryGesture(view,entry);
         GridLayout.LayoutParams params=new GridLayout.LayoutParams(
                 GridLayout.spec(GridLayout.UNDEFINED),GridLayout.spec(GridLayout.UNDEFINED,entry.thumbnail==null?3:1));
-        boolean list=tab!=0 || entry.thumbnail==null;
+        boolean list=tab!=0;
         params.columnSpec=GridLayout.spec(GridLayout.UNDEFINED,list?3:1);
         params.width=list?contentWidth:imageSize;
         params.height=list?ContentRowStyle.height(context):imageSize;
-        if(list)params.setMargins(0,0,0,dp(6));else params.setMargins(dp(2),dp(2),dp(2),dp(2));
+        if(list)params.setMargins(0,0,0,dp(2));else params.setMargins(dp(1),dp(1),dp(1),dp(1));
         grid.addView(view,params);tiles.put(entry.key,view);if(!batchEntries)refreshSelection();
     }
 
@@ -545,14 +531,84 @@ final class ContentPanel {
         finally{batchEntries=false;refreshSelection();}
     }
 
-    private void imageHeading(long timestamp) {
+    private void timeHeading(long timestamp) {
         java.time.LocalDate date=timestamp>0?java.time.Instant.ofEpochMilli(timestamp)
                 .atZone(java.time.ZoneId.systemDefault()).toLocalDate():null;
-        long day=date==null?Long.MIN_VALUE+1:date.toEpochDay();
-        if(day==imageDay)return;
-        imageDay=day;
-        shell.heading(date==null?"日期未知":date.equals(java.time.LocalDate.now())?"今天"
-                :date.equals(java.time.LocalDate.now().minusDays(1))?"昨天":date.toString(),contentWidth);
+        long age=date==null?Long.MAX_VALUE:java.time.LocalDate.now().toEpochDay()-date.toEpochDay();
+        int group=date==null?5:age<=0?0:age==1?1:age<=7?2:age<=30?3:4;
+        if(group==timeGroup)return;
+        timeGroup=group;
+        shell.heading(switch(group){
+            case 0->"今天";case 1->"昨天";case 2->"最近 7 天";case 3->"最近 30 天";
+            case 4->"更早";default->"日期未知";
+        },contentWidth);
+    }
+
+    private void finishSelection() {
+        selecting=false;selection.clearSelections();refreshSelection();refreshMedia();refreshClipboard();
+    }
+
+    private void bindEntryGesture(View view,ContentEntry entry) {
+        final int slop=android.view.ViewConfiguration.get(view.getContext()).getScaledTouchSlop();
+        final class Hold implements View.OnTouchListener,View.OnLongClickListener {
+            private boolean touching,armed,consumed;
+            private float x,y;
+
+            @Override public boolean onLongClick(View source) {
+                if(consumed)return true;
+                if(!touching){selecting=true;selectEntry(entry);return true;}
+                armed=true;source.getParent().requestDisallowInterceptTouchEvent(true);
+                return true;
+            }
+
+            @Override public boolean onTouch(View source,android.view.MotionEvent event) {
+                switch(event.getActionMasked()){
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        touching=true;armed=false;consumed=false;
+                        x=event.getRawX();y=event.getRawY();
+                        break;
+                    case android.view.MotionEvent.ACTION_MOVE:
+                        if(armed && Math.hypot(event.getRawX()-x,event.getRawY()-y)>slop){
+                            armed=false;consumed=true;source.setPressed(false);
+                            beginEntry(source,entry);
+                        }
+                        break;
+                    case android.view.MotionEvent.ACTION_UP:
+                        if(armed){selecting=true;selectEntry(entry);}
+                        touching=false;armed=false;
+                        break;
+                    case android.view.MotionEvent.ACTION_POINTER_DOWN:
+                        source.cancelLongPress();consumed=true;
+                        // Fall through to release the armed gesture.
+                    case android.view.MotionEvent.ACTION_CANCEL:
+                        touching=false;armed=false;
+                        break;
+                    default:break;
+                }
+                return consumed;
+            }
+        }
+        Hold hold=new Hold();view.setOnTouchListener(hold);view.setOnLongClickListener(hold);
+    }
+
+    private void selectEntry(ContentEntry entry) {
+        if(!selection.toggle(tab,entry.key))message("一次最多选择32项");
+        refreshSelection();
+    }
+
+    private void copyClipboardEntry(ContentEntry entry) {
+        if(history.copy(entry.text)){message("已复制");close();}
+        else message("无法复制，请长按拖曳分享");
+    }
+
+    private void openFile(ContentEntry entry) {
+        if(entry.uri==null)return;
+        android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_VIEW)
+                .setDataAndType(entry.uri,entry.mime).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                        |android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.setClipData(entry.clip());
+        try{context.startActivity(intent);close();}
+        catch(RuntimeException unavailable){message("无法打开此文件，可长按拖曳分享");}
     }
 
     private void loadImportedClipboard(int token,int user,long clearedAt) {
@@ -600,7 +656,11 @@ final class ContentPanel {
     }
 
     private void refreshSelection() {
-        if(panelActions!=null)panelActions.selection(selecting,selection.keys(tab).size());
+        if(shell!=null){
+            int count=selection.keys(tab).size();
+            if(selecting)shell.footer("完成 · 已选 "+count+" 项",this::finishSelection);
+            else shell.footer("全部清理",entries.isEmpty() || clearingMedia?null:this::clearRecords);
+        }
         for(java.util.Map.Entry<String,View> tile:tiles.entrySet()) {
             android.graphics.drawable.GradientDrawable mark=null;
             if(selection.contains(tab,tile.getKey())) {
@@ -610,6 +670,7 @@ final class ContentPanel {
             tile.getValue().setForeground(mark);
             boolean selected=selection.contains(tab,tile.getKey());
             tile.getValue().setSelected(selected);
+            if(tile.getValue() instanceof ClipboardRow row)row.setSelecting(selecting);
             if(tab==0){
                 ContentEntry entry=entries.get(tile.getKey());
                 if(entry!=null)tile.getValue().setContentDescription(
@@ -623,52 +684,11 @@ final class ContentPanel {
         return "图片，"+age+"，长按拖曳分享";
     }
 
-    private void shelf(int token,int user) {
-        try{
-            Bundle result=context.getContentResolver().call(ContentInboxProvider.ROOT,"shelf_list",null,null);
-            if(result==null)throw new IllegalStateException("Missing shelf");
-            org.json.JSONArray rows=new org.json.JSONArray(result.getString("rows","[]"));
-            java.util.List<ContentEntry> items=new java.util.ArrayList<>();
-            for(int i=0;i<rows.length() && token==generation;i++){
-                org.json.JSONObject row=rows.getJSONObject(i);boolean text=row.has("text");String mime=row.optString("mime","application/octet-stream");
-                Uri uri=text?null:ContentInboxProvider.uri(row.getString("id"));Bitmap thumb=null;
-                if(mime.startsWith("image/"))try{int side=Math.max(160,Math.min(512,imageSize));thumb=context.getContentResolver().loadThumbnail(uri,new Size(side,side),null);}catch(Exception ignored){}
-                items.add(new ContentEntry("shelf:"+row.getString("id"),row.optString("name","暂存内容"),mime,text?row.getString("text"):null,uri,thumb,
-                        -1,row.optLong("time"),row.has("document_uri")?Uri.parse(row.getString("document_uri")):uri));
-            }
-            if(token!=generation){releaseRows(items);return;}
-            items.sort(java.util.Comparator.comparingLong((ContentEntry row)->row.addedAt).reversed());
-            boolean posted=anchor.post(()->{
-                if(!valid(token,user)){releaseRows(items);return;}
-                addEntries(items);
-                if(items.isEmpty())shell.status("将内容拖到顶栏“暂存”\n临时内容保留24小时");restorePosition(token,user);
-            });
-            if(!posted)releaseRows(items);
-        }catch(Exception unavailable){anchor.post(()->{if(valid(token,user))shell.status("暂时无法读取暂存");});}
-    }
-
-    private void removeShelf() {
-        Bundle input=new Bundle();java.util.ArrayList<String> ids=new java.util.ArrayList<>();
-        for(String key:selection.keys(3))if(key.startsWith("shelf:"))ids.add(key.substring(6));
-        if(selecting && ids.isEmpty())return;
-        if(!ids.isEmpty())input.putStringArrayList("ids",ids);
-        int token=generation,user=CurrentUser.id();
-        WORKER.execute(()->{try{
-            if(context.getContentResolver().call(ContentInboxProvider.ROOT,"shelf_remove",null,input)==null)
-                throw new IllegalStateException("Missing shelf removal result");
-            anchor.post(()->{if(valid(token,user)){
-                selection.clear(3);load();message("已移除暂存");
-            }});
-        }catch(RuntimeException unavailable){anchor.post(()->{if(valid(token,user))message("暂存移除失败，请重试");});}});
-    }
-
-
-
-
     private boolean beginEntry(View source,ContentEntry entry) {
-        if(selecting && !selection.contains(tab,entry.key)) {selection.clear(tab);selection.toggle(tab,entry.key);}
         java.util.List<ContentEntry> picked=new java.util.ArrayList<>();
-        if(selecting)for(String key:selection.keys(tab)) {ContentEntry row=entries.get(key);if(row!=null)picked.add(row);}
+        if(selecting && selection.contains(tab,entry.key))for(String key:selection.keys(tab)) {
+            ContentEntry row=entries.get(key);if(row!=null)picked.add(row);
+        }
         if(picked.isEmpty())picked.add(entry);
         java.util.LinkedHashSet<String> types=new java.util.LinkedHashSet<>();
         for(ContentEntry row:picked)types.add(row.mime);
@@ -724,10 +744,6 @@ final class ContentPanel {
     private void textPreview(ContentEntry entry) {
         WordSelectionPane body=new WordSelectionPane(context,entry.text==null?entry.label:entry.text,
                 (view,text)->begin(view,ClipData.newPlainText("选中文字",text)),this::closePreview);
-        if(tab==2 && entry.text!=null) {
-            body.addHistoryActions(()->{history.pin(entry.text);closePreview();load();},
-                    ()->{history.remove(entry.text);closePreview();load();});
-        }
         showPreview(body);
     }
 
@@ -778,6 +794,7 @@ final class ContentPanel {
 
     private void clipboard(int token,int user) {
         java.util.List<ContentEntry> current=new java.util.ArrayList<>();
+        java.util.List<ContentEntry> pinnedRows=new java.util.ArrayList<>();
         java.util.List<ContentEntry> historyRows=new java.util.ArrayList<>();
         String clipboardError=null;
         try {
@@ -802,25 +819,33 @@ final class ContentPanel {
             for(ClipboardHistory.Record record:history.records()) {
                 String key="text:"+record.text;
                 if(!currentKeys.add(key))continue;
-                historyRows.add(new ContentEntry(key,(record.pinned?"已固定 · ":"")+record.text,
+                (record.pinned?pinnedRows:historyRows).add(new ContentEntry(key,record.text,
                         "text/plain",record.text,null,null,-1,record.time));
             }
         } catch (RuntimeException unavailable) { clipboardError="剪贴板历史暂不可用"; }
         if(token!=generation)return;
         String error=clipboardError;
-        anchor.post(()->{if(valid(token,user))applyClipboard(current,historyRows,error,token,user);});
+        anchor.post(()->applyClipboard(current,pinnedRows,historyRows,error,token,user));
     }
 
     private void applyClipboard(java.util.List<ContentEntry> current,
+            java.util.List<ContentEntry> pinnedRows,
             java.util.List<ContentEntry> historyRows,String error,int token,int user) {
         if(!valid(token,user))return;
         if(!current.isEmpty())shell.heading("当前剪贴板",contentWidth);
         addEntries(current);
         if(error!=null)shell.heading(error,contentWidth);
-        if(!historyRows.isEmpty()){
-            shell.heading("历史",contentWidth);
-            addEntries(historyRows);
+        if(!pinnedRows.isEmpty()){
+            shell.heading("已固定",contentWidth);
+            addEntries(pinnedRows);
         }
+        batchEntries=true;
+        try {
+            for(ContentEntry entry:historyRows) {
+                timeHeading(entry.addedAt);
+                addEntry(entry);
+            }
+        } finally {batchEntries=false;refreshSelection();}
         if(entries.isEmpty())shell.status(error==null?"暂无剪贴板内容":error+"\n暂无历史记录");
         restorePosition(token,user);
     }
@@ -834,7 +859,8 @@ final class ContentPanel {
         final boolean started;
         dragging=true;
         try {
-            ContentDragShadow shadow=new ContentDragShadow(source,clip.getItemCount(),clip.getItemCount()==1?clip.getItemAt(0).getText():null);
+            boolean image=clip.getItemAt(0).getUri()!=null && clip.getDescription().hasMimeType("image/*");
+            ContentDragShadow shadow=new ContentDragShadow(source,clip.getItemCount(),clip.getItemAt(0).getText(),image);
             shadow.mark(clip);
             started = source.startDragAndDrop(clip, shadow, new SharePayload(clip),
                     View.DRAG_FLAG_GLOBAL | View.DRAG_FLAG_GLOBAL_URI_READ);
@@ -862,6 +888,20 @@ final class ContentPanel {
         return started;
     }
 
+    void reposition() {
+        if(dialog==null || dragging || dialog.getWindow()==null)return;
+        android.graphics.Rect main=bounds.get();
+        if(main==null || main.isEmpty())return;
+        Window window=dialog.getWindow();
+        WindowManager.LayoutParams attrs=window.getAttributes();
+        int[] location=new int[2];anchor.getLocationOnScreen(location);
+        int x=main.centerX()-attrs.width/2;
+        int y=Math.min(Math.max(main.top,location[1]+anchor.getHeight())+dp(4),
+                Math.max(main.top,main.bottom-attrs.height));
+        if(x==attrs.x && y==attrs.y)return;
+        attrs.x=x;attrs.y=y;window.setAttributes(attrs);
+    }
+
     private void setDragWindow(Window window,boolean visible) {
         WorkspacePopupStyle.dragWindow(window,Math.min(100,dp(28)),visible);
     }
@@ -874,6 +914,7 @@ final class ContentPanel {
             dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
             dialog.getWindow().getDecorView().setAlpha(1f);
             setDragWindow(dialog.getWindow(),true);
+            reposition();
             if(preview!=null && preview.getWindow()!=null) {
                 preview.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
                 preview.getWindow().getDecorView().setAlpha(1f);
@@ -895,15 +936,14 @@ final class ContentPanel {
         catch (RuntimeException unavailable) { android.util.Log.w(Tags.PROBE, "content popup already detached", unavailable); }
         if(grid!=null)grid.removeAllViews();
         clearEntries();
-        shell=null;panelActions=null;grid=null;scroll=null;
-        tabButtons.clear();
+        shell=null;grid=null;scroll=null;
         releaseIsland();
     }
 
     private void releaseIsland() { if (island != null) { island.close(); island = null; } }
     private void clearEntries(){
         releaseRows(entries.values());
-        entries.clear();tiles.clear();imageDay=Long.MIN_VALUE;
+        entries.clear();tiles.clear();timeGroup=-1;
     }
     private void cancelQuery() { generation++;clearingMedia=false; if (query != null) { query.cancel(); query = null; } }
     private int dp(int value) { return Math.round(value * context.getResources().getDisplayMetrics().density); }

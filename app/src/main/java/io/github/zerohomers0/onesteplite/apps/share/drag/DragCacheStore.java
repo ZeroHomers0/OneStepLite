@@ -10,7 +10,6 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -87,51 +86,6 @@ final class DragCacheStore {
             delete(target);
             throw failure;
         }
-    }
-
-    static ClipData promoteForStage(Context context,ClipData source) throws Exception {
-        if(source==null || !hasDragUri(source))return source;
-        ClipData promoted=null;
-        for(int i=0;i<source.getItemCount();i++) {
-            ClipData.Item item=source.getItemAt(i);ClipData.Item next=null;
-            if(isDragUri(item.getUri()))next=new ClipData.Item(promoteOne(context,item.getUri()));
-            else if(item.getUri()!=null)next=new ClipData.Item(item.getUri());
-            else if(item.getText()!=null)next=new ClipData.Item(item.getText().toString());
-            if(next==null)continue;
-            if(promoted==null)promoted=new ClipData(new android.content.ClipDescription(source.getDescription()),next);else promoted.addItem(next);
-        }
-        if(promoted==null)throw new IOException("No staged content");
-        return promoted;
-    }
-
-    private static Uri promoteOne(Context context,Uri uri) throws Exception {
-        JSONObject entry=find(context,uri);
-        if(entry==null)throw new IOException("Drag content expired");
-        String id=UUID.randomUUID().toString(),oldId=uri.getPathSegments().get(1);
-        File source=file(context,oldId),target=ContentInboxProvider.file(context,id);
-        boolean copied=false;
-        try {
-            try(FileInputStream input=new FileInputStream(source);FileOutputStream output=new FileOutputStream(target)) {
-                byte[] buffer=new byte[64*1024];int read;
-                while((read=input.read(buffer))>=0)if(read>0)output.write(buffer,0,read);
-            }
-            copied=true;
-            String mime=entry.optString("mime","application/octet-stream"),name=entry.optString("name","拖曳内容");
-            JSONObject row=new JSONObject().put("id",id).put("name",name).put("mime",mime).put("time",System.currentTimeMillis());
-            if(mime.startsWith("image/")) {
-                row.put("captured",true);
-                ContentInboxProvider.appendCapture(context,row);
-            } else ContentInboxProvider.append(context,new JSONArray().put(row));
-        }catch(Exception failure) {
-            if(copied && target.exists() && !target.delete())target.deleteOnExit();
-            throw failure;
-        }
-        discard(context,oldId);
-        return ContentInboxProvider.uri(id);
-    }
-
-    private static boolean hasDragUri(ClipData clip){
-        for(int i=0;i<clip.getItemCount();i++)if(isDragUri(clip.getItemAt(i).getUri()))return true;return false;
     }
 
     static boolean isDragUri(Uri uri){

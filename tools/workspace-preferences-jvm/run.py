@@ -45,11 +45,13 @@ files = {
     ''',
     'io/github/zerohomers0/onesteplite/CurrentUser.java': 'package io.github.zerohomers0.onesteplite;class CurrentUser {static int id(){return 0;}}',
     'io/github/zerohomers0/onesteplite/ShortcutSettingsClient.java': '''package io.github.zerohomers0.onesteplite;
-        class ShortcutSettingsClient {static final String APPS="apps",LEGACY_APPS="onesteplite_quick_app_pins_v1";
-        static String override;
-        static String readForUser(android.content.Context c,String k,int user){return override;}}''',
+        class ShortcutSettingsClient {static final String APPS="apps",RAIL_ORDER="rail_order",LEGACY_APPS="onesteplite_quick_app_pins_v1";
+        static String override,railOrder;
+        static String readForUser(android.content.Context c,String k,int user){return RAIL_ORDER.equals(k)?railOrder:override;}}''',
     'io/github/zerohomers0/onesteplite/QuickApp.java': '''package io.github.zerohomers0.onesteplite;
         class QuickApp {Component component;QuickApp(String key){component=new Component(key);}
+        String key(){return component.flattenToString();}
+        boolean isDesktopShortcut(){return key().startsWith("contact-shortcut:");}
         static class Component {String key;Component(String key){this.key=key;}String flattenToString(){return key;}}}
     ''',
     'io/github/zerohomers0/onesteplite/HyperOsStyle.java': 'package io.github.zerohomers0.onesteplite;import android.graphics.Bitmap;import android.content.Context;class HyperOsStyle {\n static int themeMode;\n' + style[start:end] + '\n'+night+'\n}',
@@ -76,6 +78,14 @@ files = {
                 check(QuickAppPins.arrange(ctx,List.of(a,b)).equals(List.of(b)),"only configured apps appear");
                 ShortcutSettingsClient.override="";
                 check(QuickAppPins.arrange(ctx,List.of(a,b)).isEmpty(),"explicit empty selection hides every app");
+                var contact=new QuickApp("contact-shortcut:person");var mini=new QuickApp("contact-shortcut:mini");
+                ShortcutSettingsClient.override="b/Activity";
+                ShortcutSettingsClient.railOrder="contact-shortcut:mini\\nb/Activity\\ncontact-shortcut:person";
+                check(QuickAppPins.arrange(ctx,List.of(a,b,contact,mini)).equals(List.of(mini,b,contact)),
+                        "one order interleaves enabled apps, contacts and mini programs without reviving hidden apps");
+                ShortcutSettingsClient.railOrder="";
+                check(QuickAppPins.arrange(ctx,List.of(a,b,contact,mini)).equals(List.of(b,contact,mini)),
+                        "clearing the combined order restores the original grouping");
                 check(XposedHelpers.writes==0,"provider reads never rewrite the legacy secure value");
                 int black=0xff000000,white=0xffffffff;
                 for(int background:new int[]{black,white,0xff202020,0xffeeeeee}) {

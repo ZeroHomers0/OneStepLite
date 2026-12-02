@@ -57,14 +57,9 @@ public final class ContentInboxProvider extends ContentProvider {
                     DiagnosticReportStore.report(getContext(),DiagnosticJson.snapshotString(DiagnosticRuntime.snapshot())));return result;
         }
         if("share_diagnostics".equals(method)){Bundle result=new Bundle();result.putString("events",ShareDiagnostics.snapshot());return result;}
-        if("conversation_list".equals(method))return EditorPasteCompat.relay(getContext(),method,extras);
-        if(method!=null && method.startsWith("shelf_")) {
-            if(Binder.getCallingUid()/100000!=android.os.Process.myUid()/100000)throw new SecurityException("Different shelf user");
-            Bundle result=ContentShelfStore.call(getContext(),method,extras);
-            if("shelf_add".equals(method) && extras!=null && extras.getBoolean(ContentProtocol.EXTRA_STAGE_FROM_SHARE))
-                ShortcutSettingsStore.recordShare(getContext(),ShareActions.component(ShareActions.STAGE).flattenToString());
-            return result;
-        }
+        if("conversation_list".equals(method) || ContentProtocol.WECHAT_SHORTCUTS.equals(method)
+                || ContentProtocol.OPEN_WECHAT_SHORTCUT.equals(method))
+            return EditorPasteCompat.relay(getContext(),method,extras);
         if(ContentProtocol.RECOGNITION_USED.equals(method)){
             ShortcutSettingsStore.recordShare(getContext(),ShareActions.IMAGE_TEXT.flattenToString());
             return new Bundle();
@@ -86,12 +81,6 @@ public final class ContentInboxProvider extends ContentProvider {
         if("prepare_share".equals(method))return prepare(extras);
         if("prepare_external".equals(method))return prepareExternal(extras);
         throw new IllegalArgumentException("Unknown inbox operation");
-    }
-
-    static boolean stageFromShare(Context context,ClipData clip) {
-        Bundle data=new Bundle();data.putParcelable("clip",clip);
-        data.putBoolean(ContentProtocol.EXTRA_STAGE_FROM_SHARE,true);
-        return context.getContentResolver().call(ROOT,"shelf_add",null,data)!=null;
     }
 
     static void recordRecognition(Context context) {

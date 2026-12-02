@@ -46,7 +46,14 @@ final class EditorPasteCompat {
         }
         IBinder target;synchronized(EditorPasteCompat.class){target=host;}
         if(target==null || !target.isBinderAlive())return null;
-        int code="paste_status".equals(method)?1:"paste_commit".equals(method)?2:"conversation_list".equals(method)?3:0;
+        int code=switch(method){
+            case "paste_status" -> 1;
+            case "paste_commit" -> 2;
+            case "conversation_list" -> 3;
+            case ContentProtocol.WECHAT_SHORTCUTS -> 4;
+            case ContentProtocol.OPEN_WECHAT_SHORTCUT -> 5;
+            default -> 0;
+        };
         if(code==0)throw new IllegalArgumentException("Unknown paste operation");
         Parcel data=Parcel.obtain(),reply=Parcel.obtain();
         try {
@@ -88,13 +95,16 @@ final class EditorPasteCompat {
         private volatile IBinder registry;
         private final Binder endpoint=new Binder(){
             @Override protected boolean onTransact(int code,Parcel data,Parcel reply,int flags) throws android.os.RemoteException {
-                if(code!=1 && code!=2 && code!=3)return super.onTransact(code,data,reply,flags);
+                if(code<1 || code>5)return super.onTransact(code,data,reply,flags);
                 data.enforceInterface(DESCRIPTOR);
                 try{if(Binder.getCallingUid()!=context.getPackageManager().getApplicationInfo(ContentProtocol.MODULE,0).uid)
                     throw new SecurityException("Not module paste relay");}
                 catch(android.content.pm.PackageManager.NameNotFoundException missing){throw new SecurityException("Module missing",missing);}
                 Bundle input=data.readBundle(EditorPasteCompat.class.getClassLoader());long identity=Binder.clearCallingIdentity();
-                try{Bundle result=handle(code,input);reply.writeNoException();reply.writeBundle(result);return true;}
+                try{
+                    Bundle result=code>=4?handleWechatShortcut(code,input):handle(code,input);
+                    reply.writeNoException();reply.writeBundle(result);return true;
+                }
                 finally{Binder.restoreCallingIdentity(identity);}
             }
         };
@@ -148,6 +158,12 @@ final class EditorPasteCompat {
                         && snapshot.getInt("uid")==XposedHelpers.getIntField(focus,"mOwnerUid")
                         && Boolean.TRUE.equals(XposedHelpers.callMethod(focus,"isVisible"));
             }
+        }
+        private Bundle handleWechatShortcut(int code,Bundle input) {
+            if(CurrentUser.id()!=android.os.Process.myUid()/100000
+                    || context.getSystemService(android.app.KeyguardManager.class).isKeyguardLocked())return null;
+            if(code==4)return DesktopContactShortcuts.query(context,input);
+            return active.getAsBoolean()?DesktopContactShortcuts.open(context,input):null;
         }
         private Bundle handle(int code,Bundle input) {
             if(code==3)return ConversationShareCompat.query(context,input);

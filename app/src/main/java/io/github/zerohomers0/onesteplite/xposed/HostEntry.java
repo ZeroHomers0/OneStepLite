@@ -63,6 +63,7 @@ public class HostEntry {
     void installPackage(String packageName, ClassLoader loader, int uid) {
         if (Packages.LAUNCHER.equals(packageName)) {
             LauncherCorners.install(loader);
+            LauncherContactCapture.install(loader);
             return;
         }
         if (SystemExtractHooks.PACKAGE.equals(packageName)) {

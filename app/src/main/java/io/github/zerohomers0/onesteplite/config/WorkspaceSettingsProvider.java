@@ -19,6 +19,16 @@ public final class WorkspaceSettingsProvider extends ContentProvider {
         int protocol = extras == null ? ProtocolVersion.CURRENT
                 : extras.getInt(WorkspaceContract.EXTRA_PROTOCOL_VERSION, ProtocolVersion.CURRENT);
         if (!ProtocolVersion.compatible(protocol)) throw new UnsupportedOperationException("Unsupported settings protocol");
+        if(SettingsProtocol.ARM_CONTACT_IMPORT.equals(method)){
+            if(uid!=Process.myUid())throw new SecurityException("Only module settings can arm contact import");
+            return ShortcutSettingsStore.armContactImport(getContext(),arg);
+        }
+        if(SettingsProtocol.CLAIM_CONTACT_IMPORT.equals(method) || SettingsProtocol.FINISH_CONTACT_IMPORT.equals(method)){
+            if(uid/100000!=Process.myUid()/100000 || !ownsPackage(uid,Packages.LAUNCHER))
+                throw new SecurityException("Only the same-user launcher can import contacts");
+            return SettingsProtocol.CLAIM_CONTACT_IMPORT.equals(method)?ShortcutSettingsStore.claimContactImport(arg)
+                    :ShortcutSettingsStore.finishContactImport(getContext(),arg);
+        }
         boolean allowed = uid == Process.myUid() || uid == Process.SYSTEM_UID;
         if (!allowed) allowed = isSystemUi(uid);
         if (!allowed) throw new SecurityException("Settings snapshots are restricted to OneStepLite and SystemUI");
@@ -27,9 +37,15 @@ public final class WorkspaceSettingsProvider extends ContentProvider {
                 throw new SecurityException("Only same-user SystemUI can publish app order");
             return ShortcutSettingsStore.call(getContext(),method,arg,extras);
         }
-        if(SettingsProtocol.READ_SHORTCUTS.equals(method) || SettingsProtocol.WRITE_SHORTCUTS.equals(method)) {
+        if(SettingsProtocol.READ_CONTACT_AVATAR.equals(method) || SettingsProtocol.ADD_SMS_CONTACT.equals(method)){
+            if(uid/100000!=Process.myUid()/100000 || SettingsProtocol.ADD_SMS_CONTACT.equals(method) && uid!=Process.myUid())
+                throw new SecurityException("Different avatar owner");
+            return ShortcutSettingsStore.call(getContext(),method,ShortcutSettingsClient.CONTACTS,extras);
+        }
+        if(SettingsProtocol.READ_SHORTCUTS.equals(method) || SettingsProtocol.WRITE_SHORTCUTS.equals(method)
+                || SettingsProtocol.REMOVE_CONTACT_SHORTCUT.equals(method)) {
             if(uid/100000!=Process.myUid()/100000)throw new SecurityException("Different shortcut user");
-            if(SettingsProtocol.WRITE_SHORTCUTS.equals(method) && uid!=Process.myUid())throw new SecurityException("Only module settings can save shortcuts");
+            if(!SettingsProtocol.READ_SHORTCUTS.equals(method) && uid!=Process.myUid())throw new SecurityException("Only module settings can save shortcuts");
             return ShortcutSettingsStore.call(getContext(),method,arg,extras);
         }
         if (!WorkspaceSettingsStore.READ.equals(method)) throw new UnsupportedOperationException("Read only");
@@ -47,9 +63,13 @@ public final class WorkspaceSettingsProvider extends ContentProvider {
     }
 
     private boolean isSystemUi(int uid) {
+        return ownsPackage(uid,Packages.SYSTEM_UI);
+    }
+
+    private boolean ownsPackage(int uid,String expected) {
         String[] packages = getContext().getPackageManager().getPackagesForUid(uid);
         if (packages != null) for (String name : packages)
-            if (Packages.SYSTEM_UI.equals(name)) return true;
+            if (expected.equals(name)) return true;
         return false;
     }
 

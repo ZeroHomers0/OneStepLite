@@ -46,7 +46,8 @@ final class ShortcutSettingsContent extends LinearLayout {
         secondary=dark?0xff999ca7:0xff999999;surface=dark?0xff1b1d23:0xffffffff;
         dividerColor=dark?0x12ffffff:0x0a000000;
         setOrientation(VERTICAL);
-        mode=configuration.mode();manual=configuration.manual();pins=configuration.pinned();
+        mode=configuration.mode();
+        manual=QuickAppOrder.visibleLimit(configuration.manual());pins=QuickAppOrder.visibleLimit(configuration.pinned());
         loadSelection();
 
         LinearLayout header=new LinearLayout(context);header.setOrientation(VERTICAL);
@@ -56,8 +57,8 @@ final class ShortcutSettingsContent extends LinearLayout {
         header.addView(modeCard,new LayoutParams(-1,-2));
         help=text("",12,secondary);help.setPadding(dp(16),dp(10),dp(16),0);header.addView(help);
         count=heading("",16);header.addView(count);
-        List<QuickApp> apps=new ArrayList<>();
-        for(ShareTarget target:targets)apps.add(QuickApp.shortcut(target.label,target.component,target.icon));
+        java.util.Map<String,QuickApp> apps=new java.util.LinkedHashMap<>();
+        for(ShareTarget target:targets)apps.put(target.key(),QuickApp.shortcut(target.label,target.component,target.icon));
         pinned=new PinnedAppEditor(context,apps,chosen,this::changed);addPreview(header,pinned);
         previewHeading=heading("自动排序预览",16);header.addView(previewHeading);
         automatic=new PinnedAppEditor(context,apps,preview,()->{},false);
@@ -124,8 +125,8 @@ final class ShortcutSettingsContent extends LinearLayout {
 
     private void loadSelection() {
         chosen.clear();
-        if(mode==QuickAppOrder.Mode.MANUAL)chosen.addAll(manual);
-        if(mode==QuickAppOrder.Mode.PINNED)chosen.addAll(pins);
+        if(mode==QuickAppOrder.Mode.MANUAL)chosen.addAll(QuickAppOrder.visibleLimit(manual));
+        if(mode==QuickAppOrder.Mode.PINNED)chosen.addAll(QuickAppOrder.visibleLimit(pins));
     }
 
     private void updateMode() {
@@ -138,8 +139,8 @@ final class ShortcutSettingsContent extends LinearLayout {
         previewHeading.setVisibility(auto?VISIBLE:GONE);automatic.setVisibility(auto?VISIBLE:GONE);
         help.setText(switch(mode){
             case MANUAL->"勾选要显示的项目，长按图标调整顺序";
-            case AUTOMATIC->"按近期使用情况排列所有可用项目";
-            case PINNED->"长按调整置顶顺序，其余项目按常用排列";
+            case AUTOMATIC->"按近期使用情况显示，最多 20 项";
+            case PINNED->"长按调整置顶顺序，其余项目按常用补足，合计最多 20 项";
         });
         pinned.setEmptyLabel(mode==QuickAppOrder.Mode.PINNED?"从下方列表选择置顶项":"从下方列表选择要显示的项目");
         refreshOrder();
@@ -197,8 +198,8 @@ final class ShortcutSettingsContent extends LinearLayout {
         row.setContentDescription(target.label+"，" + detail + (chosen.contains(target.key())?selected:unselected));
         row.setEnabled(enabled);row.setAlpha(enabled?1f:.58f);
         toggle.setOnCheckedChangeListener((button,checked)->{
-            if(checked && chosen.size()>=256){
-                android.widget.Toast.makeText(getContext(),"最多选择 256 项",android.widget.Toast.LENGTH_SHORT).show();
+            if(checked && chosen.size()>=QuickAppOrder.MAX_VISIBLE){
+                android.widget.Toast.makeText(getContext(),"最多选择 20 项",android.widget.Toast.LENGTH_SHORT).show();
                 adapter.notifyDataSetChanged();
                 return;
             }
@@ -214,7 +215,10 @@ final class ShortcutSettingsContent extends LinearLayout {
         updateCount();pinned.refresh();
         if(mode!=QuickAppOrder.Mode.MANUAL){
             preview.clear();
-            for(ShareTarget target:targets)if(target.enabled && !chosen.contains(target.key()))preview.add(target.key());
+            for(ShareTarget target:targets) {
+                if(preview.size()+chosen.size()>=QuickAppOrder.MAX_VISIBLE)break;
+                if(target.enabled && !chosen.contains(target.key()))preview.add(target.key());
+            }
             automatic.refresh();
         }
         adapter.notifyDataSetChanged();

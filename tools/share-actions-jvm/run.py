@@ -57,6 +57,7 @@ class VisualSearchActivity{}
 class ContentAccessCompat{static String saved;static String pins(Context c){return saved;}}
 class ShortcutSettingsClient{static String ranking;static String shareUsage(Context c){return ranking;}}
 class ConversationShareCompat{static List<ShareTarget> load(Context c,ClipDescription d,int n,boolean e){return List.of();}}
+class ContactShareTargets{static List<ShareTarget> load(Context c,ClipDescription d,int n){return List.of();}}
 class SharePayload{ClipData clip;String text,mime;ArrayList<android.net.Uri> uris=new ArrayList<>();
 SharePayload(ClipData c){clip=c;text=c.item.text==null?"":c.item.text;mime=c.types.getMimeType(0);if(c.item.uri!=null)uris.add(c.item.uri);}
 Intent intent(ComponentName target){return new Intent(Intent.ACTION_SEND).setType(mime).setComponent(target).putExtra(Intent.EXTRA_TEXT,text);}}
@@ -89,6 +90,10 @@ ComponentName activity=new ComponentName("chat","Share");ComponentName conversat
 check(ShareRoutes.activity(conversation).equals(activity),"conversation keeps real activity");
 Intent routed=ShareRoutes.intent(text,conversation);check(routed.getStringExtra(Intent.EXTRA_SHORTCUT_ID).equals("浼氳瘽/1:馃榾"),"shortcut identity round trips");
 check(routed.clip==text.clip,"conversation keeps full clip");
+ComponentName sms=ShareRoutes.conversation(ShareActions.component(ShareActions.SMS_CONTACT),"+861234567");
+check(ShareActions.SMS_CONTACT.equals(ShareActions.operation(sms))
+        && "+861234567".equals(ShareRoutes.intent(text,sms).getStringExtra(Intent.EXTRA_SHORTCUT_ID)),
+        "SMS contact route retains the selected recipient across share preparation");
 Intent copied=new Intent("send");ShareRoutes.copyShortcut(routed,copied);check(copied.getStringExtra(Intent.EXTRA_SHORTCUT_ID).equals("浼氳瘽/1:馃榾"),"shortcut survives module proxy");
 boolean rejected=false;try{ShareRoutes.conversation(activity,"x".repeat(257));}catch(IllegalArgumentException expected){rejected=true;}check(rejected,"bounded conversation ID");
 List<String> missing=List.of("removed/Share");check(ShareTargetCatalog.load(c,types,1,false,missing).isEmpty(),"uninstalled pins hidden");
@@ -99,26 +104,28 @@ var matches=ShareTargetCatalog.queryMatches(c,types,1);int before=c.pm.exactText
 ShareTargetCatalog.loadForDrag(c,types,1,matches);
 check(c.pm.exactTextQueries==before,"share rail reuses the exact queries used for small-window packages");
 ContentAccessCompat.saved="";check(ShareTargetCatalog.load(c,types,1,false).isEmpty(),"explicit empty configuration stays empty");
-ShortcutSettingsClient.ranking="module/drag_operation_stage\\nmodule/drag_operation_image_search";
+ShortcutSettingsClient.ranking="module/drag_operation_edit\\nmodule/drag_operation_image_search";
 var manual=new QuickAppOrder.Configuration(QuickAppOrder.Mode.MANUAL,
-        List.of("module/drag_operation_image_search","module/drag_operation_stage"),List.of());
+        List.of("module/drag_operation_image_search","module/drag_operation_search","module/drag_operation_stage",
+            "module/drag_operation_edit"),List.of());
 ContentAccessCompat.saved=manual.encode();
 check(ShareTargetCatalog.load(c,types,1,false).stream().map(ShareTarget::key).toList().equals(
-        List.of("module/drag_operation_stage")),"manual share list shows only its compatible selections");
-check(ShareTargetCatalog.load(c,imageType,1,false).stream().map(ShareTarget::key).toList().equals(manual.manual()),
+        List.of("module/drag_operation_search")),"manual share list shows only its compatible selections");
+var imageOrder=List.of("module/drag_operation_image_search","module/drag_operation_edit");
+check(ShareTargetCatalog.load(c,imageType,1,false).stream().map(ShareTarget::key).toList().equals(imageOrder),
         "manual share order overrides usage and hides unselected recognition");
 ContentAccessCompat.saved=new QuickAppOrder.Configuration(QuickAppOrder.Mode.PINNED,List.of(),
         List.of("module/drag_operation_image_search")).encode();
 var pinned=ShareTargetCatalog.load(c,imageType,1,false).stream().map(ShareTarget::key).toList();
-check(pinned.subList(0,2).equals(manual.manual())&&Collections.frequency(pinned,"module/drag_operation_image_search")==1,
+check(pinned.subList(0,2).equals(imageOrder)&&Collections.frequency(pinned,"module/drag_operation_image_search")==1,
         "share pins precede the ranked remainder without duplicates");
 ContentAccessCompat.saved=null;
-check(ShareTargetCatalog.load(c,imageType,1,false).get(0).key().equals("module/drag_operation_stage"),
+check(ShareTargetCatalog.load(c,imageType,1,false).get(0).key().equals("module/drag_operation_edit"),
         "automatic share ranking uses recorded usage");
 check(!ShareActions.known("custom_rule"),"no configurable rule route");
 Context empty=new Context();check(find(ShareActions.load(empty,types,1,false),ShareActions.SEARCH)==null,"no browser or search handler hides operation");
 check(!find(ShareActions.load(empty,types,1,true),ShareActions.MAP).enabled,"missing browser and map disabled in manager");
-check(find(ShareActions.load(empty,types,1,false),ShareActions.STAGE).enabled,"local shelf works without external apps");
+check(!ShareActions.known("stage") && ShareActions.retired(ShareActions.component("stage").flattenToString()),"retired shelf cannot reappear from saved shortcuts");
 check(ShareTargetCatalog.contentMime(new ClipDescription("mixed",new String[]{"image/jpeg","image/png"})).equals("image/*"),"whole image group queries common image type");
 check(ShareTargetCatalog.contentMime(new ClipDescription("mixed",new String[]{"image/jpeg","application/pdf"})).equals("*/*"),"mixed files do not enable image-only targets");
 check(ShareTargetCatalog.contentMime(new ClipDescription("alt",new String[]{"text/plain","image/jpeg","text/uri-list"})).equals("image/jpeg"),"image URI text alternatives do not turn into text search");

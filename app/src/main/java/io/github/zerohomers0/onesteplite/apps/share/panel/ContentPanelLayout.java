@@ -16,19 +16,19 @@ import java.util.function.IntConsumer;
 
 /** Shared native panel shell; preview harness renders these same production widgets. */
 final class ContentPanelLayout extends LinearLayout {
-    final List<TextView> tabs=new ArrayList<>();
+    static final int INSET_DP=10;
+    private final List<TextView> tabs=new ArrayList<>();
     final ScrollView scroll;
     final GridLayout grid;
     private final android.widget.FrameLayout pages;
     private final TextView empty;
     private final android.widget.FrameLayout track;
-    private final LinearLayout toolbar;
+    private final TextView footer;
     private final android.view.View thumb;
     private int current=-1;
     private final IntConsumer selectPage;
     private int thumbWidth,thumbHeight;
     private android.view.View detail;
-    private android.view.View actionLayer;
     void push(android.view.View page){
         pop(false);
         for(int i=0;i<getChildCount();i++)getChildAt(i).setVisibility(GONE);
@@ -41,6 +41,7 @@ final class ContentPanelLayout extends LinearLayout {
     void pop(boolean animate){
         if(detail==null)return;detail.animate().cancel();removeView(detail);detail=null;
         for(int i=0;i<getChildCount();i++)getChildAt(i).setVisibility(VISIBLE);
+        if(footer.getText().length()==0)footer.setVisibility(GONE);
         if(animate && android.animation.ValueAnimator.areAnimatorsEnabled()){
             pages.animate().cancel();pages.setTranslationX(-dp(28));pages.setAlpha(.5f);
             pages.animate().translationX(0).alpha(1).setDuration(240).start();
@@ -48,20 +49,22 @@ final class ContentPanelLayout extends LinearLayout {
     }
     ContentPanelLayout(Context context,IntConsumer select) {
         super(context);selectPage=select;setOrientation(VERTICAL);WorkspacePopupStyle.decorate(this,null);
-        toolbar=new LinearLayout(context);toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        LayoutParams toolbarBounds=new LayoutParams(-1,-2);
-        toolbarBounds.bottomMargin=dp(8);
-        addView(toolbar,toolbarBounds);
+        setPadding(dp(INSET_DP),dp(INSET_DP),dp(INSET_DP),dp(INSET_DP));
         track=new android.widget.FrameLayout(context);
-        toolbar.addView(track,new LayoutParams(0,-2,1));
+        addView(track,new LayoutParams(-1,-2));
+        android.view.View divider=new android.view.View(context);
+        divider.setBackgroundColor(HyperOsStyle.dark(context)?0x30ffffff:0x2429303a);
+        LayoutParams dividerSize=new LayoutParams(-1,dp(1));
+        dividerSize.topMargin=dp(6);
+        addView(divider,dividerSize);
         LinearLayout header=new LinearLayout(context);
         header.setPadding(dp(3),dp(3),dp(3),dp(3));
-        GradientDrawable track=new GradientDrawable();track.setColor(HyperOsStyle.controlFill(context,false));
+        GradientDrawable track=new GradientDrawable();track.setColor(HyperOsStyle.dark(context)?0x24ffffff:0x10131d2a);
         track.setCornerRadius(dp(10));this.track.setBackground(track);
         thumb=new android.view.View(context);GradientDrawable face=new GradientDrawable();
         face.setColor(HyperOsStyle.page(context));face.setCornerRadius(dp(8));thumb.setBackground(face);
         this.track.addView(thumb,new android.widget.FrameLayout.LayoutParams(1,-1));
-        String[] names={"近期图片","最近文件","剪贴板","暂存"};
+        String[] names={"近期图片","最近文件","剪贴板"};
         for(int i=0;i<names.length;i++) {
             final int index=i;TextView tab=new TextView(context);tab.setText(names[i]);tab.setTextSize(12);
             tab.setMinHeight(dp(36));tab.setMaxLines(1);tab.setIncludeFontPadding(false);
@@ -77,12 +80,24 @@ final class ContentPanelLayout extends LinearLayout {
         this.track.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->positionThumb(false));
         scroll=new ScrollView(context);scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
-        scroll.setPadding(0,dp(8),0,0);scroll.setClipToPadding(false);
+        scroll.setPadding(0,dp(3),0,0);scroll.setClipToPadding(false);
         grid=new GridLayout(context);grid.setColumnCount(3);scroll.addView(grid);
         pages=new PageSwipeArea(context);pages.addView(scroll,new android.widget.FrameLayout.LayoutParams(-1,-1));
         empty=new TextView(context);empty.setTextSize(WorkspacePopupStyle.SUPPORT_SP);empty.setTextColor(HyperOsStyle.textSecondary(context));
         empty.setGravity(Gravity.CENTER);empty.setPadding(dp(16),dp(12),dp(16),dp(12));empty.setVisibility(GONE);
         pages.addView(empty,new android.widget.FrameLayout.LayoutParams(-1,-1));addView(pages,new LayoutParams(-1,0,1));
+        footer=new TextView(context);footer.setGravity(Gravity.CENTER);
+        footer.setMinWidth(dp(82));
+        footer.setBackground(new android.graphics.drawable.InsetDrawable(
+                HyperOsStyle.controlButton(context,false,8),0,dp(6),0,dp(6)));
+        footer.setPaddingRelative(dp(12),0,dp(12),0);
+        footer.setTextSize(WorkspacePopupStyle.SUPPORT_SP);
+        footer.setTextColor(HyperOsStyle.CONTROL_ACCENT);
+        footer.setVisibility(GONE);
+        LayoutParams footerSize=new LayoutParams(-2,dp(44));
+        footerSize.gravity=Gravity.END;
+        footerSize.topMargin=dp(4);
+        addView(footer,footerSize);
     }
     private final class PageSwipeArea extends android.widget.FrameLayout {
         private float downX,downY;
@@ -147,33 +162,12 @@ final class ContentPanelLayout extends LinearLayout {
         }
     }
 
-    void setActions(ContentPanelActions actions) {
-        LayoutParams size=new LayoutParams(dp(48),dp(44));
-        size.setMarginStart(dp(2));toolbar.addView(actions,size);actions.bindMenu(this::setActionMenu);
-    }
-
-    boolean closeActionMenu(){
-        if(detail instanceof WordSelectionPane words && words.closeActionMenu())return true;
-        if(actionLayer==null)return false;
-        pages.removeView(actionLayer);actionLayer=null;return true;
-    }
-
-    private void setActionMenu(android.view.View menu) {
-        boolean wasOpen=closeActionMenu();
-        if(menu==null || wasOpen)return;
-        actionLayer=actionOverlay(menu,()->setActionMenu(null));
-        pages.addView(actionLayer,new android.widget.FrameLayout.LayoutParams(-1,-1));
-    }
-
-    static android.widget.FrameLayout actionOverlay(android.view.View menu,Runnable dismiss) {
-        Context context=menu.getContext();
-        android.widget.FrameLayout overlay=new android.widget.FrameLayout(context);
-        overlay.setOnClickListener(ignored->dismiss.run());
-        android.widget.FrameLayout.LayoutParams position=new android.widget.FrameLayout.LayoutParams(
-                HyperOsStyle.dp(context,160),-2,Gravity.TOP|Gravity.END);
-        position.topMargin=HyperOsStyle.dp(context,4);
-        overlay.addView(menu,position);
-        return overlay;
+    void footer(String label,Runnable action) {
+        footer.setText(label);
+        footer.setTextColor(action==null?HyperOsStyle.textSecondary(getContext()):HyperOsStyle.textPrimary(getContext()));
+        footer.setEnabled(action!=null);
+        footer.setOnClickListener(action==null?null:ignored->action.run());
+        footer.setVisibility(label==null?GONE:VISIBLE);
     }
 
     void heading(String title,int width) {
@@ -184,7 +178,7 @@ final class ContentPanelLayout extends LinearLayout {
         label.setTextColor(HyperOsStyle.textSecondary(getContext()));
         GridLayout.LayoutParams row=new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED),
                 GridLayout.spec(0,3));
-        row.width=width;row.height=dp(32);grid.addView(label,row);
+        row.width=width;row.height=dp(28);grid.addView(label,row);
     }
 
     void status(String text){empty.setText(text);empty.setVisibility(VISIBLE);scroll.setVisibility(INVISIBLE);}
@@ -201,7 +195,6 @@ final class ContentPanelLayout extends LinearLayout {
         else thumb.setTranslationX(x);
     }
     void select(int page) {
-        if(current!=page)setActionMenu(null);
         int previous=current;current=page;positionThumb(previous>=0 && previous!=page);
         scroll.animate().cancel();
         scroll.setTranslationX(0);scroll.setAlpha(1);

@@ -10,7 +10,6 @@ import android.graphics.drawable.Drawable;
 final class ShareActionIcon extends Drawable {
     private final String operation;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final android.graphics.Path tile=IconContour.create(38);
     private int opacity=255;
     ShareActionIcon(String operation){this.operation=operation;}
     @Override public void draw(Canvas canvas) {
@@ -18,13 +17,10 @@ final class ShareActionIcon extends Drawable {
         canvas.scale(getBounds().width()/38f,getBounds().height()/38f);
         paint.setStyle(Paint.Style.FILL);paint.setAlpha(opacity);
         paint.setShader(new android.graphics.LinearGradient(0,0,38,38,new int[]{0xff62b9ff,0xff3869ec},null,android.graphics.Shader.TileMode.CLAMP));
-        canvas.drawPath(tile,paint);paint.setShader(null);paint.setColor(0xffffffff);paint.setAlpha(opacity);
+        canvas.drawCircle(19,19,19,paint);paint.setShader(null);paint.setColor(0xffffffff);paint.setAlpha(opacity);
         paint.setStrokeWidth(1.8f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);paint.setStyle(Paint.Style.STROKE);
         canvas.translate(7,7);
-        if(ShareActions.STAGE.equals(operation)) {
-            canvas.drawLine(3,14,3,21,paint);canvas.drawLine(3,21,21,21,paint);canvas.drawLine(21,14,21,21,paint);
-            canvas.drawLine(12,3,12,15,paint);canvas.drawLine(8,11,12,15,paint);canvas.drawLine(12,15,16,11,paint);
-        } else if(ShareActions.MAP.equals(operation)) {
+        if(ShareActions.MAP.equals(operation)) {
             canvas.drawLine(3,7,3,21,paint);canvas.drawLine(3,21,9,18,paint);canvas.drawLine(9,18,15,21,paint);
             canvas.drawLine(15,21,21,18,paint);canvas.drawLine(21,18,21,7,paint);canvas.drawLine(9,12,9,18,paint);
             canvas.drawCircle(14,6,4,paint);canvas.drawLine(12,9,14,12,paint);canvas.drawLine(14,12,16,9,paint);
@@ -47,8 +43,8 @@ final class ShareActionIcon extends Drawable {
     }
     @Override public void setColorFilter(ColorFilter filter){paint.setColorFilter(filter);invalidateSelf();}
     @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
-    @Override public int getIntrinsicWidth(){return 38;}
-    @Override public int getIntrinsicHeight(){return 38;}
+    @Override public int getIntrinsicWidth(){return IconContour.RAIL_ICON_DP;}
+    @Override public int getIntrinsicHeight(){return IconContour.RAIL_ICON_DP;}
     @Override public ConstantState getConstantState(){
         String key=operation;return new ConstantState(){
             @Override public Drawable newDrawable(){return new ShareActionIcon(key);}

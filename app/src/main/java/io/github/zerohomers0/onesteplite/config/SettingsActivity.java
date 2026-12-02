@@ -20,6 +20,7 @@ import android.widget.TextView;
 public final class SettingsActivity extends Activity {
     private static final int PICK_WORKSPACE_BACKGROUND = 41;
     private static final int CREATE_DIAGNOSTICS = 42;
+    private static final int PICK_CONTACT_SMS = 44;
     private WorkspaceSettingsPage settings;
     private TextView pageTitle;
     private Resources systemSettingsResources;
@@ -176,7 +177,19 @@ public final class SettingsActivity extends Activity {
             updateWorkspaceBackground(data.getData());
         } else if (request == CREATE_DIAGNOSTICS && result == RESULT_OK) {
             writeDiagnosticReport(data.getData());
+        } else if (result==RESULT_OK && request==PICK_CONTACT_SMS) {
+            settings.addContactAddress(data.getData());
         }
+    }
+
+    void pickContactAddress() {
+        try{startActivityForResult(ContactAddress.picker(),PICK_CONTACT_SMS);}
+        catch(android.content.ActivityNotFoundException unavailable){releaseMessage("没有可用的系统联系人选择器");}
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if(settings!=null)settings.refreshContactShortcuts();
     }
 
     void showDiagnostics() {

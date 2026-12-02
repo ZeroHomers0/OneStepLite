@@ -20,26 +20,28 @@ import java.util.List;
 /** The selected shortcuts, using the rail's icons and the picker's existing glass palette. */
 final class PinnedAppEditor extends HorizontalScrollView {
     private final LinearLayout row;
-    private final java.util.Map<String,QuickApp> apps=new java.util.HashMap<>();
+    private final java.util.Map<String,QuickApp> apps;
     private final LinkedHashSet<String> chosen;
     private final Runnable changed;
     private final boolean sortable;
     private String emptyLabel="选择后，长按图标拖动排序";
     private int dragScroll;
+    private View draggedTile;
+    private int insertion=-1;
+    private float dragX;
     private final Runnable scrollDrag=new Runnable() {
         @Override public void run() {
             if(dragScroll==0 || !isAttachedToWindow())return;
-            scrollBy(dragScroll,0);postOnAnimation(this);
+            scrollBy(dragScroll,0);previewInsertion(dragX);postOnAnimation(this);
         }
     };
 
-    PinnedAppEditor(Context context, List<QuickApp> apps, LinkedHashSet<String> chosen, Runnable changed) {
+    PinnedAppEditor(Context context, java.util.Map<String,QuickApp> apps, LinkedHashSet<String> chosen, Runnable changed) {
         this(context,apps,chosen,changed,true);
     }
 
-    PinnedAppEditor(Context context, List<QuickApp> apps, LinkedHashSet<String> chosen, Runnable changed,boolean sortable) {
-        super(context); this.chosen=chosen; this.changed=changed;this.sortable=sortable;
-        for(QuickApp app:apps)this.apps.putIfAbsent(app.component.flattenToString(),app);
+    PinnedAppEditor(Context context, java.util.Map<String,QuickApp> apps, LinkedHashSet<String> chosen, Runnable changed,boolean sortable) {
+        super(context); this.chosen=chosen; this.changed=changed;this.sortable=sortable;this.apps=apps;
         setHorizontalScrollBarEnabled(false);
         row=new LinearLayout(context);row.setGravity(Gravity.CENTER_VERTICAL);
         addView(row,new LayoutParams(-2,-1));refresh();
@@ -65,21 +67,76 @@ final class PinnedAppEditor extends HorizontalScrollView {
     }
 
     @Override public boolean dispatchDragEvent(DragEvent event) {
-        if(!sortable)return super.dispatchDragEvent(event);
-        if(event.getAction()==DragEvent.ACTION_DRAG_LOCATION) {
-            int direction=event.getX()<dp(32)?-1:event.getX()>getWidth()-dp(32)?1:0;
+        if(!sortable || !(event.getLocalState() instanceof View tile) || tile.getParent()!=row)
+            return super.dispatchDragEvent(event);
+        switch(event.getAction()) {
+        case DragEvent.ACTION_DRAG_STARTED:
+            draggedTile=tile;insertion=row.indexOfChild(tile);tile.setAlpha(0f);
+            break;
+        case DragEvent.ACTION_DRAG_LOCATION:
+            dragX=event.getX();previewInsertion(dragX);
+            int direction=dragX<dp(32)?-1:dragX>getWidth()-dp(32)?1:0;
             if(direction!=Integer.signum(dragScroll)) {
                 removeCallbacks(scrollDrag);dragScroll=direction*dp(6);
                 if(dragScroll!=0)postOnAnimation(scrollDrag);
             }
-        } else if(event.getAction()==DragEvent.ACTION_DROP || event.getAction()==DragEvent.ACTION_DRAG_ENDED) {
-            dragScroll=0;removeCallbacks(scrollDrag);
+            break;
+        case DragEvent.ACTION_DROP:
+            previewInsertion(event.getX());
+            View target=row.getChildAt(insertion);
+            resetDrag();
+            if(target!=null && target!=tile)move((String)tile.getTag(),(String)target.getTag());
+            break;
+        case DragEvent.ACTION_DRAG_EXITED:
+        case DragEvent.ACTION_DRAG_ENDED:
+            resetDrag();
+            break;
+        case DragEvent.ACTION_DRAG_ENTERED:
+            draggedTile=tile;insertion=row.indexOfChild(tile);tile.setAlpha(0f);
+            break;
+        default:break;
         }
-        return super.dispatchDragEvent(event);
+        return true;
+    }
+
+    private void previewInsertion(float viewportX) {
+        if(draggedTile==null)return;
+        int source=row.indexOfChild(draggedTile);
+        float x=viewportX+getScrollX()-row.getLeft();
+        int next=source;
+        for(int i=0;i<row.getChildCount();i++) {
+            View child=row.getChildAt(i);
+            float center=child.getLeft()+child.getWidth()/2f;
+            boolean crossed=getLayoutDirection()==LAYOUT_DIRECTION_RTL?x<center:x>center;
+            if(i<source && !crossed)next=Math.min(next,i);
+            if(i>source && crossed)next=i;
+        }
+        if(next==insertion)return;
+        insertion=next;
+        for(int i=Math.min(source,next);i<=Math.max(source,next);i++) {
+            // Each affected icon moves one slot, leaving a gap for the lifted icon.
+            if(i==source)continue;
+            View child=row.getChildAt(i);
+            int slot=i<source?i+1:i-1;
+            child.animate().translationX(row.getChildAt(slot).getLeft()-child.getLeft()).setDuration(140).start();
+        }
+        for(int i=0;i<row.getChildCount();i++) {
+            if(i<Math.min(source,next) || i>Math.max(source,next))
+                row.getChildAt(i).animate().translationX(0f).setDuration(140).start();
+        }
+    }
+
+    private void resetDrag() {
+        dragScroll=0;removeCallbacks(scrollDrag);
+        if(draggedTile!=null)draggedTile.setAlpha(1f);
+        draggedTile=null;insertion=-1;
+        for(int i=0;i<row.getChildCount();i++) {
+            View child=row.getChildAt(i);child.animate().cancel();child.setTranslationX(0f);
+        }
     }
 
     @Override protected void onDetachedFromWindow() {
-        dragScroll=0;removeCallbacks(scrollDrag);super.onDetachedFromWindow();
+        resetDrag();super.onDetachedFromWindow();
     }
 
     private View tile(QuickApp app, String key,int position) {
@@ -89,21 +146,10 @@ final class PinnedAppEditor extends HorizontalScrollView {
         tile.setContentDescription(app.label+"，第"+position+"位"+(sortable?"，长按拖动排序":""));
         tile.setTooltipText(app.label);tile.setFocusable(true);
         if(!sortable)return tile;
+        tile.setTag(key);
         tile.setOnLongClickListener(view->{
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-            return view.startDragAndDrop(ClipData.newPlainText("shortcut",key),new View.DragShadowBuilder(view),key,0);
-        });
-        tile.setOnDragListener((view,event)->{
-            Object local=event.getLocalState();
-            if(!(local instanceof String) || !chosen.contains(local))return false;
-            switch(event.getAction()) {
-                case DragEvent.ACTION_DRAG_ENTERED:view.setAlpha(.55f);break;
-                case DragEvent.ACTION_DRAG_EXITED:
-                case DragEvent.ACTION_DRAG_ENDED:view.setAlpha(1f);break;
-                case DragEvent.ACTION_DROP:move((String)local,key);break;
-                default:break;
-            }
-            return true;
+            return view.startDragAndDrop(ClipData.newPlainText("shortcut",key),new View.DragShadowBuilder(view),view,0);
         });
         tile.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override public void onInitializeAccessibilityNodeInfo(View host,AccessibilityNodeInfo info) {

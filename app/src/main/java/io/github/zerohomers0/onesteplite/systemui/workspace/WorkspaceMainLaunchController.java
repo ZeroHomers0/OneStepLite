@@ -44,14 +44,18 @@ final class WorkspaceMainLaunchController {
     void launchQuick(QuickApp entry) {
         if (entry == null || entry.component == null || host.scene != WorkspaceHost.ACTIVE
                 || host.promotion != null || host.transferBusy || !host.screenOn || host.keyguardLocked) return;
+        if(entry.isDesktopShortcut()){launchQuickInMain(entry);return;}
+        int user=entry.profile==null?host.slotRegistry.currentUserId()
+                :(Integer)XposedHelpers.callMethod(entry.profile,"getIdentifier");
+        if(!host.slotRegistry.supportsTaskUser(user))return;
         for (Slot slot : host.slots) {
-            if (slot.index > WorkspaceHost.SLOT_MAIN && sideTaskMatchesEntry(slot, host.slotRegistry.currentUserId(), entry.component)) {
+            if (slot.index > WorkspaceHost.SLOT_MAIN && sideTaskMatchesEntry(slot,user,entry.component)) {
                 WorkspaceHost.log("top shortcut promotes existing side task slot=" + slot.index);
                 host.mainTaskActions.onSlotTapped(slot.index);
                 return;
             }
         }
-        if(parkMainForQuickLaunch(entry))return;
+        if(entry.profile==null && parkMainForQuickLaunch(entry))return;
         launchQuickInMain(entry);
     }
 
@@ -92,11 +96,11 @@ final class WorkspaceMainLaunchController {
     private void launchQuickInMain(QuickApp entry) {
         Intent launch = new Intent(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_LAUNCHER)
-                .setComponent(entry.component)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        if(!entry.isDesktopShortcut())launch.setComponent(entry.component);
         try {
-            host.ctx.startActivity(launch);
+            entry.start(host.ctx,launch);
             WorkspaceHost.log("top shortcut launch main " + entry.component.flattenToShortString());
             host.carriers.scheduleMainCropClear(1400L);
         } catch (Throwable error) {

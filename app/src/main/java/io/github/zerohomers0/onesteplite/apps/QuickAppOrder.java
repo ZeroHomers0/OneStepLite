@@ -8,7 +8,12 @@ import java.util.function.Function;
 
 /** Pinned component order followed by the existing usage order, without duplicates. */
 final class QuickAppOrder {
+    static final int MAX_VISIBLE=20;
     private QuickAppOrder() {}
+
+    static <T> List<T> visibleLimit(List<T> rows) {
+        return rows.subList(0,Math.min(MAX_VISIBLE,rows.size()));
+    }
 
     enum Mode { MANUAL, AUTOMATIC, PINNED }
 

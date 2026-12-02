@@ -12,7 +12,8 @@ import java.util.List;
 
 /** Explicit user drop operations; no recognition, network request or lookup while hidden. */
 final class ShareActions {
-    static final String STAGE="stage",SEARCH="search",TRANSLATE="translate",MAP="map",EDIT="edit",IMAGE_SEARCH="image_search";
+    static final String SEARCH="search",TRANSLATE="translate",MAP="map",EDIT="edit",IMAGE_SEARCH="image_search";
+    static final String SMS_CONTACT="sms_contact";
     private static final String PREFIX="drag_operation_";
     static final ComponentName IMAGE_TEXT=new ComponentName(ContentInboxProvider.MODULE,"recognize_image_text");
     private ShareActions(){}
@@ -21,26 +22,26 @@ final class ShareActions {
     }
     static String operation(ComponentName target) {
         if(target==null || !ContentInboxProvider.MODULE.equals(target.getPackageName()))return "";
-        String name=target.getClassName();if(!name.startsWith(PREFIX))return "";
+        String name=ShareRoutes.activity(target).getClassName();if(!name.startsWith(PREFIX))return "";
         String value=name.substring(PREFIX.length());return known(value)?value:"";
     }
     static boolean known(String value) {
-        return STAGE.equals(value)||SEARCH.equals(value)||TRANSLATE.equals(value)
-                ||MAP.equals(value)||EDIT.equals(value)||IMAGE_SEARCH.equals(value);
+        return SEARCH.equals(value)||TRANSLATE.equals(value)
+                ||MAP.equals(value)||EDIT.equals(value)||IMAGE_SEARCH.equals(value)||SMS_CONTACT.equals(value);
     }
     static boolean retired(String key){
         ComponentName target=ComponentName.unflattenFromString(key);if(target==null || !ContentInboxProvider.MODULE.equals(target.getPackageName()))return false;
-        return "drag_operation_note".equals(target.getClassName()) || "drag_operation_paste".equals(target.getClassName());
+        return "drag_operation_stage".equals(target.getClassName()) || "drag_operation_note".equals(target.getClassName()) || "drag_operation_paste".equals(target.getClassName());
     }
     static List<ShareTarget> load(Context context,ClipDescription types,int count,boolean editing) {
-        String[] keys={STAGE,SEARCH,TRANSLATE,MAP,EDIT,IMAGE_SEARCH};
-        String[] labels={"暂存","搜索文字","翻译文字","地图查询","编辑图片","图片搜索"};
+        String[] keys={SEARCH,TRANSLATE,MAP,EDIT,IMAGE_SEARCH};
+        String[] labels={"搜索文字","翻译文字","地图查询","编辑图片","图片搜索"};
         List<ShareTarget> result=new ArrayList<>();boolean image=types.hasMimeType("image/*"),text=types.hasMimeType("text/plain");
         for(int i=0;i<keys.length;i++) {
             String key=keys[i];boolean imageAction=EDIT.equals(key)||IMAGE_SEARCH.equals(key);
-            boolean compatible=STAGE.equals(key) || (imageAction?image && count<=1:text && !image);
+            boolean compatible=imageAction?image && count<=1:text && !image;
             boolean available=true;
-            if(!STAGE.equals(key) && !IMAGE_SEARCH.equals(key))try {
+            if(!IMAGE_SEARCH.equals(key))try {
                 SharePayload sample=new SharePayload(imageAction?new android.content.ClipData("图片",new String[]{"image/jpeg"},
                         new android.content.ClipData.Item(Uri.parse("content://"+ContentInboxProvider.AUTHORITY+"/preview")))
                         :android.content.ClipData.newPlainText("文字","预览"));
@@ -53,7 +54,7 @@ final class ShareActions {
         return result;
     }
     static Intent intent(Context context,SharePayload payload,String operation) {
-        if(!known(operation) || STAGE.equals(operation))throw new IllegalArgumentException("Not a launch operation");
+        if(!known(operation))throw new IllegalArgumentException("Not a launch operation");
         String text=payload.text;Intent result;
         if(EDIT.equals(operation)) {
             if(payload.uris.size()!=1 || !payload.mime.startsWith("image/"))throw new IllegalArgumentException("Single image required");

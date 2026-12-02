@@ -20,14 +20,17 @@ public String getString(String k){return (String)data.get(k);}public void putBoo
 public boolean getBoolean(String k){return Boolean.TRUE.equals(data.get(k));}}''',
 'android/os/Binder.java': 'package android.os;public class Binder {public static int uid=12345;public static int getCallingUid(){return uid;}}',
 'android/os/Process.java': 'package android.os;public class Process {public static final int SYSTEM_UID=1000;public static int myUid(){return 12345;}}',
+'android/os/SystemClock.java': 'package android.os;public class SystemClock {public static long now=100;public static long elapsedRealtime(){return now;}}',
 'android/database/Cursor.java': 'package android.database;public interface Cursor {}',
 'android/content/ContentValues.java': 'package android.content;public class ContentValues {}',
 'android/content/pm/PackageManager.java': '''package android.content.pm;public class PackageManager {
-public String[] getPackagesForUid(int uid){return uid==10042||uid==110042?new String[]{"com.android.systemui"}:new String[]{"untrusted"};}}''',
+public String[] getPackagesForUid(int uid){return uid==10043||uid==110043?new String[]{"com.miui.home"}:uid==10042||uid==110042?new String[]{"com.android.systemui"}:new String[]{"untrusted"};}}''',
 'android/content/SharedPreferences.java': '''package android.content;import java.util.*;public class SharedPreferences {
 public Map<String,String> data=new HashMap<>();public boolean commit=true;public String getString(String k,String fallback){return data.getOrDefault(k,fallback);}
-public Editor edit(){return new Editor();}public class Editor {String key,value;
-public Editor putString(String k,String v){key=k;value=v;return this;}public boolean commit(){if(commit)data.put(key,value);return commit;}public void apply(){commit();}}}''',
+public Editor edit(){return new Editor();}public class Editor {
+private final Map<String,String> writes=new HashMap<>();private final Set<String> removed=new HashSet<>();
+public Editor putString(String k,String v){writes.put(k,v);return this;}public Editor remove(String k){removed.add(k);return this;}
+public boolean commit(){if(commit){removed.forEach(data::remove);data.putAll(writes);}return commit;}public void apply(){commit();}}}''',
 'android/content/ContentResolver.java': '''package android.content;public class ContentResolver {
 public io.github.zerohomers0.onesteplite.WorkspaceSettingsProvider provider;public int notifications;
 public android.os.Bundle call(android.net.Uri uri,String method,String arg,android.os.Bundle data){return provider.call(method,arg,data);}
@@ -43,7 +46,7 @@ public android.os.ParcelFileDescriptor openFile(android.net.Uri u,String mode)th
 public abstract String getType(android.net.Uri uri);public abstract android.database.Cursor query(android.net.Uri u,String[] p,String s,String[] a,String o);
 public abstract android.net.Uri insert(android.net.Uri u,ContentValues v);public abstract int delete(android.net.Uri u,String s,String[] a);
 public abstract int update(android.net.Uri u,ContentValues v,String s,String[] a);}''',
-'io/github/zerohomers0/onesteplite/Packages.java': 'package io.github.zerohomers0.onesteplite;class Packages {static final String SYSTEM_UI="com.android.systemui";}',
+'io/github/zerohomers0/onesteplite/Packages.java': 'package io.github.zerohomers0.onesteplite;class Packages {static final String SYSTEM_UI="com.android.systemui",LAUNCHER="com.miui.home";}',
 'io/github/zerohomers0/onesteplite/WorkspaceBackground.java': '''package io.github.zerohomers0.onesteplite;class WorkspaceBackground {
 static final android.net.Uri URI=android.net.Uri.parse("background");
 static android.os.ParcelFileDescriptor open(android.content.Context c){return new android.os.ParcelFileDescriptor();}}''',
@@ -113,6 +116,57 @@ check("b/B\\na/A".equals(ShortcutSettingsClient.appOrder(context)),"app preview 
 String modes="order:PINNED\\n--\\na/A\\n--\\nb/B";
 check(Boolean.TRUE.equals(ShortcutSettingsClient.write(context,"apps",modes))
         && modes.equals(ShortcutSettingsClient.read(context,"apps")),"mode and both selections save atomically");
+check(Boolean.TRUE.equals(ShortcutSettingsClient.write(context,ShortcutSettingsClient.CONTACTS,"contact"))
+        && Boolean.TRUE.equals(ShortcutSettingsClient.write(context,ShortcutSettingsClient.MINI_PROGRAMS,"mini")),
+        "both desktop shortcut categories can be saved");
+Binder.uid=10042;
+check("contact".equals(ShortcutSettingsClient.read(context,ShortcutSettingsClient.CONTACTS))
+        && "mini".equals(ShortcutSettingsClient.read(context,ShortcutSettingsClient.MINI_PROGRAMS))
+        && modes.equals(ShortcutSettingsClient.read(context,"apps")),
+        "SystemUI reads independent category selections without modifying the applications order");
+Binder.uid=10043;
+check(provider.call(SettingsProtocol.CLAIM_CONTACT_IMPORT,"newContact",null)==null,"launcher cannot import before explicit arming");
+denied(()->provider.call(SettingsProtocol.ARM_CONTACT_IMPORT,null,null),"launcher cannot arm import");
+Binder.uid=12345;provider.call(SettingsProtocol.ARM_CONTACT_IMPORT,null,null);
+Binder.uid=110043;denied(()->provider.call(SettingsProtocol.CLAIM_CONTACT_IMPORT,"newContact",null),"another user's launcher cannot claim an import");
+Binder.uid=10043;Bundle claim=provider.call(SettingsProtocol.CLAIM_CONTACT_IMPORT,"newContact",null);
+check(claim!=null && provider.call(SettingsProtocol.CLAIM_CONTACT_IMPORT,"differentContact",null)==null,"only the first shortcut can claim the armed import");
+check(provider.call(SettingsProtocol.FINISH_CONTACT_IMPORT,"invalid",null)==null,"incorrect import token cannot write");
+check(provider.call(SettingsProtocol.FINISH_CONTACT_IMPORT,claim.getString("token"),null).getBoolean(SettingsProtocol.EXTRA_SAVED)
+        && provider.call(SettingsProtocol.FINISH_CONTACT_IMPORT,claim.getString("token"),null)==null,"authorized completion persists once");
+Binder.uid=12345;check("contact\\nnewContact".equals(ShortcutSettingsClient.read(context,ShortcutSettingsClient.CONTACTS)),"import preserves previous contacts");
+provider.call(SettingsProtocol.ARM_CONTACT_IMPORT,null,null);
+android.os.SystemClock.now+=120000;
+Binder.uid=10043;check(provider.call(SettingsProtocol.CLAIM_CONTACT_IMPORT,"expired",null)==null,"unused import expires");
+for(int i=0;i<2;i++){
+ Binder.uid=12345;provider.call(SettingsProtocol.ARM_CONTACT_IMPORT,ShortcutSettingsClient.MINI_PROGRAMS,null);
+ Binder.uid=10043;Bundle miniClaim=provider.call(SettingsProtocol.CLAIM_CONTACT_IMPORT,"newMini",null);
+ check(provider.call(SettingsProtocol.FINISH_CONTACT_IMPORT,miniClaim.getString("token"),null).getBoolean(SettingsProtocol.EXTRA_SAVED),"mini program capture completes");
+}
+Binder.uid=12345;check("mini\\nnewMini".equals(ShortcutSettingsClient.read(context,ShortcutSettingsClient.MINI_PROGRAMS))
+        && "contact\\nnewContact".equals(ShortcutSettingsClient.read(context,ShortcutSettingsClient.CONTACTS)),"repeat capture is deduplicated in the intended category");
+check(ShortcutSettingsClient.remove(context,ShortcutSettingsClient.MINI_PROGRAMS,"newMini")
+        && "mini".equals(ShortcutSettingsClient.read(context,ShortcutSettingsClient.MINI_PROGRAMS)),"delete removes only the chosen mini program");
+provider.call(SettingsProtocol.ARM_CONTACT_IMPORT,ShortcutSettingsClient.MINI_PROGRAMS,null);
+Binder.uid=10043;Bundle again=provider.call(SettingsProtocol.CLAIM_CONTACT_IMPORT,"newMini",null);
+check(provider.call(SettingsProtocol.FINISH_CONTACT_IMPORT,again.getString("token"),null).getBoolean(SettingsProtocol.EXTRA_SAVED),"a deleted mini program can be imported again");
+Binder.uid=12345;check(ShortcutSettingsClient.addSmsContact(context,"sms:MTIz:QQ","image").getBoolean(SettingsProtocol.EXTRA_SAVED)
+        && ShortcutSettingsClient.addSmsContact(context,"sms:MTIz:Qg",null).getBoolean(SettingsProtocol.EXTRA_SAVED),"adding a renamed SMS contact replaces the same phone number");
+check(!ShortcutSettingsClient.read(context,ShortcutSettingsClient.CONTACTS).contains("sms:MTIz:QQ")
+        && "image".equals(ShortcutSettingsClient.contactAvatar(context,"sms:MTIz:Qg")),"dedup preserves the contact photo with the new label");
+Binder.uid=10042;check(!ShortcutSettingsClient.remove(context,ShortcutSettingsClient.CONTACTS,"sms:MTIz:Qg"),"SystemUI cannot delete contacts");
+Binder.uid=12345;check(ShortcutSettingsClient.remove(context,ShortcutSettingsClient.CONTACTS,"sms:MTIz:Qg")
+        && ShortcutSettingsClient.contactAvatar(context,"sms:MTIz:Qg")==null,"deletion clears the thumbnail");
+String twenty=java.util.stream.IntStream.range(0,20).mapToObj(n->"app"+n+"/Main").collect(java.util.stream.Collectors.joining("\\n"));
+check(Boolean.TRUE.equals(ShortcutSettingsClient.write(context,"apps",twenty))
+        && Boolean.FALSE.equals(ShortcutSettingsClient.write(context,"apps",twenty+"\\nexcess/Main")),"manual app cap is enforced when saving");
+check(Boolean.TRUE.equals(ShortcutSettingsClient.write(context,"share",twenty))
+        && Boolean.FALSE.equals(ShortcutSettingsClient.write(context,"share","order:PINNED\\n--\\n\\n--\\n"+twenty+"\\nexcess/Share")),"share pin cap is enforced when saving");
+String five="one\\ntwo\\nthree\\nfour\\nfive";
+check(Boolean.TRUE.equals(ShortcutSettingsClient.write(context,ShortcutSettingsClient.MINI_PROGRAMS,five))
+        && provider.call(SettingsProtocol.ARM_CONTACT_IMPORT,ShortcutSettingsClient.MINI_PROGRAMS,null).getBoolean(SettingsProtocol.EXTRA_LIMIT_REACHED),"a full mini program category cannot arm another import");
+check(Boolean.TRUE.equals(ShortcutSettingsClient.write(context,ShortcutSettingsClient.CONTACTS,five))
+        && ShortcutSettingsClient.addSmsContact(context,"sms:MTIz:QQ",null).getBoolean(SettingsProtocol.EXTRA_LIMIT_REACHED),"a full contact category rejects new SMS entries");
 System.out.println("Production shortcut settings checks="+checks+" passed");
 }}''',
 }
@@ -123,7 +177,7 @@ for name, body in files.items():
     path.write_text(body, encoding='utf-8')
     paths.append(str(path))
 paths += [str(src / 'WorkspaceSettingsProvider.java'), str(src / 'ShortcutSettingsStore.java'), str(src / 'WorkspaceContract.java'), str(src / 'Actions.java'), str(src / 'ProtocolVersion.java'), str(src / 'SettingsProtocol.java'),
-          str(src / 'ShortcutSettingsClient.java')]
+          str(src / 'ShortcutSettingsClient.java'), str(src / 'QuickAppOrder.java')]
 jdk = Path(os.environ['ONESTEPLITE_JAVA_BIN'])
 subprocess.run([str(jdk / 'javac.exe'), '-encoding', 'UTF-8', '--release', '17', '-d', str(out), *paths], check=True)
 subprocess.run([str(jdk / 'java.exe'), '-cp', str(out), 'io.github.zerohomers0.onesteplite.ShortcutSettingsRegression'], check=True)

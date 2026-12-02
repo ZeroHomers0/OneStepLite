@@ -37,10 +37,6 @@ public final class ContentImportActivity extends Activity {
             ContentInboxProvider.Launch request=ContentInboxProvider.consumeRequest(token);
             if(request!=null){
                 receipt=request.receipt;operation=request.operation;
-                if(ShareActions.STAGE.equals(operation)){
-                    overrideActivityTransition(OVERRIDE_TRANSITION_OPEN,0,0);
-                    overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE,0,0);
-                }
             }
             if(request!=null && request.grant!=null) {
                 externalTarget=request.intent;delegatedRead=request.grant;transientDrag=true;importContent(request.intent);return;
@@ -75,20 +71,20 @@ public final class ContentImportActivity extends Activity {
     private void deliverPrepared(ClipData owned,Intent base) {
         try {
             if(cancelled.get() || !ShareDelivery.active(receipt)){runOnUiThread(this::finish);return;}
-            if(ShareActions.STAGE.equals(operation)) {
-                owned=DragCacheStore.promoteForStage(this,owned);
-                ContentShelfStore.stage(this,owned);
-                ShortcutSettingsStore.recordShare(this,ShareActions.component(operation).flattenToString());
-                outcome(true,owned);runOnUiThread(this::finish);return;
-            }
             owned=ShareContentPreparation.prepare(this,owned,()->!cancelled.get());
             if("com.tencent.mm".equals(base.getPackage()) && operation.isEmpty())
                 owned=MediaStoreImageBridge.publish(this,owned);
             SharePayload payload=new SharePayload(owned);
             android.content.ComponentName target=base.getComponent()==null
                     ?new android.content.ComponentName(base.getPackage(),""):base.getComponent();
-            Intent share=operation.isEmpty()?payload.intent(target):ShareActions.intent(this,payload,operation);
-            ShareRoutes.copyShortcut(base,share);share.setClipData(owned);
+            Intent share;
+            if(ShareActions.SMS_CONTACT.equals(operation))
+                share=ContactAddress.share(this,base.getStringExtra(Intent.EXTRA_SHORTCUT_ID),payload);
+            else {
+                share=operation.isEmpty()?payload.intent(target):ShareActions.intent(this,payload,operation);
+                ShareRoutes.copyShortcut(base,share);
+            }
+            share.setClipData(owned);
             ClipData prepared=owned;
             ShareDiagnostics.event(ShareDiagnostics.Stage.DELIVERY,ShareDiagnostics.Code.READY);
             runOnUiThread(()->{
@@ -108,6 +104,7 @@ public final class ContentImportActivity extends Activity {
     }
 
     private void recordShareLaunch(Intent base) {
+        if(ShareActions.SMS_CONTACT.equals(operation))return;
         android.content.ComponentName target=operation.isEmpty()?base.getComponent():ShareActions.component(operation);
         if(target==null)return;
         String shortcut=base.getStringExtra(Intent.EXTRA_SHORTCUT_ID);
@@ -173,7 +170,7 @@ public final class ContentImportActivity extends Activity {
                 ClipData clip=incoming.getClipData();
                 if(clip==null)clip=fromExtras(incoming);
                 SharePayload payload=new SharePayload(clip);
-                if(transientDrag && !ShareActions.STAGE.equals(operation)) {
+                if(transientDrag) {
                     ClipData owned=storeTransient(payload);
                     releaseDelegatedRead();
                     deliverPrepared(owned,externalTarget);

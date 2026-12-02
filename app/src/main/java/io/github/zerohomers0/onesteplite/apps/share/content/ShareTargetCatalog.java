@@ -28,12 +28,19 @@ final class ShareTargetCatalog {
         var order=configuration(saved);
         if(editing)return loadEditor(context,content,order);
         boolean manual=order.mode()==QuickAppOrder.Mode.MANUAL;
-        if(manual && order.manual().isEmpty())return List.of();
-        List<ShareTarget> targets=load(context,content,count,false,manual?order.manual():List.of(),matches);
+        List<ShareTarget> targets=manual && order.manual().isEmpty()?new ArrayList<>()
+                :load(context,content,count,false,manual?order.manual():List.of(),matches);
         targets.removeIf(target->!target.enabled);
-        if(manual)return targets;
-        rank(context,targets);
-        return order.apply(targets,ShareTarget::key);
+        if(!manual){
+            rank(context,targets);
+            targets=new ArrayList<>(order.apply(targets,ShareTarget::key));
+        }
+        var contacts=ContactShareTargets.load(context,new ClipDescription("内容",new String[]{contentMime(content)}),count);
+        if(contacts.isEmpty())return QuickAppOrder.visibleLimit(targets);
+        Set<String> keys=new LinkedHashSet<>();for(ShareTarget contact:contacts)keys.add(contact.key());
+        targets.removeIf(target->keys.contains(target.key()));
+        targets.addAll(0,contacts);
+        return QuickAppOrder.visibleLimit(targets);
     }
 
     static QuickAppOrder.Configuration configuration(String saved) {

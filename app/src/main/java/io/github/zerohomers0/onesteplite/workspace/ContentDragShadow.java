@@ -20,6 +20,7 @@ final class ContentDragShadow extends View.DragShadowBuilder {
     private final Bitmap thumbnail;
     private final String caption;
     private final boolean textContent;
+    private final boolean imageContent;
     private boolean dark;
     void setDark(boolean value){dark=value;}
     ContentDragShadow(View view,int count) {
@@ -33,26 +34,32 @@ final class ContentDragShadow extends View.DragShadowBuilder {
     }
     ContentDragShadow(String text,float density,int items,boolean words) {
         super();count=items;unit=density;width=(words?100:168)*unit;height=(words?110:58)*unit;top=12*unit;
-        textContent=words;caption=text.replace('\n',' ');thumbnail=null;paint.setFilterBitmap(true);
+        textContent=words;imageContent=false;
+        caption=text.replace('\n',' ');thumbnail=null;paint.setFilterBitmap(true);
     }
     ContentDragShadow(Bitmap image,float density) {
         this(image,density,1);
     }
     ContentDragShadow(Bitmap image,float density,int items) {
         super();count=items;unit=density;width=100*unit;height=110*unit;top=12*unit;
-        textContent=false;caption="图片";thumbnail=image;paint.setFilterBitmap(true);
+        textContent=false;imageContent=true;caption="图片";thumbnail=image;paint.setFilterBitmap(true);
     }
     void recycleThumbnail(){if(thumbnail!=null && !thumbnail.isRecycled())thumbnail.recycle();}
     ContentDragShadow(View view,int count,CharSequence selected) {
+        this(view,count,selected,view instanceof ImageView);
+    }
+
+    ContentDragShadow(View view,int count,CharSequence selected,boolean image) {
         super(view);this.count=count;unit=view.getResources().getDisplayMetrics().density;
         dark=HyperOsStyle.dark(view.getContext());
-        boolean image=view instanceof ImageView;
-        textContent=selected!=null || view instanceof TextView;
+        imageContent=image;
+        textContent=!image && (selected!=null || view instanceof TextView);
         width=(image||textContent?100:168)*unit;height=(image||textContent?110:58)*unit;top=12*unit;
         CharSequence text=selected!=null?selected:view instanceof TextView?((TextView)view).getText():view.getContentDescription();
-        caption=text==null?"文件":text.toString().replace("，长按拖曳分享","").replace('\n',' ');
+        caption=image?"图片":text==null?"文件":text.toString().replace("，点击打开","")
+                .replace("，长按拖曳分享","").replace('\n',' ');
         paint.setFilterBitmap(true);
-        thumbnail=image && ((ImageView)view).getDrawable()!=null?snapshot(view):null;
+        thumbnail=image && view instanceof ImageView picture && picture.getDrawable()!=null?snapshot(view):null;
     }
 
     private Bitmap snapshot(View source) {
@@ -83,13 +90,17 @@ final class ContentDragShadow extends View.DragShadowBuilder {
         int value=extras==null?0:extras.getInt(TIP_OFFSET,0);return value>0 && value<=2048?value:0;
     }
     @Override public void onDrawShadow(Canvas canvas){
-        paint.setStyle(Paint.Style.FILL);paint.setColor(dark?0xfa252e3a:0xfaf6faff);
+        int surface=textContent?(dark?0xff403629:0xfffff3d7)
+                :imageContent?(dark?0xff292929:0xfffafafa):(dark?0xff25364b:0xffedf5ff);
+        int border=textContent?(dark?0xff997b49:0xffd4ad6d)
+                :imageContent?(dark?0xff777777:0xffdadada):(dark?0xff547791:0xff9bbcdf);
+        paint.setStyle(Paint.Style.FILL);paint.setColor(surface);
         paint.setShadowLayer(4*unit,0,2*unit,0x55000000);
         RectF card=new RectF(4*unit,top,width-4*unit,height-6*unit);
         if(count>1){
-            paint.clearShadowLayer();paint.setColor(dark?0xbb34465a:0xbbe0effa);
+            paint.clearShadowLayer();paint.setColor(border);
             canvas.drawRoundRect(card.left+3*unit,card.top+5*unit,card.right,card.bottom+3*unit,12*unit,12*unit,paint);
-            paint.setColor(dark?0xfa252e3a:0xfaf6faff);paint.setShadowLayer(4*unit,0,2*unit,0x55000000);
+            paint.setColor(surface);paint.setShadowLayer(4*unit,0,2*unit,0x55000000);
         }
         float corner=12*unit;
         outline.reset();outline.moveTo(card.left+corner,card.top);
@@ -99,7 +110,7 @@ final class ContentDragShadow extends View.DragShadowBuilder {
         outline.lineTo(card.left+corner,card.bottom);outline.quadTo(card.left,card.bottom,card.left,card.bottom-corner);
         outline.lineTo(card.left,card.top+corner);outline.quadTo(card.left,card.top,card.left+corner,card.top);outline.close();
         canvas.drawPath(outline,paint);paint.clearShadowLayer();
-        paint.setStyle(Paint.Style.STROKE);paint.setColor(0xffa7d8f5);paint.setStrokeWidth(1.1f*unit);
+        paint.setStyle(Paint.Style.STROKE);paint.setColor(border);paint.setStrokeWidth(1.1f*unit);
         canvas.drawPath(outline,paint);paint.setStyle(Paint.Style.FILL);
         if(thumbnail!=null){
             int save=canvas.save();Path mask=new Path();mask.addRoundRect(
@@ -119,15 +130,24 @@ final class ContentDragShadow extends View.DragShadowBuilder {
     }
 
     private void drawSummary(Canvas canvas) {
-        paint.setColor(dark?0xb82e3b4c:0xb8edf3ff);canvas.drawRoundRect(8*unit,top+4*unit,width-8*unit,height-10*unit,9*unit,9*unit,paint);
         if(!textContent){
-            paint.setColor(dark?0xffeef4fc:0xff283345);paint.setTextSize(12*unit);paint.setTextAlign(Paint.Align.LEFT);
-            String name=android.text.TextUtils.ellipsize(caption,new android.text.TextPaint(paint),width-(count>1?52:28)*unit,
-                    android.text.TextUtils.TruncateAt.END).toString();canvas.drawText(name,14*unit,top+24*unit,paint);return;
+            paint.setColor(dark?0xffeef4fc:0xff283345);paint.setTextSize(12*unit);
+            if(imageContent){
+                paint.setTextAlign(Paint.Align.CENTER);
+                canvas.drawText(caption,width/2,(top+height)/2,paint);
+                return;
+            }
+            paint.setColor(dark?0xff46749d:0xff477db6);
+            canvas.drawRoundRect(12*unit,top+7*unit,38*unit,top+33*unit,5*unit,5*unit,paint);
+            paint.setColor(0xffffffff);paint.setTextSize(10*unit);paint.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText("文件",25*unit,top+24*unit,paint);
+            paint.setTextAlign(Paint.Align.LEFT);paint.setTextSize(12*unit);
+            paint.setColor(dark?0xffeef4fc:0xff283345);
+            String name=android.text.TextUtils.ellipsize(caption,new android.text.TextPaint(paint),width-(count>1?72:56)*unit,
+                    android.text.TextUtils.TruncateAt.END).toString();canvas.drawText(name,45*unit,top+24*unit,paint);return;
         }
-        paint.setColor(dark?0xff9ac6ff:0xff347ff4);paint.setTextSize(11*unit);paint.setTextAlign(Paint.Align.LEFT);
-        canvas.drawText(textContent?"文字":"文件",14*unit,top+18*unit,paint);
-        paint.setColor(dark?0xffeef4fc:0xff283345);paint.setTextSize(12*unit);
+        paint.setTextAlign(Paint.Align.LEFT);
+        paint.setColor(dark?0xffffecca:0xff51402a);paint.setTextSize(12*unit);
         int offset=0;
         for(int line=0;line<3 && offset<caption.length();line++) {
             int length=paint.breakText(caption,offset,caption.length(),true,width-28*unit,null);
@@ -135,7 +155,7 @@ final class ContentDragShadow extends View.DragShadowBuilder {
             String text=caption.substring(offset,offset+length);offset+=length;
             if(line==2 && offset<caption.length())text=android.text.TextUtils.ellipsize(
                     caption.substring(offset-length),new android.text.TextPaint(paint),width-28*unit,android.text.TextUtils.TruncateAt.END).toString();
-            canvas.drawText(text,14*unit,top+(36+line*16)*unit,paint);
+            canvas.drawText(text,14*unit,top+(24+line*18)*unit,paint);
         }
     }
 }

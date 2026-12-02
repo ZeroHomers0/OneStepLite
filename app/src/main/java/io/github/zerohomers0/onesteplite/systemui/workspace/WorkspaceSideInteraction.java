@@ -356,6 +356,7 @@ final class WorkspaceSideInteraction {
         return true;
     }
     boolean onQuickAppDrag(View target,android.view.DragEvent event,QuickApp app) {
+        if(app.profile!=null || app.isDesktopShortcut())return false;
         int action=event.getAction();
         if(action==android.view.DragEvent.ACTION_DRAG_ENDED || action==android.view.DragEvent.ACTION_DRAG_EXITED) {
             showQuickDrop(target,null);return true;

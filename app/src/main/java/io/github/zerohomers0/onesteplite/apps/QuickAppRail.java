@@ -129,8 +129,7 @@ final class QuickAppRail extends View {
             try {
                 android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(source, size[0], size[1], true);
                 if (compact == null) compact = new java.util.ArrayList<>(apps);
-                compact.set(i, QuickApp.shortcut(app.label, app.component,
-                        new android.graphics.drawable.BitmapDrawable(getResources(), scaled)));
+                compact.set(i, app.withIcon(new android.graphics.drawable.BitmapDrawable(getResources(), scaled)));
             } catch (RuntimeException ignored) {
                 // Keep the existing icon if the raster cannot be scaled.
             }
@@ -317,7 +316,7 @@ final class QuickAppRail extends View {
         app.icon.setAlpha(alpha);
         app.icon.draw(canvas);
         app.icon.setAlpha(255);
-        if(openedPackages.contains(app.component.getPackageName())) {
+        if(!app.isDesktopShortcut() && openedPackages.contains(app.component.getPackageName())) {
             float density=getResources().getDisplayMetrics().density;
             float radius=4f*density,x=(mainRight?-1:1)*(half-radius*.35f),y=-half+radius*.35f;
             statusPaint.setColor(0xe6ffffff);statusPaint.setAlpha(Math.round(alpha*.9f));
@@ -331,7 +330,7 @@ final class QuickAppRail extends View {
     private void startAppDrag() {
         if(!down || moved || activeIndex<0 || activeIndex>=apps.size())return;
         QuickApp app=apps.get(activeIndex);
-        if(app.icon==null)return;
+        if(app.icon==null || app.profile!=null || app.isDesktopShortcut())return;
         int edge=Math.max(1,Math.round(iconSize));
         android.content.ClipData clip=new android.content.ClipData("快捷应用",
                 new String[]{APP_DRAG_MIME},new android.content.ClipData.Item(""));

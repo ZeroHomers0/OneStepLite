@@ -6,8 +6,12 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.LauncherApps;
+import android.content.pm.LauncherActivityInfo;
 import android.content.pm.ResolveInfo;
 import android.graphics.drawable.Drawable;
+import android.os.Process;
+import android.os.UserHandle;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -21,15 +25,37 @@ final class QuickApp {
     final String label;
     final ComponentName component;
     final Drawable icon;
+    final UserHandle profile;
+    final String desktopKey;
 
     private QuickApp(String label, ComponentName component, Drawable icon) {
+        this(label,component,icon,null);
+    }
+
+    private QuickApp(String label,ComponentName component,Drawable icon,UserHandle profile) {
+        this(label,component,icon,profile,null);
+    }
+
+    private QuickApp(String label,ComponentName component,Drawable icon,UserHandle profile,String desktopKey) {
         this.label = label;
         this.component = component;
         this.icon = icon;
+        this.profile = profile;
+        this.desktopKey = desktopKey;
     }
 
     static QuickApp shortcut(String label,ComponentName component,Drawable icon) {
         return new QuickApp(label,component,icon);
+    }
+
+    static String key(ComponentName component,UserHandle profile) {
+        return (profile==null?"":profile.toString()+":")+component.flattenToString();
+    }
+
+    String key(){return isDesktopShortcut()?"contact-shortcut:"+desktopKey:key(component,profile);}
+
+    QuickApp withIcon(Drawable replacement) {
+        return new QuickApp(label,component,replacement,profile,desktopKey);
     }
 
     static List<QuickApp> load(Context ctx, int user) {
@@ -42,18 +68,55 @@ final class QuickApp {
     static List<QuickApp> loadByUsage(Context ctx) {
         List<QuickApp> apps=sortByUsage(ctx,launcherEntries(ctx,null));
         List<String> ranked=QuickAppOrder.decode(ShortcutSettingsClient.appOrder(ctx));
-        return ranked.isEmpty()?apps:QuickAppOrder.arrange(apps,ranked,app->app.component.flattenToString());
+        return ranked.isEmpty()?apps:QuickAppOrder.arrange(apps,ranked,QuickApp::key);
     }
 
     static List<QuickApp> refreshUsage(Context context,int user,List<QuickApp> apps) {
-        List<QuickApp> ranked=sortByUsage(context,new ArrayList<>(apps));
+        List<QuickApp> ranked=new ArrayList<>(apps);
+        ranked.removeIf(QuickApp::isDesktopShortcut);
+        sortByUsage(context,ranked);
         if(user==android.os.Process.myUid()/100000){
             List<String> keys=new ArrayList<>(ranked.size());
-            for(QuickApp app:ranked)keys.add(app.component.flattenToString());
+            for(QuickApp app:ranked)keys.add(app.key());
             ShortcutSettingsClient.publishAppOrder(context,QuickAppOrder.encode(keys));
+            appendDesktopShortcuts(context,ranked);
         }
         return List.copyOf(ranked);
     }
+
+    static void appendDesktopShortcuts(Context context,List<QuickApp> entries) {
+        try {
+            var contacts=new java.util.LinkedHashSet<>(QuickAppOrder.decode(
+                    ShortcutSettingsClient.read(context,ShortcutSettingsClient.CONTACTS)).stream()
+                    .limit(ShortcutSettingsClient.MAX_CONTACT_SHORTCUTS).toList());
+            var selected=new java.util.LinkedHashSet<>(contacts);
+            selected.addAll(QuickAppOrder.decode(ShortcutSettingsClient.read(context,ShortcutSettingsClient.MINI_PROGRAMS))
+                    .stream().limit(ShortcutSettingsClient.MAX_CONTACT_SHORTCUTS).toList());
+            if(selected.isEmpty())return;
+            Map<String,DesktopContactShortcuts.Entry> byKey=new HashMap<>();
+            if(selected.stream().anyMatch(DesktopContactShortcuts::isWechatKey)){
+                List<DesktopContactShortcuts.Entry> available=DesktopContactShortcuts.read(context,selected);
+                if(available!=null)for(var entry:available)byKey.put(entry.key(),entry);
+            }
+            for(String key:selected) {
+                ContactAddress address=ContactAddress.fromKey(key);
+                if(address!=null){
+                    entries.add(new QuickApp(address.label()+" · "+address.typeLabel(),new ComponentName(context.getPackageName(),""),
+                            DesktopContactShortcuts.contactIcon(context,DesktopContactShortcuts.smsAvatar(context,key),address,address.label()),null,key));
+                    continue;
+                }
+                var entry=byKey.get(key);
+                if(entry==null)continue;
+                String pkg=DesktopContactShortcuts.PACKAGE;
+                Drawable icon=contacts.contains(key)?DesktopContactShortcuts.contactIcon(context,entry.icon(),null,entry.label())
+                        :entry.icon()==null?DesktopContactShortcuts.sourceIcon(context,null)
+                        :new android.graphics.drawable.BitmapDrawable(context.getResources(),entry.icon());
+                entries.add(new QuickApp(entry.label(),new ComponentName(pkg,""),icon,null,key));
+            }
+        } catch(RuntimeException unavailable) { /* Ordinary apps stay available. */ }
+    }
+
+    boolean isDesktopShortcut(){return desktopKey!=null;}
 
     private static List<QuickApp> launcherEntries(Context ctx, QuickAppIconCache cache) {
         PackageManager pm = ctx.getPackageManager();
@@ -86,7 +149,40 @@ final class QuickApp {
             }
             list.add(new QuickApp(label == null ? pkg : label.toString(), component, icon));
         }
+        appendProfileApps(ctx,list);
         return list;
+    }
+
+    private static void appendProfileApps(Context context,List<QuickApp> entries) {
+        LauncherApps launcher=context.getSystemService(LauncherApps.class);
+        if(launcher==null)return;
+        List<UserHandle> profiles;
+        try {profiles=launcher.getProfiles();}
+        catch(RuntimeException unavailable){return;}
+        Set<String> seen=new HashSet<>();
+        for(UserHandle profile:profiles){
+            if(Process.myUserHandle().equals(profile))continue;
+            try {
+                for(LauncherActivityInfo activity:launcher.getActivityList(null,profile)){
+                    ComponentName component=activity.getComponentName();
+                    if(context.getPackageName().equals(component.getPackageName()) || !seen.add(key(component,profile)))continue;
+                    CharSequence label=activity.getLabel();
+                    CharSequence name=label==null?component.getPackageName():label;
+                    CharSequence badged=context.getPackageManager().getUserBadgedLabel(name,profile);
+                    entries.add(new QuickApp(name.toString().contentEquals(badged)?name+"（其他资料）":badged.toString(),
+                            component,activity.getBadgedIcon(0),profile));
+                }
+            } catch(RuntimeException unavailable){ /* A profile can become unavailable during enumeration. */ }
+        }
+    }
+
+    void start(Context context,Intent intent) {
+        if(isDesktopShortcut()) {
+            ContactAddress address=ContactAddress.fromKey(desktopKey);
+            if(address!=null)context.startActivity(address.compose());
+            else if(!DesktopContactShortcuts.launch(context,desktopKey))throw new android.content.ActivityNotFoundException();
+        } else if(profile==null)context.startActivity(intent);
+        else context.getSystemService(LauncherApps.class).startMainActivity(component,profile,null,null);
     }
 
     private static List<QuickApp> sortByUsage(Context ctx,List<QuickApp> list) {
@@ -111,8 +207,8 @@ final class QuickApp {
         } catch (RuntimeException ignored) { /* Keep the rail usable when usage access is denied. */ }
         final Map<String, UsageStats> recentUsage = usage;
         Collections.sort(list, (a, b) -> {
-            UsageStats left = recentUsage.get(a.component.getPackageName());
-            UsageStats right = recentUsage.get(b.component.getPackageName());
+            UsageStats left = a.profile==null?recentUsage.get(a.component.getPackageName()):null;
+            UsageStats right = b.profile==null?recentUsage.get(b.component.getPackageName()):null;
             return QuickAppUsageOrder.compare(
                     left == null ? 0L : left.getTotalTimeInForeground(),
                     left == null ? 0L : left.getLastTimeUsed(), a.label, a.component.flattenToString(),

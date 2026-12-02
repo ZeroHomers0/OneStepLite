@@ -9,12 +9,23 @@ final class SettingsProtocol {
     static final String READ_SHORTCUTS = "read_shortcuts";
     static final String WRITE_SHORTCUTS = "write_shortcuts";
     static final String WRITE_APP_ORDER = "write_app_order";
+    static final String ARM_CONTACT_IMPORT = "arm_contact_import";
+    static final String CLAIM_CONTACT_IMPORT = "claim_contact_import";
+    static final String FINISH_CONTACT_IMPORT = "finish_contact_import";
+    static final String READ_CONTACT_AVATAR = "read_contact_avatar";
+    static final String ADD_SMS_CONTACT = "add_sms_contact";
+    static final String EXTRA_AVATAR = "avatar";
+    static final String REMOVE_CONTACT_SHORTCUT = "remove_contact_shortcut";
     static final String EXTRA_PINS = "pins";
     static final String EXTRA_SHARE_USAGE = "share_usage";
     static final String EXTRA_APP_ORDER = "app_order";
     static final String EXTRA_SAVED = "saved";
     static final String KEY_KIND_APPS = "apps";
     static final String KEY_KIND_SHARE = "share";
+    static final String EXTRA_LIMIT_REACHED="limit_reached";
+    static final int MAX_CONTACT_SHORTCUTS=5;
+    static final String KEY_KIND_CONTACT_SHORTCUTS = "contact_shortcuts";
+    static final String KEY_KIND_MINI_PROGRAMS = "mini_programs";
     static final String LEGACY_APPS = "onesteplite_quick_app_pins_v1";
     static final String LEGACY_SHARE = "onesteplite_share_targets_v1";
 

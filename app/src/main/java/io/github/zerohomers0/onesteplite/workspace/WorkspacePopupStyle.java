@@ -103,11 +103,6 @@ final class WorkspacePopupStyle {
     }
 
     static void heading(android.widget.LinearLayout body,String title,Runnable back,View trailingAction) {
-        heading(body,title,back,null,trailingAction);
-    }
-
-    static void heading(android.widget.LinearLayout body,String title,Runnable back,
-            android.widget.TextView subtitle,View trailingAction) {
         Context context=body.getContext();android.widget.LinearLayout row=new android.widget.LinearLayout(context);
         row.setGravity(Gravity.CENTER_VERTICAL);
         int height=dp(context,ACTION_HEIGHT_DP);
@@ -117,13 +112,7 @@ final class WorkspacePopupStyle {
         label.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);label.setTextColor(tint);
         label.setSingleLine(true);label.setEllipsize(android.text.TextUtils.TruncateAt.END);label.setAccessibilityHeading(true);
         label.setPaddingRelative(dp(context,4),0,dp(context,8),0);
-        if(subtitle==null)row.addView(label,new android.widget.LinearLayout.LayoutParams(0,-2,1));
-        else {
-            row.addView(label,new android.widget.LinearLayout.LayoutParams(-2,-2));
-            subtitle.setSingleLine(true);
-            subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            row.addView(subtitle,new android.widget.LinearLayout.LayoutParams(0,-2,1));
-        }
+        row.addView(label,new android.widget.LinearLayout.LayoutParams(0,-2,1));
         if(trailingAction!=null){
             int actionWidth=trailingAction instanceof IconButton?height:-2;
             android.widget.LinearLayout.LayoutParams actionBounds=new android.widget.LinearLayout.LayoutParams(actionWidth,height);

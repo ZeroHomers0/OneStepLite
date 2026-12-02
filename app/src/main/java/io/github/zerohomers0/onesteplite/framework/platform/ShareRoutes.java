@@ -19,11 +19,17 @@ final class ShareRoutes {
         return split<0?target:new ComponentName(target.getPackageName(),target.getClassName().substring(0,split));
     }
     static Intent intent(SharePayload payload,ComponentName target) {
-        Intent result=payload.intent(activity(target));String name=target.getClassName();int split=name.indexOf(SUFFIX);
-        if(split>=0){String id=new String(Base64.decode(name.substring(split+SUFFIX.length()),Base64.NO_WRAP|Base64.URL_SAFE),StandardCharsets.UTF_8);
-            if(id.isEmpty() || id.length()>256)throw new IllegalArgumentException("Invalid conversation");
-            result.putExtra(Intent.EXTRA_SHORTCUT_ID,id);}
+        Intent result=payload.intent(activity(target));
+        String id=shortcutId(target);
+        if(id!=null)result.putExtra(Intent.EXTRA_SHORTCUT_ID,id);
         result.setClipData(payload.clip);return result;
+    }
+    static String shortcutId(ComponentName target) {
+        String name=target.getClassName();int split=name.indexOf(SUFFIX);
+        if(split<0)return null;
+        String id=new String(Base64.decode(name.substring(split+SUFFIX.length()),Base64.NO_WRAP|Base64.URL_SAFE),StandardCharsets.UTF_8);
+        if(id.isEmpty() || id.length()>256)throw new IllegalArgumentException("Invalid conversation");
+        return id;
     }
     static void copyShortcut(Intent source,Intent target) {
         String id=source.getStringExtra(Intent.EXTRA_SHORTCUT_ID);

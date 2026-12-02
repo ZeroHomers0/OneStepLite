@@ -8,6 +8,9 @@ import android.os.Bundle;
 final class ShortcutSettingsClient {
     static final Uri URI=Uri.parse(SettingsProtocol.SHORTCUTS_URI);
     static final String APPS=SettingsProtocol.KEY_KIND_APPS,SHARE=SettingsProtocol.KEY_KIND_SHARE;
+    static final String CONTACTS=SettingsProtocol.KEY_KIND_CONTACT_SHORTCUTS,MINI_PROGRAMS=SettingsProtocol.KEY_KIND_MINI_PROGRAMS;
+    static final int MAX_CONTACT_SHORTCUTS=SettingsProtocol.MAX_CONTACT_SHORTCUTS;
+    static final String RAIL_ORDER="rail_order";
     static final String LEGACY_APPS=SettingsProtocol.LEGACY_APPS,LEGACY_SHARE=SettingsProtocol.LEGACY_SHARE;
     private ShortcutSettingsClient(){}
 
@@ -52,5 +55,36 @@ final class ShortcutSettingsClient {
             Bundle result=context.getContentResolver().call(URI,SettingsProtocol.WRITE_SHORTCUTS,kind,data);
             return result==null?null:result.getBoolean(SettingsProtocol.EXTRA_SAVED);
         } catch(RuntimeException unavailable){return null;}
+    }
+
+    static Bundle addSmsContact(Context context,String key,String avatar) {
+        return contactCall(context,SettingsProtocol.ADD_SMS_CONTACT,CONTACTS,key,avatar);
+    }
+
+    static String contactAvatar(Context context,String key) {
+        Bundle result=contactCall(context,SettingsProtocol.READ_CONTACT_AVATAR,CONTACTS,key,null);
+        return result==null?null:result.getString(SettingsProtocol.EXTRA_AVATAR);
+    }
+
+    static boolean remove(Context context,String kind,String key) {
+        Bundle result=contactCall(context,SettingsProtocol.REMOVE_CONTACT_SHORTCUT,kind,key,null);
+        return result!=null && result.getBoolean(SettingsProtocol.EXTRA_SAVED);
+    }
+
+    private static Bundle contactCall(Context context,String method,String kind,String key,String avatar) {
+        try {
+            Bundle data=new Bundle();data.putString(SettingsProtocol.EXTRA_PINS,key);
+            if(avatar!=null)data.putString(SettingsProtocol.EXTRA_AVATAR,avatar);
+            data.putInt(WorkspaceContract.EXTRA_PROTOCOL_VERSION,ProtocolVersion.CURRENT);
+            return context.getContentResolver().call(URI,method,kind,data);
+        }catch(RuntimeException unavailable){return null;}
+    }
+
+    static Bundle contactImport(Context context,String method,String value) {
+        try {
+            Bundle data=new Bundle();
+            data.putInt(WorkspaceContract.EXTRA_PROTOCOL_VERSION,ProtocolVersion.CURRENT);
+            return context.getContentResolver().call(URI,method,value,data);
+        }catch(RuntimeException unavailable){return null;}
     }
 }

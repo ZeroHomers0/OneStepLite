@@ -57,6 +57,7 @@ public class ContentClearRegression{
   void cancelQuery(){generation++;clearingMedia=false;if(query!=null){query.cancel();query=null;}}
   boolean valid(int token,int user){return token==generation&&user==CurrentUser.id();}
   void load(){loads++;}
+  void refreshSelection(){}
   void message(String value){message=value;}
   List<ContentEntry> inboxRows(int token,int page,Set<String> hidden,CancellationSignal signal){
    List<ContentEntry> rows=new ArrayList<>();int count=page==0?1:2;
