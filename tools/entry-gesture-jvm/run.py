@@ -193,6 +193,25 @@ public class EntryGestureRegression {
   swipe(false);untouched("unselected corner while workspace active");
   event(0,540,2459);event(2,680,2459);event(1,680,2459);Handler.drain();
   check(opened==1&&WorkspaceHost.pendingRight==null&&InputMonitorCompat.latest.mInputMonitor.claims==1,"selected bottom swipe exits without changing the next layout");
+  for(int sign:new int[]{1,-1})for(boolean active:new boolean[]{false,true}) {
+   reset(0,1080,2460);HotZoneGesture.setEntryGesture(2);WorkspaceHost.active=active;
+   float start=sign>0?12:1068;
+   event(0,start,2450);event(2,start+sign*10,2440);
+   untouched("short bottom-corner diagonal stays native");
+   event(2,start+sign*40,2410);event(1,start+sign*62,2390);Handler.drain();
+   check(opened==1&&InputMonitorCompat.latest.mInputMonitor.claims==1,"visible line permits a single bottom-corner toggle");
+   check(java.util.Objects.equals(WorkspaceHost.pendingRight,active?null:sign>0),"bottom-corner side or exit");
+   check(InputMonitorCompat.latest.receiver.batching,"bottom corner restores input batching");
+  }
+  reset(0,1080,2460);HotZoneGesture.setEntryGesture(2);
+  event(0,540,2450);event(2,625,2365);event(1,625,2365);Handler.drain();
+  untouched("centre navigation gesture stays native");
+  reset(0,1080,2460);HotZoneGesture.setEntryGesture(2);
+  event(0,12,2450);event(2,12,2400);event(2,55,2390);event(1,55,2390);Handler.drain();
+  untouched("straight upward navigation cannot become a bottom-corner swipe");
+  reset(0,1080,2460);HotZoneGesture.setEntryGesture(2);
+  event(0,12,2450);event(2,70,2450);event(1,70,2400);Handler.drain();
+  untouched("horizontal navigation cannot become a bottom-corner swipe");
   reset(0,1080,2460);bar(1,1,2);bar(0,2,2);swipe(false);check(opened==1,"unrelated display/nav blocked portrait");
   reset(0,1080,2460);fullscreen(true);fullscreen(false);swipe(false);check(opened==1,"leaving immersive failed to restore entry");
   reset(0,1080,2460);event(0,20,30);event(1,20,30);Handler.drain();untouched("ordinary tap");

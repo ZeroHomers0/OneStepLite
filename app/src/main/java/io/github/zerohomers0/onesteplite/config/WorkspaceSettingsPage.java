@@ -650,7 +650,11 @@ final class WorkspaceSettingsPage extends FrameLayout {
     }
 
     private String gestureLabel(int mode) {
-        return mode == WorkspaceOptions.BOTTOM_CENTER_OUTWARD ? "底部向外滑" : "状态栏向内滑";
+        return switch(mode){
+            case WorkspaceOptions.BOTTOM_CENTER_OUTWARD -> "底部向外滑";
+            case WorkspaceOptions.BOTTOM_CORNER_INWARD -> "底角斜向上滑";
+            default -> "状态栏向内滑";
+        };
     }
 
     private void gesture() {
@@ -659,6 +663,8 @@ final class WorkspaceSettingsPage extends FrameLayout {
         int selected = options.entryGesture;
         entryGestureOption(WorkspaceOptions.STATUS_BAR_INWARD,
                 "状态栏向内滑", "从状态栏左侧或右侧向屏幕中间滑动", selected, true);
+        entryGestureOption(WorkspaceOptions.BOTTOM_CORNER_INWARD,
+                "底角斜向上滑", "从屏幕左下角或右下角斜向内上滑，支持保留系统手势提示线", selected, true);
         String detail = lineHidden ? "从屏幕底部任意位置向左或向右滑动"
                 : "需先在系统设置中关闭手势提示线";
         entryGestureOption(WorkspaceOptions.BOTTOM_CENTER_OUTWARD,

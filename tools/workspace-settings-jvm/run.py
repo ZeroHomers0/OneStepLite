@@ -106,6 +106,10 @@ public class SettingsRegression {
   check(WorkspaceSettingsStore.write(c,decoded.withShowLunar(false)),"other settings still save while bottom blocked");
   check(WorkspaceSettingsStore.read(c).entryGesture==1,"runtime fallback does not overwrite choice");
   check(WorkspaceSettingsStore.write(c,decoded.withEntryGesture(0)),"corner can always be selected");
+  check(WorkspaceSettingsStore.write(c,decoded.withEntryGesture(2)),"bottom-corner mode can be saved with visible gesture line");
+  check(WorkspaceSettingsStore.decode(WorkspaceSettingsStore.bundle(WorkspaceSettingsStore.read(c))).entryGesture==2,
+        "bottom-corner selection survives snapshot and reload");
+  check(EntryGesturePolicy.effectiveMode(2,false)==2,"visible line keeps bottom corners active");
   Settings.Global.hidden=2;
   check(!WorkspaceSettingsStore.write(c,bottom),"unknown line state does not enable");
   Settings.Global.hidden=1;Settings.Global.fail=true;

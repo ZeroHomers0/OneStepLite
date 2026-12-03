@@ -171,13 +171,17 @@ public final class HotZoneGesture {
         float density=context.getResources().getDisplayMetrics().density;
         int cornerPx=Math.round(72f*density);
         int bottomPx=Math.round(8f*density);
+        int bottomCornerPx=Math.round(48f*density);
         float x=e.getRawX(), y=e.getRawY();
         if(selectedEntryGesture==WorkspaceOptions.STATUS_BAR_INWARD && (y<0 || y>=cornerPx))return;
         refreshDisplay();
         boolean corner=y>=0 && y<cornerPx && (x<cornerPx || x>=displaySize.x-cornerPx);
         boolean bottom=selectedEntryGesture==WorkspaceOptions.BOTTOM_CENTER_OUTWARD
                 && y>=displaySize.y-bottomPx && y<=displaySize.y;
-        if(!corner && !bottom)return;
+        boolean bottomCorner=selectedEntryGesture==WorkspaceOptions.BOTTOM_CORNER_INWARD
+                && y>displaySize.y-bottomCornerPx && y<=displaySize.y
+                && (x<bottomCornerPx || x>=displaySize.x-bottomCornerPx);
+        if(!corner && !bottom && !bottomCorner)return;
         if(!EntryGuard.canOpen(context))return;
         admittedEntryGesture=effectiveEntryGesture();
         admittedExit=WorkspaceWindowLayout.hostSceneActive();
@@ -196,6 +200,12 @@ public final class HotZoneGesture {
                 catch(Throwable error){log("bottom immediate input unavailable: "+error);reset();return;}
                 log("bottom entry candidate; immediate input; edge="+Math.round(8f*density));
             }
+        }else if(admittedEntryGesture==WorkspaceOptions.BOTTOM_CORNER_INWARD){
+            swipe.downFromBottom(e.getPointerId(0),e.getPointerCount(),x,y,e.getEventTime(),
+                    displaySize.x,displaySize.y,displayRotation,bottomCornerPx,Math.round(24f*density),
+                    Math.round(12f*density));
+            if(swipe.active())try{setInputBatching(false);bottomUnbatched=true;}
+            catch(Throwable error){log("bottom corner immediate input unavailable: "+error);}
         }else swipe.down(e.getPointerId(0),e.getPointerCount(),e.getRawX(),e.getRawY(),e.getEventTime(),
                 displaySize.x,displaySize.y,displayRotation,cornerPx,Math.round(58f*density),
                 Math.round(24f*density));
@@ -220,6 +230,8 @@ public final class HotZoneGesture {
             log("bottom entry rejected (pointer/geometry/time/vertical); claimed="+bottomPilfered
                     +" "+bottomSwipe.progress(e.getRawX(),e.getRawY(),e.getEventTime()));
         if(acceptedSwipe)scheduleAcceptedEntry();
+        if(admittedEntryGesture==WorkspaceOptions.BOTTOM_CORNER_INWARD && !swipe.active())
+            restoreBatching();
         if(action==MotionEvent.ACTION_UP){
             if(bottomSwipe.active())log("bottom entry released below threshold; claimed="+bottomPilfered
                     +" "+bottomSwipe.progress(e.getRawX(),e.getRawY(),e.getEventTime()));
@@ -254,11 +266,11 @@ public final class HotZoneGesture {
         reset();
     }
     public static void setEntryGesture(int mode) {
-        int valid = mode == WorkspaceOptions.BOTTOM_CENTER_OUTWARD
-                ? mode : WorkspaceOptions.STATUS_BAR_INWARD;
+        int valid = WorkspaceOptions.normalizeEntryGesture(mode);
         if (instance != null) instance.context.sendBroadcast(
                 new android.content.Intent(Actions.BOTTOM_INPUT_OPTIONS)
-                        .setPackage("android").putExtra("mode", valid));
+                        .setPackage("android").putExtra("mode", valid == WorkspaceOptions.BOTTOM_CENTER_OUTWARD
+                                ? valid : WorkspaceOptions.STATUS_BAR_INWARD));
         if (selectedEntryGesture == valid) return;
         selectedEntryGesture = valid;
         if (instance != null) instance.reset();
@@ -287,14 +299,14 @@ public final class HotZoneGesture {
     }
 
     private int effectiveEntryGesture() {
-        if (selectedEntryGesture == WorkspaceOptions.STATUS_BAR_INWARD)
-            return WorkspaceOptions.STATUS_BAR_INWARD;
+        if (selectedEntryGesture != WorkspaceOptions.BOTTOM_CENTER_OUTWARD)
+            return selectedEntryGesture;
         return EntryGesturePolicy.effectiveMode(selectedEntryGesture,
                 EntryGestureSettings.lineHidden(context));
     }
 
     private boolean allowsEntry(Point size, int mode) {
-        return mode == WorkspaceOptions.BOTTOM_CENTER_OUTWARD
+        return mode != WorkspaceOptions.STATUS_BAR_INWARD
                 ? StatusBar.allowsBottomGesture(size.x, size.y, DeviceProfile.isTablet(context))
                 : StatusBar.allowsCornerGesture(size.x, size.y, DeviceProfile.isTablet(context));
     }
@@ -302,7 +314,7 @@ public final class HotZoneGesture {
     private boolean keepsEntry(Point size) {
         if (effectiveEntryGesture() != admittedEntryGesture
                 || WorkspaceWindowLayout.hostSceneActive()!=admittedExit) return false;
-        return admittedEntryGesture == WorkspaceOptions.BOTTOM_CENTER_OUTWARD
+        return admittedEntryGesture != WorkspaceOptions.STATUS_BAR_INWARD
                 ? allowsEntry(size, admittedEntryGesture)
                 : StatusBar.keepsCornerGesture(entryContext);
     }
