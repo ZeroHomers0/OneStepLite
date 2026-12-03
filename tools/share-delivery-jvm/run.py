@@ -17,6 +17,7 @@ public void writeBundle(Bundle b){bundle=b;}public Bundle readBundle(ClassLoader
 public void writeNoException(){}public void readException(){}public void writeInt(int i){value=i;}public int readInt(){return value;}public void recycle(){}}''',
 'android/os/Bundle.java':'''package android.os;public class Bundle extends java.util.HashMap<String,Object>{
 public void putBoolean(String k,boolean v){put(k,v);}public boolean getBoolean(String k){return Boolean.TRUE.equals(get(k));}
+public void putString(String k,String v){put(k,v);}public String getString(String k){return (String)get(k);}
 public void putParcelable(String k,Object v){put(k,v);}public <T>T getParcelable(String k,Class<T> c){return c.cast(get(k));}}''',
 'android/os/Looper.java':'package android.os;public class Looper{public static Looper getMainLooper(){return new Looper();}}',
 'android/os/Handler.java':'''package android.os;public class Handler{public static java.util.List<Runnable> pending=new java.util.ArrayList<>();public Handler(Looper l){}
@@ -38,13 +39,15 @@ class Tags{static final String PROBE="test";}
 class SharePayload{java.util.List<android.net.Uri> uris;SharePayload(ClipData clip){uris=clip.uris;}}
 public class ShareDeliveryRegression{static int checks;static void check(boolean ok,String why){checks++;if(!ok)throw new AssertionError(why);}
 public static void main(String[] args){Context c=new Context();int[] outcomes={0};ClipData[] retained={null};
-ShareDelivery receipt=new ShareDelivery(c,(ok,clip)->{outcomes[0]++;retained[0]=clip;});
+ShareDelivery.Status[] status={null};
+ShareDelivery receipt=new ShareDelivery(c,(result,clip)->{outcomes[0]++;retained[0]=clip;status[0]=result;});
 check(ShareDelivery.active(receipt.token),"fresh receipt active");Binder.uid=54321;
 check(!ShareDelivery.active(receipt.token),"foreign caller cannot inspect receipt");ShareDelivery.report(receipt.token,true,null);
 Handler.drain();check(outcomes[0]==0,"foreign caller cannot forge success");Binder.uid=12345;
-ClipData clip=new ClipData();clip.uris.add(new android.net.Uri("owned"));ShareDelivery.report(receipt.token,false,clip);
+ClipData clip=new ClipData();clip.uris.add(new android.net.Uri("owned"));ShareDelivery.report(receipt.token,ShareDelivery.Status.READ_FAILED,clip);
 check(!ShareDelivery.active(receipt.token),"receipt consumed before callback");Handler.drain();
 check(outcomes[0]==1&&retained[0]==clip,"failure returns owned retry data");ShareDelivery.report(receipt.token,true,null);Handler.drain();
+check(status[0]==ShareDelivery.Status.READ_FAILED,"read failure is preserved through authenticated receipt");
 check(outcomes[0]==1,"duplicate completion ignored");receipt=new ShareDelivery(c,(ok,data)->outcomes[0]++);receipt.close();
 ShareDelivery.report(receipt.token,true,null);Handler.drain();check(outcomes[0]==1&&!ShareDelivery.active(receipt.token),"cancel blocks late delivery");
 receipt=new ShareDelivery(c,(ok,data)->retained[0]=data);clip.uris.add(new android.net.Uri("external"));ShareDelivery.report(receipt.token,false,clip);Handler.drain();

@@ -92,6 +92,12 @@ public final class ContentInboxProvider extends ContentProvider {
         if(ContentProtocol.OPEN_WECHAT_SHORTCUT.equals(method) && extras!=null && extras.containsKey("wechat_text")
                 && (!DesktopContactShortcuts.isWechatKey(extras.getString("key"))
                     || !selectedDesktopShortcut(extras.getString("key"),ShortcutSettingsClient.CONTACTS)))return null;
+        if(ContentProtocol.OPEN_WECHAT_SHORTCUT.equals(method) && extras!=null && extras.containsKey("wechat_text")){
+            Bundle result=EditorPasteCompat.relay(getContext(),method,extras);
+            if(result!=null && result.getBoolean("opened"))
+                ShortcutSettingsStore.recordShare(getContext(),ShareTarget.wechatTextKey(extras.getString("key")));
+            return result;
+        }
         if("conversation_list".equals(method) || ContentProtocol.WECHAT_SHORTCUTS.equals(method)
                 || ContentProtocol.OPEN_WECHAT_SHORTCUT.equals(method))
             return EditorPasteCompat.relay(getContext(),method,extras);

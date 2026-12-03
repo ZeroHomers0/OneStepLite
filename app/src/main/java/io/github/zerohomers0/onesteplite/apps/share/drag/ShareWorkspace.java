@@ -81,7 +81,7 @@ final class ShareWorkspace extends FrameLayout {
     private final WindowDragHover windowHover;
     private java.util.function.Function<String,String> hoverIdentity=value->value;
     private Consumer<String> hoverActivate=value->{};
-    private BiConsumer<Boolean,ClipData> resultSink=this::onDeliveryResult;
+    private BiConsumer<ShareDelivery.Status,ClipData> resultSink=this::onDeliveryResult;
     private boolean deferNextDelivery;
     private Runnable deferredDelivery;
     private long deferredDeliveryDeadline;
@@ -285,11 +285,25 @@ final class ShareWorkspace extends FrameLayout {
         hoverIdentity=identity;hoverActivate=activate;windowHover.bind(identity,activate);
         if(overlay!=null)overlay.setWindowHover(identity,activate);
     }
-    void setResultSink(BiConsumer<Boolean,ClipData> sink){resultSink=sink;}
-    void onDeliveryResult(boolean success,ClipData retained) {
-        if(!ready.getAsBoolean() || !isAttachedToWindow())return;
-        panel.delivery(success,panelSource);
-        if(!success)message(panelSource?"内容已保留，可换个入口重试":"分享失败，请从原位置重新提起");
+    void setResultSink(BiConsumer<ShareDelivery.Status,ClipData> sink){resultSink=sink;}
+    void onDeliveryResult(ShareDelivery.Status status,ClipData retained) {
+        showDeliveryResult(status,panelSource,generation,CurrentUser.id(),0);
+    }
+    private void showDeliveryResult(ShareDelivery.Status status,boolean ownSource,int token,int owner,int attempt) {
+        if(token!=generation || owner!=CurrentUser.id() || !workspaceActive || !isAttachedToWindow())return;
+        boolean success=status==ShareDelivery.Status.LAUNCHED;
+        if(!success && !ready.getAsBoolean()){
+            if(attempt<4)handler.postDelayed(()->showDeliveryResult(status,ownSource,token,owner,attempt+1),120L);
+            return;
+        }
+        panel.delivery(success,ownSource);
+        if(success)return;
+        String detail=switch(status){
+            case OPEN_FAILED -> "无法打开接收应用";
+            case READ_FAILED -> "无法读取要分享的文件";
+            default -> "无法准备分享内容";
+        };
+        message(detail+(ownSource?"，可换个入口重试":"，请从原位置重新提起"));
     }
 
     void captureMain(){if(ready.getAsBoolean() && !dragging){panel.close();capture.open();}}
@@ -526,18 +540,21 @@ final class ShareWorkspace extends FrameLayout {
                 getContext().startActivity(proxy);
                 ShareDiagnostics.event(ShareDiagnostics.Stage.DELIVERY,ShareDiagnostics.Code.STARTED);
                 if(delegatedRead==grant)delegatedRead=null;
-            }catch(RuntimeException unavailable){if(grant!=null)grant.close();failDelivery(token,owner);}
+            }catch(RuntimeException unavailable){if(grant!=null)grant.close();failDelivery(token,owner,ShareDelivery.Status.OPEN_FAILED);}
         };
         try{if(ShareActions.operation(target).isEmpty())dispatch.accept(ShareRoutes.activity(target),launch);else launch.run();}
-        catch(RuntimeException unavailable){failDelivery(token,owner);}
+        catch(RuntimeException unavailable){failDelivery(token,owner,ShareDelivery.Status.OPEN_FAILED);}
     }
     private void failDelivery(int token,int owner) {
+        failDelivery(token,owner,ShareDelivery.Status.PREPARE_FAILED);
+    }
+    private void failDelivery(int token,int owner,ShareDelivery.Status status) {
         if(token!=generation || owner!=CurrentUser.id())return;
         ShareDiagnostics.event(ShareDiagnostics.Stage.DELIVERY,ShareDiagnostics.Code.FAILED);
         ClipData retained=transferClip;
         try{if(retained!=null && new SharePayload(retained).uris.stream().anyMatch(uri->!ContentInboxProvider.AUTHORITY.equals(uri.getAuthority())))retained=null;}
         catch(RuntimeException unavailable){retained=null;}
-        finishDelivery(token);resultSink.accept(false,retained);
+        finishDelivery(token);resultSink.accept(status,retained);
     }
 
     // Hover promotion temporarily disables canShareContent(). Keep the accepted payload

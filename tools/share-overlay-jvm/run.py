@@ -53,13 +53,14 @@ class HostWindowPolicy {static int checks;static void configure(android.view.Win
 class ModalIslandLease {static int active;boolean started;ModalIslandLease(android.view.View v){}
 void start(){if(!started){active++;started=true;}}void close(){if(started){active--;started=false;}}}''',
 'io/github/zerohomers0/onesteplite/ShareWorkspace.java':'''package io.github.zerohomers0.onesteplite;
+class ShareDelivery {enum Status { LAUNCHED }}
 class ShareWorkspace extends android.view.View {
 static ShareWorkspace latest;static boolean accepts=true;static final java.util.List<Runnable> delayed=new java.util.ArrayList<>();boolean pending,mainRight;int closes,events;String target;Runnable settled,dragFinished;
 void setMainOnRight(boolean right){mainRight=right;}
 void setDragFinished(Runnable finished){dragFinished=finished;}static void runDelayed(){var copy=new java.util.ArrayList<>(delayed);delayed.clear();for(Runnable r:copy)r.run();}
 void setWindowHover(java.util.function.Function<String,String> identity,java.util.function.Consumer<String> activate){}
-void setResultSink(java.util.function.BiConsumer<Boolean,android.content.ClipData> sink){}
-void onDeliveryResult(boolean success,android.content.ClipData retained){}
+void setResultSink(java.util.function.BiConsumer<ShareDelivery.Status,android.content.ClipData> sink){}
+void onDeliveryResult(ShareDelivery.Status status,android.content.ClipData retained){}
 ShareWorkspace(android.content.Context c,android.view.View n,java.util.function.BooleanSupplier ready,
 java.util.function.BiConsumer<android.content.ComponentName,Runnable> dispatch,java.util.function.Consumer<String> hint,
 java.util.function.Supplier<android.graphics.Rect> bounds,boolean only){super(c);latest=this;if(!only)throw new AssertionError("share-only expected");}

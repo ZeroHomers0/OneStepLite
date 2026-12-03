@@ -12,7 +12,7 @@ def member(signature):
     while depth:
         depth+=(source[end]=='{')-(source[end]=='}');end+=1
     return source[start:end]
-methods='\n'.join(member(s) for s in ['    void reposition(','    void positionPanel(','    private void setDragWindow(','    void dragEnded('])
+methods='\n'.join(member(s) for s in ['    private record RetrySelection(', '    void delivery(', '    void reposition(','    void positionPanel(','    private void setDragWindow(','    void dragEnded('])
 style=(src/'WorkspacePopupStyle.java').read_text(encoding='utf-8-sig')
 start=style.index('    static void dragWindow(');end=style.index('{',start)+1;depth=1
 while depth:
@@ -31,7 +31,7 @@ public int getActionMasked(){return action;}public int getActionIndex(){return 0
 public int getPointerId(int index){return index;}public int findPointerIndex(int id){return id==0?0:-1;}
 public float getRawX(int index){return 0;}public float getRawY(int index){return y;}}''',
 'android/view/View.java':'''package android.view;public class View{public int updates;public boolean attached=true;public void getLocationOnScreen(int[] xy){xy[1]=80;}public int getHeight(){return 60;}public void updateDragShadow(Object s){updates++;}
-public boolean isAttachedToWindow(){return attached;}public Resources getResources(){return new Resources();}public static class Resources{public Metrics getDisplayMetrics(){return new Metrics();}}
+public boolean isAttachedToWindow(){return attached;}public boolean isShown(){return attached;}public Resources getResources(){return new Resources();}public static class Resources{public Metrics getDisplayMetrics(){return new Metrics();}}
 public static class Metrics{public float density=1;public int heightPixels=1000;}}''',
 'android/view/WindowManager.java':'package android.view;public class WindowManager{public static class LayoutParams{public static final int FLAG_NOT_TOUCHABLE=16;public float alpha=1;public int x,y,width=320,height=600;}}',
 'android/view/WindowInsets.java':'package android.view;public class WindowInsets{public static class Type{public static int systemBars(){return 1;}public static int displayCutout(){return 2;}}}',
@@ -45,12 +45,15 @@ public void clearFlags(int f){flags&=~f;}public void addFlags(int f){flags|=f;}p
 import android.view.*;
 class WorkspacePopupStyle{__STYLE__}
 class ContentPanelLayout{static final int INSET_DP=10;}
+class CurrentUser{static int id(){return 0;}}
 class ContentDragShadow{boolean recycled;static int offset(android.content.ClipDescription d){return 312;}
 void recycleThumbnail(){recycled=true;}}
 public class ContentDragUiRegression{
 static int checks;static void check(boolean ok,String why){checks++;if(!ok)throw new AssertionError(why);}
 static class Dialog{Window window=new Window();Window getWindow(){return window;}}
-static class Panel{boolean dragging=true;Dialog dialog=new Dialog(),preview=new Dialog();int closes,contentWidth,imageSize;int dp(int v){return v;}void close(){closes++;}void load(){}
+static class Panel{boolean dragging=true,selecting;Dialog dialog=new Dialog(),preview=new Dialog();int closes,contentWidth,imageSize,tab,owner;
+record Scroll(int getScrollY){} Scroll scroll=new Scroll(88);RetrySelection retrySelection;ContentSelection selection=new ContentSelection();
+int dp(int v){return v;}void close(){closes++;dialog=null;selecting=false;selection.clearSelections();retrySelection=null;}void load(){}void open(){dialog=new Dialog();retrySelection=null;}
 View anchor=new View();android.graphics.Rect mainBounds=new android.graphics.Rect(0,100,700,1000);
 java.util.function.Supplier<android.graphics.Rect> bounds=()->mainBounds;
 __METHODS__
@@ -68,6 +71,12 @@ check(main.attrs.alpha==1&&main.radius==28&&main.flags==0,"cancel restores main 
 check(secondary.attrs.alpha==1&&secondary.radius==28&&secondary.flags==0,"cancel restores secondary material");
 panel.dragging=true;panel.dragEnded(true);check(panel.closes==1&&!panel.dragging,"accepted drop closes popup once");
 panel.dragEnded(true);check(panel.closes==1,"duplicate end ignored");
+panel.open();panel.tab=1;panel.selecting=true;panel.selection.toggle(1,"one");panel.selection.toggle(1,"two");
+panel.dragging=true;panel.dragEnded(true);panel.delivery(false,true);
+check(panel.dialog!=null&&panel.tab==1&&panel.selecting&&panel.selection.position(1)==88
+    &&panel.selection.keys(1).equals(java.util.List.of("one","two")),"failed delivery restores tab, position and ordered selection");
+panel.dragging=true;panel.dragEnded(true);panel.close();panel.delivery(false,true);
+check(panel.dialog==null,"explicit close invalidates stale delivery retry");
 View view=new View();ContentDragShadow card=new ContentDragShadow();ContentDragMotion.stage(view,card);
 check(android.os.Handler.jobs.size()==1,"one bounded cleanup owned by drag");
 ContentDragMotion.motion(new MotionEvent(2,850));
@@ -95,6 +104,6 @@ System.out.println("Production content drag UI checks="+checks+" passed");}}
 paths=[]
 for name,body in files.items():
     p=out/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(body,encoding='utf-8');paths.append(str(p))
-paths.append(str(src/'ContentDragMotion.java'));jdk=Path(os.environ['ONESTEPLITE_JAVA_BIN'])
+paths.extend(str(src/name) for name in ('ContentDragMotion.java','ContentSelection.java','ContentSharePolicy.java'));jdk=Path(os.environ['ONESTEPLITE_JAVA_BIN'])
 subprocess.run([str(jdk/'javac.exe'),'-encoding','UTF-8','--release','17','-d',str(out),*paths],check=True)
 subprocess.run([str(jdk/'java.exe'),'-cp',str(out),'io.github.zerohomers0.onesteplite.ContentDragUiRegression'],check=True)

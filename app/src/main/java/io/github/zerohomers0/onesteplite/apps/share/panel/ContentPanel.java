@@ -54,9 +54,22 @@ final class ContentPanel {
     private volatile int generation;
     private int imageSize,contentWidth;
     private boolean dragging;
+    private record RetrySelection(int owner,int page,int scrollY,boolean selecting,java.util.List<String> keys) {}
+    private RetrySelection retrySelection;
     boolean isDragging(){return dragging;}
     void delivery(boolean success,boolean ownSource) {
-        if(!success && ownSource && dialog==null)open();
+        if(!ownSource)return;
+        if(success && dragging)dragEnded(true);
+        RetrySelection retry=retrySelection;
+        retrySelection=null;
+        if(success)return;
+        if(dragging){dragEnded(false);return;}
+        if(dialog!=null || retry==null || retry.owner()!=CurrentUser.id() || !anchor.isShown())return;
+        tab=retry.page();
+        selecting=retry.selecting();
+        selection.position(tab,retry.scrollY());
+        for(String key:retry.keys())selection.toggle(tab,key);
+        open();
     }
     private CancellationSignal query;
     private ClipboardManager visibleClipboard;
@@ -132,6 +145,7 @@ final class ContentPanel {
     @android.annotation.SuppressLint("RtlHardcoded")
     void open() {
         if (dialog != null) { close(); return; }
+        retrySelection=null;
         if (!ContentAccessCompat.currentProcessUser()) { message("暂不支持此用户的内容访问"); return; }
         if(owner!=CurrentUser.id()) { selection.reset();selecting=false;owner=CurrentUser.id(); }
         Context windowContext = context.createDisplayContext(anchor.getDisplay())
@@ -893,6 +907,7 @@ final class ContentPanel {
 
     private boolean begin(View source, ClipData clip) {
         if (!ContentAccessCompat.currentProcessUser()) return false;
+        retrySelection=null;
         source.setOnDragListener((view,event)->{
             if(event.getAction()==android.view.DragEvent.ACTION_DRAG_ENDED){dragEnded(event.getResult());refreshMedia();refreshClipboard();}
             return event.getAction()!=android.view.DragEvent.ACTION_DROP;
@@ -967,7 +982,12 @@ final class ContentPanel {
     void dragEnded(boolean consumed) {
         if (!dragging) return;
         dragging = false;
-        if (consumed) close();
+        if (consumed) {
+            RetrySelection retry=new RetrySelection(owner,tab,scroll==null?0:scroll.getScrollY(),
+                    selecting,selection.keys(tab));
+            close();
+            retrySelection=retry;
+        }
         else if (dialog != null && dialog.getWindow() != null) {
             dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
             dialog.getWindow().getDecorView().setAlpha(1f);
@@ -982,6 +1002,7 @@ final class ContentPanel {
     }
 
     void close() {
+        retrySelection=null;
         watchClipboard(false);
         watchMedia(null);
         cancelQuery();

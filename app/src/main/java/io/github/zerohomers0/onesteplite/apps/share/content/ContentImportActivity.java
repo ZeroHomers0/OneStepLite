@@ -93,27 +93,35 @@ public final class ContentImportActivity extends Activity {
                 }
                 try{startActivity(share);}
                 catch(RuntimeException unavailable){MediaStoreImageBridge.discardClipAsync(this,prepared);
-                    outcome(false,prepared);message("目标暂时无法接收，内容已保留，可换个入口重试");finish();return;}
+                    failure(ShareDelivery.Status.OPEN_FAILED,prepared,"无法打开接收应用");finish();return;}
                 recordShareLaunch(base);
                 try{CaptureInboxStore.shared(this,share);}catch(RuntimeException deferred){android.util.Log.w(Tags.PROBE,"shared image retention deferred",deferred);}
                 outcome(true,prepared);ShareDiagnostics.event(ShareDiagnostics.Stage.DELIVERY,ShareDiagnostics.Code.LAUNCHED);finish();
             });
         }catch(Exception unavailable){ShareDiagnostics.event(ShareDiagnostics.Stage.DELIVERY,ShareDiagnostics.Code.FAILED);
             MediaStoreImageBridge.discardClipAsync(this,owned);
-            outcome(false,owned);runOnUiThread(()->{message("无法准备此操作，内容已保留");finish();});}
+            ShareDelivery.Status status=unavailable instanceof java.io.IOException || unavailable instanceof SecurityException
+                    ?ShareDelivery.Status.READ_FAILED:ShareDelivery.Status.PREPARE_FAILED;
+            ClipData failed=owned;
+            runOnUiThread(()->{failure(status,failed,"无法准备分享内容");finish();});}
     }
 
     private void recordShareLaunch(Intent base) {
-        if(ShareActions.SMS_CONTACT.equals(operation))return;
         android.content.ComponentName target=operation.isEmpty()?base.getComponent():ShareActions.component(operation);
         if(target==null)return;
         String shortcut=base.getStringExtra(Intent.EXTRA_SHORTCUT_ID);
-        if(operation.isEmpty() && shortcut!=null && !shortcut.isEmpty())target=ShareRoutes.conversation(target,shortcut);
+        if((operation.isEmpty() || ShareActions.SMS_CONTACT.equals(operation))
+                && shortcut!=null && !shortcut.isEmpty())target=ShareRoutes.conversation(target,shortcut);
         String key=target.flattenToString();
         BackgroundExecutor.execute(()->ShortcutSettingsStore.recordShare(this,key));
     }
     private void outcome(boolean success,ClipData clip) {
         if(reported.compareAndSet(false,true))ShareDelivery.report(receipt,success,clip);
+    }
+
+    private void failure(ShareDelivery.Status status,ClipData clip,String detail) {
+        if(reported.compareAndSet(false,true))ShareDelivery.report(receipt,status,clip);
+        if(receipt==null)message(detail);
     }
 
     @Override protected void onActivityResult(int request,int result,Intent data) {
@@ -210,10 +218,9 @@ public final class ContentImportActivity extends Activity {
                 } else runOnUiThread(()->{message("已加入一步内容面板，导入内容保留24小时");finish();});
             } catch(Exception error) {
                 ShareDiagnostics.event(ShareDiagnostics.Stage.COPY,cancelled.get()?ShareDiagnostics.Code.CANCELLED:ShareDiagnostics.Code.FAILED);
-                outcome(false,null);
-                for(File file:created)if(file.exists() && !file.delete())android.util.Log.w(Tags.PROBE,"partial inbox cleanup failed");
                 String detail=importFailure(error);
-                runOnUiThread(()->{if(!cancelled.get())message(detail);finish();});
+                runOnUiThread(()->{if(!cancelled.get())failure(ShareDelivery.Status.READ_FAILED,null,detail);finish();});
+                for(File file:created)if(file.exists() && !file.delete())android.util.Log.w(Tags.PROBE,"partial inbox cleanup failed");
             } finally {releaseDelegatedRead();BUSY.set(false);}
         });
     }

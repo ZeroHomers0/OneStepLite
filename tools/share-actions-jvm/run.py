@@ -57,9 +57,10 @@ class VisualSearchActivity{}
 class ContentAccessCompat{static String saved;static String pins(Context c){return saved;}}
 class ShortcutSettingsClient{static String ranking;static String shareUsage(Context c){return ranking;}}
 class ConversationShareCompat{static List<ShareTarget> load(Context c,ClipDescription d,int n,boolean e){return List.of();}}
+class DesktopContactShortcuts{static final String PACKAGE="com.tencent.mm";}
 class ContactShareTargets{
- static ShareTarget unavailable;
- static List<ShareTarget> load(Context c,ClipDescription d,int n){return List.of();}
+ static ShareTarget unavailable,direct;
+ static List<ShareTarget> load(Context c,ClipDescription d,int n){return direct==null?List.of():List.of(direct);}
  static List<ShareTarget> wechatText(Context c,Iterable<ShareTarget> available){
   return unavailable==null?List.of():List.of(unavailable);
  }
@@ -122,6 +123,21 @@ check(ShareTargetCatalog.load(c,types,1,false).contains(ContactShareTargets.unav
 check(!ShareTargetCatalog.load(c,imageType,1,false).contains(ContactShareTargets.unavailable),
         "legacy WeChat contact route excludes images");
 ContactShareTargets.unavailable=null;
+var directKey=ShareRoutes.conversation(new ComponentName("com.tencent.mm","Send"),"contact");
+ContactShareTargets.direct=new ShareTarget(directKey,"Contact",null,true);
+var translate=ShareActions.component(ShareActions.TRANSLATE).flattenToString();
+ContentAccessCompat.saved=new QuickAppOrder.Configuration(QuickAppOrder.Mode.MANUAL,List.of(translate),List.of()).encode();
+check(ShareTargetCatalog.load(c,types,1,false).stream().map(ShareTarget::key).toList().equals(List.of(translate)),
+      "unselected native contacts cannot leak into manual ordering");
+ShortcutSettingsClient.ranking=translate;
+ContentAccessCompat.saved=new QuickAppOrder.Configuration(QuickAppOrder.Mode.PINNED,List.of(),List.of(translate)).encode();
+var ordered=ShareTargetCatalog.load(c,types,1,false);
+check(ordered.get(0).key().equals(translate)&&ordered.contains(ContactShareTargets.direct),
+      "explicit top pin precedes the remaining contact");
+ContentAccessCompat.saved=null;
+check(ShareTargetCatalog.load(c,types,1,false).get(0).key().equals(translate),
+      "automatic ranking gives the recorded target precedence over a contact");
+ContactShareTargets.direct=null;
 ShortcutSettingsClient.ranking="module/drag_operation_edit\\nmodule/drag_operation_image_search";
 var manual=new QuickAppOrder.Configuration(QuickAppOrder.Mode.MANUAL,
         List.of("module/drag_operation_image_search","module/drag_operation_translate","module/drag_operation_stage",

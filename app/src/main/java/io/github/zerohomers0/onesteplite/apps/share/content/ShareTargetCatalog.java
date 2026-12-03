@@ -28,12 +28,13 @@ final class ShareTargetCatalog {
         var order=configuration(saved);
         if(editing)return loadEditor(context,content,order);
         boolean manual=order.mode()==QuickAppOrder.Mode.MANUAL;
-        List<ShareTarget> targets=manual && order.manual().isEmpty()?new ArrayList<>()
-                :load(context,content,count,false,manual?order.manual():List.of(),matches);
+        if(manual && order.manual().isEmpty())return List.of();
+        List<ShareTarget> targets=load(context,content,count,false,manual?order.manual():List.of(),matches);
         targets.removeIf(target->!target.enabled);
         var contacts=new ArrayList<>(ContactShareTargets.load(context,
                 new ClipDescription("内容",new String[]{contentMime(content)}),count));
         if(content.getMimeTypeCount()>0 && "text/plain".equals(content.getMimeType(0))
+                && "text/plain".equals(contentMime(content))
                 && (!manual || order.manual().stream().anyMatch(ShareTarget::isWechatTextKey))) {
             for(ShareTarget contact:ContactShareTargets.wechatText(context,contacts))
                 if(!manual || order.manual().contains(contact.key()))contacts.add(contact);
@@ -42,16 +43,10 @@ final class ShareTargetCatalog {
             Set<String> keys=new LinkedHashSet<>();
             for(ShareTarget contact:contacts)keys.add(contact.key());
             targets.removeIf(target->keys.contains(target.key()));
-            targets.addAll(0,contacts);
+            targets.addAll(contacts);
         }
-        if(!manual){
-            rank(context,targets);
-            List<String> pinned=order.mode()==QuickAppOrder.Mode.PINNED?order.pinned():List.of();
-            return QuickAppOrder.visibleLimit(QuickAppOrder.arrange(targets,
-                    java.util.stream.Stream.concat(pinned.stream(),contacts.stream().map(ShareTarget::key))
-                            .toList(),ShareTarget::key));
-        }
-        return QuickAppOrder.visibleLimit(QuickAppOrder.arrange(targets,order.manual(),ShareTarget::key));
+        if(!manual)rank(context,targets);
+        return QuickAppOrder.visibleLimit(order.apply(targets,ShareTarget::key));
     }
 
     static QuickAppOrder.Configuration configuration(String saved) {
@@ -77,7 +72,8 @@ final class ShareTargetCatalog {
         configured.addAll(order.pinned());
         for(ShareTarget target:targets)configured.remove(target.key());
         for(String key:configured) {
-            ComponentName component=ComponentName.unflattenFromString(key);
+            ComponentName component=ShareTarget.isWechatTextKey(key)
+                    ?new ComponentName(DesktopContactShortcuts.PACKAGE,key):ComponentName.unflattenFromString(key);
             if(component!=null && !ShareActions.retired(key))targets.add(new ShareTarget(component,
                     component.getPackageName()+"（入口已失效）",context.getDrawable(android.R.drawable.ic_menu_share),
                     false,"应用未安装或入口已失效"));

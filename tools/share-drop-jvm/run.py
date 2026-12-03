@@ -44,7 +44,8 @@ public class ShareDropRegression {
  }
  static final class DesktopContactShortcuts {
   static String delivered;
-  static boolean launch(Object context,String key,String text){delivered=key+":"+text;return true;}
+  static boolean available=true;
+  static boolean launch(Object context,String key,String text){delivered=key+":"+text;return available;}
  }
  static final class SharePayload {final String mime="text/plain";final List<Object> uris=new ArrayList<>();SharePayload(ClipData c){}}
  static final class ShareTarget {}
@@ -84,8 +85,10 @@ __WECHAT_TEXT__
       "DROP without any selected icon explains why it was rejected");
   Replay wechat=new Replay();DragEvent text=new DragEvent(DragEvent.ACTION_DROP);
   text.data=new ClipData("first","second");
-  check(wechat.dropWechatText(text,"contact")&&"contact:first".equals(DesktopContactShortcuts.delivered),
-      "WeChat gets only the first text item on DROP");
+  check(wechat.dropWechatText(text,"contact")&&"contact:first".equals(DesktopContactShortcuts.delivered)
+      &&wechat.lastMessage==null,"successful WeChat DROP delivers the first text item silently");
+  DesktopContactShortcuts.available=false;
+  check(!wechat.dropWechatText(text,"contact")&&wechat.lastMessage!=null,"WeChat launch failure shows feedback");
   text.description.mime="image/jpeg";DesktopContactShortcuts.delivered=null;
   check(!wechat.dropWechatText(text,"contact")&&DesktopContactShortcuts.delivered==null,
       "image DROP cannot use the WeChat text shortcut");
