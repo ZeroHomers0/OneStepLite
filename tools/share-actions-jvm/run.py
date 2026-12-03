@@ -57,7 +57,13 @@ class VisualSearchActivity{}
 class ContentAccessCompat{static String saved;static String pins(Context c){return saved;}}
 class ShortcutSettingsClient{static String ranking;static String shareUsage(Context c){return ranking;}}
 class ConversationShareCompat{static List<ShareTarget> load(Context c,ClipDescription d,int n,boolean e){return List.of();}}
-class ContactShareTargets{static List<ShareTarget> load(Context c,ClipDescription d,int n){return List.of();}}
+class ContactShareTargets{
+ static ShareTarget unavailable;
+ static List<ShareTarget> load(Context c,ClipDescription d,int n){return List.of();}
+ static List<ShareTarget> unavailableInEditor(Context c,Iterable<ShareTarget> available){
+  return unavailable==null?List.of():List.of(unavailable);
+ }
+}
 class SharePayload{ClipData clip;String text,mime;ArrayList<android.net.Uri> uris=new ArrayList<>();
 SharePayload(ClipData c){clip=c;text=c.item.text==null?"":c.item.text;mime=c.types.getMimeType(0);if(c.item.uri!=null)uris.add(c.item.uri);}
 Intent intent(ComponentName target){return new Intent(Intent.ACTION_SEND).setType(mime).setComponent(target).putExtra(Intent.EXTRA_TEXT,text);}}
@@ -101,6 +107,12 @@ var matches=ShareTargetCatalog.queryMatches(c,types,1);int before=c.pm.exactText
 ShareTargetCatalog.loadForDrag(c,types,1,matches);
 check(c.pm.exactTextQueries==before,"share rail reuses the exact queries used for small-window packages");
 ContentAccessCompat.saved="";check(ShareTargetCatalog.load(c,types,1,false).isEmpty(),"explicit empty configuration stays empty");
+ContactShareTargets.unavailable=new ShareTarget(new ComponentName("com.tencent.mm",""),"Imported contact",null,false,
+        "Unavailable","unavailable-wechat-contact:test");
+check(ShareTargetCatalog.load(c,types,1,true).contains(ContactShareTargets.unavailable)
+        && !ShareTargetCatalog.load(c,types,1,false).contains(ContactShareTargets.unavailable),
+        "imported contacts without a route appear only in settings");
+ContactShareTargets.unavailable=null;
 ShortcutSettingsClient.ranking="module/drag_operation_edit\\nmodule/drag_operation_image_search";
 var manual=new QuickAppOrder.Configuration(QuickAppOrder.Mode.MANUAL,
         List.of("module/drag_operation_image_search","module/drag_operation_translate","module/drag_operation_stage",

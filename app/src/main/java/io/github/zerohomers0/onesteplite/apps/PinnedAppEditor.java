@@ -24,6 +24,8 @@ final class PinnedAppEditor extends HorizontalScrollView {
     private final LinkedHashSet<String> chosen;
     private final Runnable changed;
     private final boolean sortable;
+    private Iterable<String> automatic=List.of();
+    private int sortableCount;
     private String emptyLabel="选择后，长按图标拖动排序";
     private int dragScroll;
     private View draggedTile;
@@ -48,10 +50,12 @@ final class PinnedAppEditor extends HorizontalScrollView {
     }
 
     void setEmptyLabel(String label){emptyLabel=label;}
+    void setAutomatic(Iterable<String> keys){automatic=keys;}
 
     void refresh() {
         row.removeAllViews();
-        if(chosen.isEmpty()) {
+        sortableCount=0;
+        if(chosen.isEmpty() && !automatic.iterator().hasNext()) {
             TextView empty=new TextView(getContext());empty.setText(emptyLabel);
             empty.setTextSize(12);empty.setTextColor(HyperOsStyle.textSecondary(getContext()));
             row.addView(empty,new LinearLayout.LayoutParams(-2,-1));return;
@@ -62,7 +66,21 @@ final class PinnedAppEditor extends HorizontalScrollView {
             if(app==null)continue;
             LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(dp(48),dp(48));
             bounds.setMarginEnd(dp(4));
-            row.addView(tile(app,key,++position),bounds);
+            row.addView(tile(app,key,++position,sortable),bounds);
+        }
+        sortableCount=position;
+        if(position>0 && automatic.iterator().hasNext()){
+            View separator=new View(getContext());
+            separator.setBackgroundColor(HyperOsStyle.textSecondary(getContext()));
+            LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(dp(1),dp(26));
+            bounds.setMarginStart(dp(5));bounds.setMarginEnd(dp(9));row.addView(separator,bounds);
+        }
+        for(String key:automatic){
+            QuickApp app=apps.get(key);
+            if(app==null)continue;
+            LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(dp(48),dp(48));
+            bounds.setMarginEnd(dp(4));
+            row.addView(tile(app,key,++position,false),bounds);
         }
     }
 
@@ -104,7 +122,7 @@ final class PinnedAppEditor extends HorizontalScrollView {
         int source=row.indexOfChild(draggedTile);
         float x=viewportX+getScrollX()-row.getLeft();
         int next=source;
-        for(int i=0;i<row.getChildCount();i++) {
+        for(int i=0;i<sortableCount;i++) {
             View child=row.getChildAt(i);
             float center=child.getLeft()+child.getWidth()/2f;
             boolean crossed=getLayoutDirection()==LAYOUT_DIRECTION_RTL?x<center:x>center;
@@ -139,13 +157,13 @@ final class PinnedAppEditor extends HorizontalScrollView {
         resetDrag();super.onDetachedFromWindow();
     }
 
-    private View tile(QuickApp app, String key,int position) {
+    private View tile(QuickApp app, String key,int position,boolean movable) {
         ImageView tile=new ImageView(getContext());tile.setPadding(dp(4),dp(4),dp(4),dp(4));
         Drawable.ConstantState state=app.icon==null?null:app.icon.getConstantState();
         tile.setImageDrawable(state==null?app.icon:state.newDrawable().mutate());
-        tile.setContentDescription(app.label+"，第"+position+"位"+(sortable?"，长按拖动排序":""));
+        tile.setContentDescription(app.label+"，第"+position+"位"+(movable?"，长按拖动排序":""));
         tile.setTooltipText(app.label);tile.setFocusable(true);
-        if(!sortable)return tile;
+        if(!movable)return tile;
         tile.setTag(key);
         tile.setOnLongClickListener(view->{
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);

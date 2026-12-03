@@ -162,20 +162,26 @@ public final class ContentInboxProvider extends ContentProvider {
         return LAUNCHES.consume(token,android.os.SystemClock.uptimeMillis());
     }
 
+    static void releaseReadDragCopy(Context context,Uri uri) {
+        if(!DragCacheStore.isDragUri(uri))return;
+        try {
+            DragCacheStore.discard(context,uri.getPathSegments().get(1));
+        }catch(RuntimeException unavailable){
+            android.util.Log.w(Tags.PROBE,"drag copy cleanup deferred",unavailable);
+        }
+    }
+
 
     static synchronized JSONArray rows(Context context) {
         JSONArray result=new JSONArray();
         try {
             JSONArray saved=new JSONArray(context.getSharedPreferences("content_inbox",Context.MODE_PRIVATE)
                     .getString("rows","[]"));
-            boolean cleanup=WorkspaceSettingsStore.read(context).deleteSharedImages;
             for(int i=0;i<saved.length();i++) {
                 JSONObject row=saved.getJSONObject(i);String id=row.getString("id");
                 if(!ContentInboxPolicy.validId(id))continue;
-                if(!cleanup)row.remove("delete_after");
-                if(!row.has("document_uri") && (System.currentTimeMillis()-row.getLong("time")>RETENTION
-                        || ContentCapturePolicy.sharedImageExpired(row.optBoolean("captured"),row.has("document_uri"),
-                                row.optLong("delete_after",0),System.currentTimeMillis()))) {
+                row.remove("delete_after");
+                if(!row.has("document_uri") && System.currentTimeMillis()-row.getLong("time")>RETENTION) {
                     context.revokeUriPermission(uri(id),Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     File expired=file(context,id);
                     if(expired.exists() && !expired.delete())android.util.Log.w(Tags.PROBE,"inbox expiry deletion failed");

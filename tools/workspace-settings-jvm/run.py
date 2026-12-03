@@ -132,12 +132,6 @@ public class SettingsRegression {
   check(!WorkspaceSettingsStore.decode(WorkspaceSettingsStore.bundle(WorkspaceSettingsStore.read(c))).followTopBarSide,
        "fixed toolbar survives other edits and reaches SystemUI");
   check(fixed.withFollowTopBarSide(true).followTopBarSide,"switch can be enabled again");
-  check(!WorkspaceSettingsStore.read(c).deleteSharedImages,"new cleanup defaults off on existing installs");
-  check(WorkspaceSettingsStore.write(c,WorkspaceSettingsStore.read(c).withDeleteSharedImages(true)),"cleanup option saves");
-  check(WorkspaceSettingsStore.decode(WorkspaceSettingsStore.bundle(WorkspaceSettingsStore.read(c))).deleteSharedImages,"cleanup reaches provider clients");
-  check(!WorkspaceSettingsStore.decode(new Bundle()).deleteSharedImages,"old provider snapshots never enable cleanup");
-  check(WorkspaceSettingsStore.write(c,WorkspaceSettingsStore.read(c).withDeleteSharedImages(false)),"cleanup can be disabled");
-  check(!WorkspaceSettingsStore.read(c).deleteSharedImages,"disabled cleanup survives reload");
   check(old.dragShareEnabled && WorkspaceSettingsStore.decode(new Bundle()).dragShareEnabled,
        "older settings and provider bundles keep drag share enabled");
   WorkspaceOptions disabled=WorkspaceSettingsStore.read(c).withDragShareEnabled(false).withThemeMode(1).withShowLunar(false);

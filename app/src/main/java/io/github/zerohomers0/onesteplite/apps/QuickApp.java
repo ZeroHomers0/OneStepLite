@@ -111,8 +111,7 @@ final class QuickApp {
                 String pkg=DesktopContactShortcuts.publisher(key);
                 if(pkg==null)continue;
                 Drawable icon=contacts.contains(key)?DesktopContactShortcuts.contactIcon(context,entry.icon(),null,entry.label())
-                        :entry.icon()==null?DesktopContactShortcuts.publisherIcon(context,pkg)
-                        :new android.graphics.drawable.BitmapDrawable(context.getResources(),entry.icon());
+                        :DesktopContactShortcuts.shortcutIcon(context,entry);
                 entries.add(new QuickApp(entry.label(),new ComponentName(pkg,""),icon,null,key));
             }
         } catch(RuntimeException unavailable) { /* Ordinary apps stay available. */ }

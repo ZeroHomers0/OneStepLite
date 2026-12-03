@@ -13,8 +13,7 @@ final class WorkspaceSettingsStore {
             ENTRY_GESTURE = SettingsProtocol.KEY_ENTRY_GESTURE, KEEP_ON_LOCK = SettingsProtocol.KEY_KEEP_ON_LOCK,
             SCROLL_SIDE_TASKS = SettingsProtocol.KEY_SCROLL_SIDE_TASKS,
             LANDSCAPE_VIDEO = SettingsProtocol.KEY_LANDSCAPE_VIDEO,
-            HIDE_RECENTS = SettingsProtocol.KEY_HIDE_RECENTS, PARK_MAIN = SettingsProtocol.KEY_PARK_MAIN,
-            DELETE_SHARED_IMAGES = SettingsProtocol.KEY_DELETE_SHARED_IMAGES;
+            HIDE_RECENTS = SettingsProtocol.KEY_HIDE_RECENTS, PARK_MAIN = SettingsProtocol.KEY_PARK_MAIN;
     static final String DRAG_SHARE=SettingsProtocol.KEY_DRAG_SHARE;
     static final String FULL_WIDTH_SYSTEM_BARS=SettingsProtocol.KEY_FULL_WIDTH_SYSTEM_BARS;
     static final String FULL_WIDTH_KEYBOARD = SettingsProtocol.KEY_FULL_WIDTH_KEYBOARD;
@@ -35,7 +34,7 @@ final class WorkspaceSettingsStore {
                 preferences.getBoolean(SCROLL_SIDE_TASKS, false), preferences.getBoolean(LUNAR, true),
                 preferences.getInt(LANDSCAPE_VIDEO, WorkspaceOptions.VIDEO_TURNED),
                 preferences.getBoolean(HIDE_RECENTS, false),
-                preferences.getBoolean(PARK_MAIN, false),preferences.getBoolean(DELETE_SHARED_IMAGES,false),preferences.getInt(THEME,0),
+                preferences.getBoolean(PARK_MAIN, false),preferences.getInt(THEME,0),
                 preferences.getBoolean(FOLLOW_TOP_BAR_SIDE,true),preferences.getBoolean(DRAG_SHARE,true),
                 preferences.getBoolean(TIME,true),preferences.getBoolean(DATE,true),
                 preferences.getBoolean(FULL_WIDTH_KEYBOARD,false),preferences.getBoolean(FULL_WIDTH_SYSTEM_BARS,false));
@@ -55,7 +54,7 @@ final class WorkspaceSettingsStore {
                 .putBoolean(SCROLL_SIDE_TASKS, options.scrollSideTasks)
                 .putInt(LANDSCAPE_VIDEO, options.landscapeVideo)
                 .putBoolean(HIDE_RECENTS, options.hideSideRecents)
-                .putBoolean(DELETE_SHARED_IMAGES,options.deleteSharedImages).putBoolean(PARK_MAIN, options.parkMainOnLaunch).remove("allow_secure_capture").remove("rounded_windows").commit();
+                .remove(SettingsProtocol.KEY_DELETE_SHARED_IMAGES).putBoolean(PARK_MAIN, options.parkMainOnLaunch).remove("allow_secure_capture").remove("rounded_windows").commit();
         if (saved) {
             context.getContentResolver().notifyChange(URI, null);
             // A wakeup only: receivers reread the authenticated provider, never extras.
@@ -86,7 +85,6 @@ final class WorkspaceSettingsStore {
         result.putInt(LANDSCAPE_VIDEO, options.landscapeVideo);
         result.putBoolean(HIDE_RECENTS, options.hideSideRecents);
         result.putBoolean(PARK_MAIN, options.parkMainOnLaunch);
-        result.putBoolean(DELETE_SHARED_IMAGES,options.deleteSharedImages);
         result.putBoolean(FOLLOW_TOP_BAR_SIDE,options.followTopBarSide);
         result.putBoolean(DRAG_SHARE,options.dragShareEnabled);
         return result;
@@ -101,7 +99,7 @@ final class WorkspaceSettingsStore {
                 bundle.getBoolean(KEEP_ON_LOCK, false), bundle.getBoolean(SCROLL_SIDE_TASKS, false), bundle.getBoolean(LUNAR, true),
                 bundle.getInt(LANDSCAPE_VIDEO, WorkspaceOptions.VIDEO_TURNED),
                 bundle.getBoolean(HIDE_RECENTS, false),
-                bundle.getBoolean(PARK_MAIN, false),bundle.getBoolean(DELETE_SHARED_IMAGES,false),bundle.getInt(THEME,0),
+                bundle.getBoolean(PARK_MAIN, false),bundle.getInt(THEME,0),
                 bundle.getBoolean(FOLLOW_TOP_BAR_SIDE,true),bundle.getBoolean(DRAG_SHARE,true),
                 bundle.getBoolean(TIME,true),bundle.getBoolean(DATE,true),
                 bundle.getBoolean(FULL_WIDTH_KEYBOARD,false),bundle.getBoolean(FULL_WIDTH_SYSTEM_BARS,false));

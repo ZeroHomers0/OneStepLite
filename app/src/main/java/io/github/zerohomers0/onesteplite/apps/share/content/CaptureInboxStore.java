@@ -12,27 +12,7 @@ import org.json.JSONObject;
 final class CaptureInboxStore {
     private CaptureInboxStore(){}
     static void shared(Context context,Intent intent) {
-        java.util.List<android.net.Uri> delivered=new java.util.ArrayList<>(new SharePayload(intent.getClipData()).uris);
-        if(delivered.isEmpty())return;
         DragCacheStore.markShared(context,intent.getClipData());
-        BackgroundExecutor.execute(()->{
-            try {
-            if(!WorkspaceSettingsStore.read(context).deleteSharedImages)return;
-            synchronized(ContentInboxProvider.class) {
-                JSONArray rows=ContentInboxProvider.rows(context);boolean changed=false;
-                for(int i=0;i<rows.length();i++) {
-                    JSONObject row=rows.optJSONObject(i);
-                    if(row==null || row.optBoolean("staged") || !ContentCapturePolicy.cleanupAfterShare(true,row.optBoolean("captured"),
-                            row.has("document_uri"),row.optString("mime"))
-                            || !delivered.contains(ContentInboxProvider.uri(row.optString("id"))))continue;
-                    try{row.put("delete_after",System.currentTimeMillis()+10*60_000L);changed=true;}
-                    catch(org.json.JSONException invalid){android.util.Log.w(Tags.PROBE,"capture cleanup mark failed",invalid);}
-                }
-                if(changed)context.getSharedPreferences("content_inbox",Context.MODE_PRIVATE).edit()
-                        .putString("rows",rows.toString()).apply();
-            }
-            }catch(RuntimeException unavailable){android.util.Log.w(Tags.PROBE,"shared image cleanup deferred",unavailable);}
-        });
     }
     static Bundle store(Context context,byte[] encoded) {
         long identity=android.os.Binder.clearCallingIdentity();

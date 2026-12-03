@@ -189,11 +189,22 @@ final class DesktopContactShortcuts {
         return context.getDrawable(address==null?android.R.drawable.sym_def_app_icon:address.iconResource());
     }
 
-    static Drawable publisherIcon(Context context,String publisher) {
-        try {return context.getPackageManager().getApplicationIcon(publisher);}
-        catch(android.content.pm.PackageManager.NameNotFoundException unavailable){
-            return context.getDrawable(android.R.drawable.sym_def_app_icon);
+    static Drawable shortcutIcon(Context context,Entry entry) {
+        Bitmap artwork=entry.icon();
+        if(artwork==null){
+            String pkg=publisher(entry.key());
+            Drawable source=null;
+            if(pkg!=null)try{source=context.getPackageManager().getApplicationIcon(pkg);}
+            catch(android.content.pm.PackageManager.NameNotFoundException unavailable){ /* Use the default glyph. */ }
+            if(source==null)source=context.getDrawable(android.R.drawable.sym_def_app_icon);
+            if(source!=null){
+                artwork=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888);
+                source.setBounds(0,0,96,96);
+                source.draw(new Canvas(artwork));
+            }
         }
+        try{return roundedIcon(context,artwork,entry.label(),null,false);}
+        finally{if(artwork!=null && artwork!=entry.icon())artwork.recycle();}
     }
 
     static Bitmap smsAvatar(Context context,String key) {
@@ -206,6 +217,10 @@ final class DesktopContactShortcuts {
     }
 
     static Drawable contactIcon(Context context,Bitmap avatar,ContactAddress address,String label) {
+        return roundedIcon(context,avatar,label,address,true);
+    }
+
+    private static Drawable roundedIcon(Context context,Bitmap avatar,String label,ContactAddress address,boolean badge) {
         final int size=96;
         Bitmap icon=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
         Canvas canvas=new Canvas(icon);
@@ -225,12 +240,15 @@ final class DesktopContactShortcuts {
             float center=48-(paint.ascent()+paint.descent())/2;
             canvas.drawText(label.substring(0,label.offsetByCodePoints(0,1)),48,center,paint);
         }
-        paint.setColor(0xfff4f7fb);canvas.drawCircle(76,76,20,paint);
-        Drawable source=sourceIcon(context,address);
-        if(source!=null){
-            int save=canvas.save();
-            android.graphics.Path mask=new android.graphics.Path();mask.addCircle(76,76,16,android.graphics.Path.Direction.CW);
-            canvas.clipPath(mask);source.setBounds(60,60,92,92);source.draw(canvas);canvas.restoreToCount(save);
+        if(badge){
+            paint.setColor(0xfff4f7fb);canvas.drawCircle(76,76,20,paint);
+            Drawable source=sourceIcon(context,address);
+            if(source!=null){
+                int save=canvas.save();
+                android.graphics.Path mask=new android.graphics.Path();
+                mask.addCircle(76,76,16,android.graphics.Path.Direction.CW);
+                canvas.clipPath(mask);source.setBounds(60,60,92,92);source.draw(canvas);canvas.restoreToCount(save);
+            }
         }
         return new android.graphics.drawable.BitmapDrawable(context.getResources(),icon);
     }

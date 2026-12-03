@@ -176,7 +176,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
         divider(categories);
         menu(categories, "外观", "主题、背景与时间日期", () -> show(APPEARANCE, true));
         divider(categories);
-        menu(categories, "内容分享", "拖曳分享与临时图片清理", () -> show(SHARING, true));
+        menu(categories, "内容分享", "拖曳分享设置", () -> show(SHARING, true));
         add(categories, 0, 12);
 
         section("其他");
@@ -236,15 +236,32 @@ final class WorkspaceSettingsPage extends FrameLayout {
         menu(shortcuts,"拖入空小窗","长按快捷应用再拖入高亮空槽",()->show(APP_DRAG,true));
         divider(shortcuts);
         menu(shortcuts,"系统栏显示范围",(options.fullWidthSystemBars?"全屏":"主窗")
-                +" · 状态栏、灵动岛、通知栏和控制中心",()->
-                showChoiceDialog("系统栏显示范围",java.util.List.of("主窗","全屏"),options.fullWidthSystemBars?1:0,
-                        index->persist(WorkspaceSettingsStore.read(activity).withFullWidthSystemBars(index==1))));
+                +" · 状态栏、灵动岛、通知栏和控制中心",this::chooseSystemBarScope);
         add(shortcuts, 0, 0);
+    }
+
+    private void chooseSystemBarScope() {
+        WorkspaceOptions current=WorkspaceSettingsStore.read(activity);
+        showChoiceDialog("系统栏显示范围",java.util.List.of("主窗","全屏"),current.fullWidthSystemBars?1:0,index->{
+            if(persist(WorkspaceSettingsStore.read(activity).withFullWidthSystemBars(index==1)))
+                show(TOP_BAR,false);
+        });
     }
 
     private void desktopShortcutOptions() {
         LinearLayout actions=card();
-        menu(actions,"导入已有桌面快捷方式","选择系统已固定的应用快捷方式",this::pickDesktopShortcut);
+        menu(actions,"添加快捷方式",null,()->showChoiceDialog("添加快捷方式",
+                java.util.List.of("从桌面导入","添加微信联系人","添加微信小程序","添加短信联系人"),-1,index->{
+                    switch(index){
+                        case 0 -> pickDesktopShortcut();
+                        case 1 -> importWechatShortcut(SettingsProtocol.KEY_KIND_CONTACT_SHORTCUTS);
+                        case 2 -> importWechatShortcut(SettingsProtocol.KEY_KIND_MINI_PROGRAMS);
+                        case 3 -> activity.pickContactAddress();
+                        default -> { }
+                    }
+                }));
+        divider(actions);
+        menu(actions,"排列快捷应用","调整导入条目在顶栏中的顺序",()->show(APPS,true));
         add(actions,0,12);
         wechatOptions(true);
         wechatOptions(false);
@@ -252,17 +269,6 @@ final class WorkspaceSettingsPage extends FrameLayout {
 
     private void wechatOptions(boolean contacts) {
         String kind=contacts?SettingsProtocol.KEY_KIND_CONTACT_SHORTCUTS:SettingsProtocol.KEY_KIND_MINI_PROGRAMS;
-        previewNote(contacts
-                ?"从微信导入联系人，或从系统通讯录添加短信联系人。"
-                :"开始添加后，在微信小程序菜单选择「添加到桌面」。");
-        LinearLayout actions=card();
-        menu(actions,contacts?"添加微信联系人":"添加微信小程序",
-                contacts?"在好友资料中选择「添加到桌面」":null,()->importWechatShortcut(kind));
-        if(contacts){
-            divider(actions);
-            menu(actions,"添加短信联系人",null,activity::pickContactAddress);
-        }
-        add(actions,0,12);
         section(contacts?"联系人快捷方式":"应用快捷方式");
         LinearLayout group=card();add(group,0,0);
         ScrollView owner=scroll;
@@ -349,6 +355,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
         if(armed==null){
             Toast.makeText(activity,"无法开始导入，请重试",Toast.LENGTH_SHORT).show();return;
         }
+        Toast.makeText(activity,"在微信内选择「添加到桌面」",Toast.LENGTH_LONG).show();
         activity.startActivity(launch);
     }
 
@@ -390,11 +397,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
         android.widget.ImageView icon=new android.widget.ImageView(activity);
         ContactAddress address=ContactAddress.fromKey(entry.key());
         if(contacts)icon.setImageDrawable(DesktopContactShortcuts.contactIcon(activity,entry.icon(),address,entry.label()));
-        else if(entry.icon()!=null)icon.setImageBitmap(entry.icon());
-        else {
-            String publisher=DesktopContactShortcuts.publisher(entry.key());
-            if(publisher!=null)icon.setImageDrawable(DesktopContactShortcuts.publisherIcon(activity,publisher));
-        }
+        else icon.setImageDrawable(DesktopContactShortcuts.shortcutIcon(activity,entry));
         LinearLayout.LayoutParams iconBounds=new LinearLayout.LayoutParams(dp(36),dp(36));
         iconBounds.setMarginEnd(dp(12));item.addView(icon,iconBounds);
         String publisher=DesktopContactShortcuts.publisher(entry.key());
@@ -425,7 +428,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
         WorkspaceOptions options = WorkspaceSettingsStore.read(activity);
         section("主题与背景");
         LinearLayout appearance = card();
-        menu(appearance,"主题模式",WorkspaceOptions.themeLabel(options.themeMode),()->chooseTheme(options.themeMode));
+        menu(appearance,"主题模式",WorkspaceOptions.themeLabel(options.themeMode),this::chooseTheme);
         divider(appearance);
         menu(appearance, "工作区背景", WorkspaceBackground.selected(activity) ? "自定义图片" : "系统壁纸",
                 this::chooseWorkspaceBackground);
@@ -449,9 +452,6 @@ final class WorkspaceSettingsPage extends FrameLayout {
         LinearLayout sharing=card();
         switchOption(sharing,"拖曳分享","将文字、图片和文件拖到分享栏或小窗；关闭后隐藏顶栏内容和截图入口",
                 options.dragShareEnabled,checked->persist(WorkspaceSettingsStore.read(activity).withDragShareEnabled(checked)));
-        divider(sharing);
-        switchOption(sharing,"分享后清理临时图片","截取、提取的图片默认保留24小时；开启后缩短为交付10分钟，不删除相册原图",options.deleteSharedImages,
-                checked->persist(WorkspaceSettingsStore.read(activity).withDeleteSharedImages(checked)));
         add(sharing,0,0);
     }
 
@@ -719,7 +719,8 @@ final class WorkspaceSettingsPage extends FrameLayout {
         add(section, 0, 8);
     }
 
-    private void chooseTheme(int current) {
+    private void chooseTheme() {
+        int current=WorkspaceSettingsStore.read(activity).themeMode;
         java.util.List<String> labels=new java.util.ArrayList<>();
         for(int mode=WorkspaceOptions.THEME_SYSTEM;mode<=WorkspaceOptions.THEME_DARK;mode++)
             labels.add(WorkspaceOptions.themeLabel(mode));

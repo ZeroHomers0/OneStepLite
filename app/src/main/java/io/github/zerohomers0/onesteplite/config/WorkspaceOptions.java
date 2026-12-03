@@ -16,7 +16,7 @@ final class WorkspaceOptions {
 
     final int swapMode, entryGesture, landscapeVideo, themeMode;
     final boolean keepOnLock, scrollSideTasks, showLunar, showTime, showDate, hideSideRecents;
-    final boolean parkMainOnLaunch, deleteSharedImages, followTopBarSide, dragShareEnabled;
+    final boolean parkMainOnLaunch, followTopBarSide, dragShareEnabled;
     final boolean fullWidthKeyboard, fullWidthSystemBars;
 
     // The first argument is retained for existing internal geometry callers;
@@ -35,38 +35,35 @@ final class WorkspaceOptions {
         this(legacy, swap, entry, keep, scroll, lunar, video, hide, false);
     }
     WorkspaceOptions(int legacy, int swap, int entry, boolean keep, boolean scroll, boolean lunar, int video, boolean hide, boolean park) {
-        this(legacy, swap, entry, keep, scroll, lunar, video, hide, park, false);
-    }
-    WorkspaceOptions(int legacy, int swap, int entry, boolean keep, boolean scroll, boolean lunar, int video, boolean hide, boolean park, boolean delete) {
-        this(legacy, swap, entry, keep, scroll, lunar, video, hide, park, delete, THEME_SYSTEM);
+        this(legacy, swap, entry, keep, scroll, lunar, video, hide, park, THEME_SYSTEM);
     }
     WorkspaceOptions(int legacy, int swap, int entry, boolean keep, boolean scroll, boolean lunar, int video,
-            boolean hide, boolean park, boolean delete, int theme) {
-        this(legacy, swap, entry, keep, scroll, lunar, video, hide, park, delete, theme, true);
+            boolean hide, boolean park, int theme) {
+        this(legacy, swap, entry, keep, scroll, lunar, video, hide, park, theme, true);
     }
     WorkspaceOptions(int legacy, int swap, int entry, boolean keep, boolean scroll, boolean lunar, int video,
-            boolean hide, boolean park, boolean delete, int theme, boolean follow) {
-        this(legacy, swap, entry, keep, scroll, lunar, video, hide, park, delete, theme, follow, true);
+            boolean hide, boolean park, int theme, boolean follow) {
+        this(legacy, swap, entry, keep, scroll, lunar, video, hide, park, theme, follow, true);
     }
     WorkspaceOptions(int legacy, int swap, int entry, boolean keep, boolean scroll, boolean lunar, int video,
-            boolean hide, boolean park, boolean delete, int theme, boolean follow, boolean dragShare) {
-        this(legacy, swap, entry, keep, scroll, lunar, video, hide, park, delete, theme, follow, dragShare, true, true);
+            boolean hide, boolean park, int theme, boolean follow, boolean dragShare) {
+        this(legacy, swap, entry, keep, scroll, lunar, video, hide, park, theme, follow, dragShare, true, true);
     }
     WorkspaceOptions(int legacy, int swap, int entry, boolean keep, boolean scroll, boolean lunar, int video,
-            boolean hide, boolean park, boolean delete, int theme, boolean follow, boolean dragShare,
+            boolean hide, boolean park, int theme, boolean follow, boolean dragShare,
             boolean showTime, boolean showDate) {
-        this(legacy, swap, entry, keep, scroll, lunar, video, hide, park, delete, theme, follow, dragShare,
+        this(legacy, swap, entry, keep, scroll, lunar, video, hide, park, theme, follow, dragShare,
                 showTime, showDate, false);
     }
     WorkspaceOptions(int legacy, int swap, int entry, boolean keep, boolean scroll, boolean lunar, int video,
-            boolean hide, boolean park, boolean delete, int theme, boolean follow, boolean dragShare,
+            boolean hide, boolean park, int theme, boolean follow, boolean dragShare,
             boolean showTime, boolean showDate, boolean fullWidthKeyboard) {
-        this(legacy,swap,entry,keep,scroll,lunar,video,hide,park,delete,theme,follow,dragShare,
+        this(legacy,swap,entry,keep,scroll,lunar,video,hide,park,theme,follow,dragShare,
                 showTime,showDate,fullWidthKeyboard,false);
     }
 
     WorkspaceOptions(int legacy,int swap,int entry,boolean keep,boolean scroll,boolean lunar,int video,
-            boolean hide,boolean park,boolean delete,int theme,boolean follow,boolean dragShare,
+            boolean hide,boolean park,int theme,boolean follow,boolean dragShare,
             boolean showTime,boolean showDate,boolean fullWidthKeyboard,boolean fullWidthSystemBars) {
         this.fullWidthSystemBars=fullWidthSystemBars;
         this.fullWidthKeyboard = fullWidthKeyboard;
@@ -82,89 +79,83 @@ final class WorkspaceOptions {
         this.showTime = showTime;
         this.showDate = showDate;
         parkMainOnLaunch = park;
-        deleteSharedImages = delete;
         landscapeVideo = video == VIDEO_FULLSCREEN ? VIDEO_FULLSCREEN : VIDEO_TURNED;
     }
 
     WorkspaceOptions withSwapMode(int mode) {
         return new WorkspaceOptions(0, mode, entryGesture, keepOnLock, scrollSideTasks, showLunar,
-                landscapeVideo, hideSideRecents, parkMainOnLaunch, deleteSharedImages, themeMode,
+                landscapeVideo, hideSideRecents, parkMainOnLaunch, themeMode,
                 followTopBarSide, dragShareEnabled, showTime, showDate, fullWidthKeyboard, fullWidthSystemBars);
     }
     WorkspaceOptions withEntryGesture(int mode) {
         return new WorkspaceOptions(0, swapMode, mode, keepOnLock, scrollSideTasks, showLunar,
-                landscapeVideo, hideSideRecents, parkMainOnLaunch, deleteSharedImages, themeMode,
+                landscapeVideo, hideSideRecents, parkMainOnLaunch, themeMode,
                 followTopBarSide, dragShareEnabled, showTime, showDate, fullWidthKeyboard, fullWidthSystemBars);
     }
     WorkspaceOptions withKeepOnLock(boolean keep) {
         return new WorkspaceOptions(0, swapMode, entryGesture, keep, scrollSideTasks, showLunar,
-                landscapeVideo, hideSideRecents, parkMainOnLaunch, deleteSharedImages, themeMode,
+                landscapeVideo, hideSideRecents, parkMainOnLaunch, themeMode,
                 followTopBarSide, dragShareEnabled, showTime, showDate, fullWidthKeyboard, fullWidthSystemBars);
     }
     WorkspaceOptions withScrollSideTasks(boolean scroll) {
         return new WorkspaceOptions(0, swapMode, entryGesture, keepOnLock, scroll, showLunar,
-                landscapeVideo, hideSideRecents, parkMainOnLaunch, deleteSharedImages, themeMode,
+                landscapeVideo, hideSideRecents, parkMainOnLaunch, themeMode,
                 followTopBarSide, dragShareEnabled, showTime, showDate, fullWidthKeyboard, fullWidthSystemBars);
     }
     WorkspaceOptions withShowLunar(boolean lunar) {
         return new WorkspaceOptions(0, swapMode, entryGesture, keepOnLock, scrollSideTasks, lunar,
-                landscapeVideo, hideSideRecents, parkMainOnLaunch, deleteSharedImages, themeMode,
+                landscapeVideo, hideSideRecents, parkMainOnLaunch, themeMode,
                 followTopBarSide, dragShareEnabled, showTime, showDate, fullWidthKeyboard, fullWidthSystemBars);
     }
     WorkspaceOptions withShowTime(boolean show) {
         return new WorkspaceOptions(0, swapMode, entryGesture, keepOnLock, scrollSideTasks, showLunar,
-                landscapeVideo, hideSideRecents, parkMainOnLaunch, deleteSharedImages, themeMode,
+                landscapeVideo, hideSideRecents, parkMainOnLaunch, themeMode,
                 followTopBarSide, dragShareEnabled, show, showDate, fullWidthKeyboard, fullWidthSystemBars);
     }
     WorkspaceOptions withShowDate(boolean show) {
         return new WorkspaceOptions(0, swapMode, entryGesture, keepOnLock, scrollSideTasks, showLunar,
-                landscapeVideo, hideSideRecents, parkMainOnLaunch, deleteSharedImages, themeMode,
+                landscapeVideo, hideSideRecents, parkMainOnLaunch, themeMode,
                 followTopBarSide, dragShareEnabled, showTime, show, fullWidthKeyboard, fullWidthSystemBars);
     }
     WorkspaceOptions withLandscapeVideo(int video) {
         return new WorkspaceOptions(0, swapMode, entryGesture, keepOnLock, scrollSideTasks, showLunar,
-                video, hideSideRecents, parkMainOnLaunch, deleteSharedImages, themeMode,
+                video, hideSideRecents, parkMainOnLaunch, themeMode,
                 followTopBarSide, dragShareEnabled, showTime, showDate, fullWidthKeyboard, fullWidthSystemBars);
     }
     WorkspaceOptions withHideSideRecents(boolean hide) {
         return new WorkspaceOptions(0, swapMode, entryGesture, keepOnLock, scrollSideTasks, showLunar,
-                landscapeVideo, hide, parkMainOnLaunch, deleteSharedImages, themeMode,
+                landscapeVideo, hide, parkMainOnLaunch, themeMode,
                 followTopBarSide, dragShareEnabled, showTime, showDate, fullWidthKeyboard, fullWidthSystemBars);
     }
     WorkspaceOptions withParkMainOnLaunch(boolean allow) {
         return new WorkspaceOptions(0, swapMode, entryGesture, keepOnLock, scrollSideTasks, showLunar,
-                landscapeVideo, hideSideRecents, allow, deleteSharedImages, themeMode,
-                followTopBarSide, dragShareEnabled, showTime, showDate, fullWidthKeyboard, fullWidthSystemBars);
-    }
-    WorkspaceOptions withDeleteSharedImages(boolean delete) {
-        return new WorkspaceOptions(0, swapMode, entryGesture, keepOnLock, scrollSideTasks, showLunar,
-                landscapeVideo, hideSideRecents, parkMainOnLaunch, delete, themeMode,
+                landscapeVideo, hideSideRecents, allow, themeMode,
                 followTopBarSide, dragShareEnabled, showTime, showDate, fullWidthKeyboard, fullWidthSystemBars);
     }
     WorkspaceOptions withThemeMode(int theme) {
         return new WorkspaceOptions(0, swapMode, entryGesture, keepOnLock, scrollSideTasks, showLunar,
-                landscapeVideo, hideSideRecents, parkMainOnLaunch, deleteSharedImages, theme,
+                landscapeVideo, hideSideRecents, parkMainOnLaunch, theme,
                 followTopBarSide, dragShareEnabled, showTime, showDate, fullWidthKeyboard, fullWidthSystemBars);
     }
     WorkspaceOptions withFollowTopBarSide(boolean follow) {
         return new WorkspaceOptions(0, swapMode, entryGesture, keepOnLock, scrollSideTasks, showLunar,
-                landscapeVideo, hideSideRecents, parkMainOnLaunch, deleteSharedImages, themeMode,
+                landscapeVideo, hideSideRecents, parkMainOnLaunch, themeMode,
                 follow, dragShareEnabled, showTime, showDate, fullWidthKeyboard, fullWidthSystemBars);
     }
     WorkspaceOptions withDragShareEnabled(boolean enabled) {
         return new WorkspaceOptions(0, swapMode, entryGesture, keepOnLock, scrollSideTasks, showLunar,
-                landscapeVideo, hideSideRecents, parkMainOnLaunch, deleteSharedImages, themeMode,
+                landscapeVideo, hideSideRecents, parkMainOnLaunch, themeMode,
                 followTopBarSide, enabled, showTime, showDate, fullWidthKeyboard, fullWidthSystemBars);
     }
     WorkspaceOptions withFullWidthKeyboard(boolean enabled) {
         return new WorkspaceOptions(0, swapMode, entryGesture, keepOnLock, scrollSideTasks, showLunar,
-                landscapeVideo, hideSideRecents, parkMainOnLaunch, deleteSharedImages, themeMode,
+                landscapeVideo, hideSideRecents, parkMainOnLaunch, themeMode,
                 followTopBarSide, dragShareEnabled, showTime, showDate, enabled, fullWidthSystemBars);
     }
 
     WorkspaceOptions withFullWidthSystemBars(boolean enabled) {
         return new WorkspaceOptions(0,swapMode,entryGesture,keepOnLock,scrollSideTasks,showLunar,
-                landscapeVideo,hideSideRecents,parkMainOnLaunch,deleteSharedImages,themeMode,
+                landscapeVideo,hideSideRecents,parkMainOnLaunch,themeMode,
                 followTopBarSide,dragShareEnabled,showTime,showDate,fullWidthKeyboard,enabled);
     }
 

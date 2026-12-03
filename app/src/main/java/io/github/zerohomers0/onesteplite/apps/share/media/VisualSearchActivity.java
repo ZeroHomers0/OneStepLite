@@ -39,6 +39,8 @@ public final class VisualSearchActivity extends Activity {
             ByteArrayOutputStream bytes=new ByteArrayOutputStream();
             if(!bitmap.compress(Bitmap.CompressFormat.JPEG,90,bytes))throw new IllegalStateException("JPEG encoding failed");
             String ready=VisualSearchForm.create(android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP),bitmap.getWidth(),bitmap.getHeight());
+            // The page and retries use the encoded form. They no longer read the input URI.
+            ContentInboxProvider.releaseReadDragCopy(this,image);
             runOnUiThread(()->{if(!closed.get() && !isFinishing()){form=ready;submit();}});
         }catch(Exception unavailable){runOnUiThread(()->{if(!closed.get()){
             android.widget.Toast.makeText(this,"无法准备图片，请返回重试",android.widget.Toast.LENGTH_LONG).show();finish();

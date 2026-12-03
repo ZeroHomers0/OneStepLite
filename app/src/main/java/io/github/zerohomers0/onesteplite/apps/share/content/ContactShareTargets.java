@@ -11,6 +11,29 @@ import java.util.List;
 final class ContactShareTargets {
     private ContactShareTargets(){}
 
+    static List<ShareTarget> unavailableInEditor(Context context,Iterable<ShareTarget> available) {
+        var matched=new java.util.HashSet<String>();
+        for(ShareTarget target:available) {
+            if(!DesktopContactShortcuts.PACKAGE.equals(target.component.getPackageName()))continue;
+            String id=ShareRoutes.shortcutId(target.component);
+            if(id!=null)matched.add(DesktopContactShortcuts.key(id));
+        }
+        var missing=QuickAppOrder.decode(ShortcutSettingsClient.read(context,ShortcutSettingsClient.CONTACTS))
+                .stream().filter(DesktopContactShortcuts::isWechatKey).filter(key->!matched.contains(key))
+                .limit(SettingsProtocol.MAX_CONTACT_SHORTCUTS).toList();
+        if(missing.isEmpty())return List.of();
+        var stored=DesktopContactShortcuts.read(context,missing);
+        if(stored==null)return List.of();
+        var rows=new ArrayList<ShareTarget>();
+        for(var entry:stored) {
+            var component=new android.content.ComponentName(DesktopContactShortcuts.PACKAGE,"");
+            rows.add(new ShareTarget(component,entry.label(),
+                    DesktopContactShortcuts.contactIcon(context,entry.icon(),null,entry.label()),false,
+                    "微信未提供此联系人的拖曳分享入口","unavailable-wechat-contact:"+entry.key()));
+        }
+        return rows;
+    }
+
     static List<ShareTarget> load(Context context,ClipDescription content,int count) {
         try {
             List<String> selected=QuickAppOrder.decode(ShortcutSettingsClient.read(context,ShortcutSettingsClient.CONTACTS))

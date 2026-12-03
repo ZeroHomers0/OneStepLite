@@ -30,13 +30,15 @@ final class ShortcutSettingsContent extends LinearLayout {
     private QuickAppOrder.Mode mode;
     private final List<ShareTarget> rows;
     private final TextView count;
-    private final TextView help,previewHeading,modeLabel;
+    private final TextView help,modeLabel;
     private final View modeRow;
     private Dialog modeDialog;
-    private final PinnedAppEditor pinned,automatic;
+    private final PinnedAppEditor pinned;
     private final Runnable persist;
     private final int primary,secondary,surface,dividerColor;
     private final BaseAdapter adapter;
+    private int category;
+    private String query="";
 
     ShortcutSettingsContent(Context context,List<ShareTarget> targets,QuickAppOrder.Configuration configuration,
             boolean applications,Runnable persist,WorkspaceSettingsPage settings) {
@@ -60,9 +62,10 @@ final class ShortcutSettingsContent extends LinearLayout {
         java.util.Map<String,QuickApp> apps=new java.util.LinkedHashMap<>();
         for(ShareTarget target:targets)apps.put(target.key(),QuickApp.shortcut(target.label,target.component,target.icon));
         pinned=new PinnedAppEditor(context,apps,chosen,this::changed);addPreview(header,pinned);
-        previewHeading=heading("自动排序预览",16);header.addView(previewHeading);
-        automatic=new PinnedAppEditor(context,apps,preview,()->{},false);
-        automatic.setEmptyLabel("暂无可用项");addPreview(header,automatic);
+        pinned.setAutomatic(preview);
+        List<String> categories=applications?List.of("全部","普通应用","已导入快捷方式"):
+                List.of("全部","联系人","应用分享","内置操作");
+        header.addView(categoryBar(settings,categories));
         EditText search=addSearch(header,applications);
 
         ListView list=new ListView(context);list.setDivider(null);list.setVerticalScrollBarEnabled(false);
@@ -74,11 +77,42 @@ final class ShortcutSettingsContent extends LinearLayout {
             public void beforeTextChanged(CharSequence s,int start,int before,int after){}
             public void afterTextChanged(Editable s){}
             public void onTextChanged(CharSequence s,int start,int before,int count){
-                String query=s.toString().toLowerCase(java.util.Locale.ROOT);rows.clear();
-                for(ShareTarget target:targets)if(target.label.toLowerCase(java.util.Locale.ROOT).contains(query))rows.add(target);
-                adapter.notifyDataSetChanged();
+                query=s.toString().toLowerCase(java.util.Locale.ROOT);
+                filterRows(applications);
             }
         });
+    }
+
+    private View categoryBar(WorkspaceSettingsPage settings,List<String> categories) {
+        LinearLayout bar=new LinearLayout(getContext());bar.setOrientation(VERTICAL);
+        TextView value=text(categories.get(0),12,secondary);
+        settings.menuRow(bar,"筛选类型",value,()->{
+            if(modeDialog!=null && modeDialog.isShowing())return;
+            modeDialog=settings.showChoiceDialog("筛选类型",categories,category,index->{
+                category=index;
+                value.setText(categories.get(index));
+                filterRows(categories.size()==3);
+            });
+            modeDialog.setOnDismissListener(dialog->{if(modeDialog==dialog)modeDialog=null;});
+        });
+        bar.setBackground(card());
+        bar.setLayoutParams(new LayoutParams(-1,-2));
+        ((LayoutParams)bar.getLayoutParams()).topMargin=dp(12);
+        return bar;
+    }
+
+    private void filterRows(boolean applications) {
+        rows.clear();
+        for(ShareTarget target:targets) {
+            int type;
+            if(applications)type=target.key().startsWith("contact-shortcut:")?2:1;
+            else if(target.key().startsWith("unavailable-wechat-contact:")
+                    || target.component.getClassName().contains("#conversation:"))type=1;
+            else type=ContentProtocol.MODULE.equals(target.component.getPackageName())?3:2;
+            if((category==0 || type==category) && target.label.toLowerCase(java.util.Locale.ROOT).contains(query))
+                rows.add(target);
+        }
+        adapter.notifyDataSetChanged();
     }
 
     private void openModeDialog(WorkspaceSettingsPage settings) {
@@ -133,16 +167,13 @@ final class ShortcutSettingsContent extends LinearLayout {
         String current=MODE_LABELS.get(mode.ordinal());
         modeLabel.setText(current);
         modeRow.setContentDescription("排序方式，"+current);
-        boolean editable=mode!=QuickAppOrder.Mode.AUTOMATIC;
-        boolean auto=mode!=QuickAppOrder.Mode.MANUAL;
-        count.setVisibility(editable?VISIBLE:GONE);pinned.setVisibility(editable?VISIBLE:GONE);
-        previewHeading.setVisibility(auto?VISIBLE:GONE);automatic.setVisibility(auto?VISIBLE:GONE);
         help.setText(switch(mode){
             case MANUAL->"勾选要显示的项目，长按图标调整顺序";
             case AUTOMATIC->"按近期使用情况显示，最多 20 项";
             case PINNED->"长按调整置顶顺序，其余项目按常用补足，合计最多 20 项";
         });
-        pinned.setEmptyLabel(mode==QuickAppOrder.Mode.PINNED?"从下方列表选择置顶项":"从下方列表选择要显示的项目");
+        pinned.setEmptyLabel(mode==QuickAppOrder.Mode.AUTOMATIC?"暂无可用项":
+                mode==QuickAppOrder.Mode.PINNED?"从下方列表选择置顶项":"从下方列表选择要显示的项目");
         refreshOrder();
     }
 
@@ -177,8 +208,8 @@ final class ShortcutSettingsContent extends LinearLayout {
     }
 
     private View row(ShareTarget target){
-        LinearLayout row=new LinearLayout(getContext());row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(20),dp(12),dp(20),dp(12));
-        row.setMinimumHeight(dp(72));ImageView icon=new ImageView(getContext());icon.setImageDrawable(target.icon);
+        LinearLayout row=new LinearLayout(getContext());row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(20),dp(8),dp(20),dp(8));
+        row.setMinimumHeight(dp(60));ImageView icon=new ImageView(getContext());icon.setImageDrawable(target.icon);
         row.addView(icon,new LayoutParams(dp(36),dp(36)));LinearLayout labels=new LinearLayout(getContext());labels.setOrientation(VERTICAL);
         TextView name=text(target.label,16,primary);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);labels.addView(name);
         if(!target.unavailableReason.isEmpty()){TextView detail=text(target.unavailableReason,12,secondary);detail.setMaxLines(2);
@@ -212,19 +243,19 @@ final class ShortcutSettingsContent extends LinearLayout {
     }
     private void changed(){refreshOrder();persist.run();}
     private void refreshOrder() {
-        updateCount();pinned.refresh();
+        preview.clear();
         if(mode!=QuickAppOrder.Mode.MANUAL){
-            preview.clear();
             for(ShareTarget target:targets) {
                 if(preview.size()+chosen.size()>=QuickAppOrder.MAX_VISIBLE)break;
                 if(target.enabled && !chosen.contains(target.key()))preview.add(target.key());
             }
-            automatic.refresh();
         }
+        updateCount();pinned.refresh();
         adapter.notifyDataSetChanged();
     }
     @android.annotation.SuppressLint("SetTextI18n") // Workspace settings use the project's Chinese-only copy.
-    private void updateCount(){count.setText((mode==QuickAppOrder.Mode.PINNED?"已置顶 · ":"已显示 · ")+chosen.size());}
+    private void updateCount(){count.setText("显示预览 · "+(chosen.size()+preview.size())
+            +(mode==QuickAppOrder.Mode.PINNED?"（置顶 "+chosen.size()+" 项）":""));}
     private TextView text(String value,int size,int color){TextView view=new TextView(getContext());view.setText(value);view.setTextSize(size);
         view.setTextColor(color);view.setIncludeFontPadding(false);return view;}
     private GradientDrawable card(){GradientDrawable shape=new GradientDrawable();shape.setColor(surface);shape.setCornerRadius(dp(16));return shape;}

@@ -65,6 +65,7 @@ final class ShareTargetCatalog {
                 contacts.putIfAbsent(contact.key(),contact);
         targets.removeIf(target->contacts.containsKey(target.key()));
         targets.addAll(contacts.values());
+        targets.addAll(ContactShareTargets.unavailableInEditor(context,contacts.values()));
         rank(context,targets);
         LinkedHashSet<String> configured=new LinkedHashSet<>(order.manual());
         configured.addAll(order.pinned());

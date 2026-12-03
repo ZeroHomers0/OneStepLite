@@ -8,7 +8,6 @@ apps -> policy
 apps -> workspace
 apps/share/content -> apps
 apps/share/content -> apps/share/drag
-apps/share/content -> config
 apps/share/content -> contract
 apps/share/content -> core
 apps/share/content -> framework/platform

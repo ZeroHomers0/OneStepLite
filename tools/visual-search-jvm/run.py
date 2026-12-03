@@ -4,6 +4,13 @@ import os,subprocess,sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from source_paths import package_dir
 src=package_dir(Path(__file__).resolve().parents[2]);out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
+activity=(src/'VisualSearchActivity.java').read_text(encoding='utf-8')
+prepared=activity.index('String ready=VisualSearchForm.create(')
+released=activity.index('ContentInboxProvider.releaseReadDragCopy(this,image);',prepared)
+assert prepared < released < activity.index('form=ready;submit();',released)
+provider=(src/'ContentInboxProvider.java').read_text(encoding='utf-8')
+cleanup=provider.index('static void releaseReadDragCopy(')
+assert provider.index('if(!DragCacheStore.isDragUri(uri))return;',cleanup) < provider.index('DragCacheStore.discard(',cleanup)
 body=r'''package io.github.zerohomers0.onesteplite;
 public class VisualSearchRegression{
 static int checks;static void check(boolean ok,String why){checks++;if(!ok)throw new AssertionError(why);}
