@@ -506,7 +506,10 @@ final class ShareWorkspace extends FrameLayout {
         if(!DesktopContactShortcuts.validWechatText(text))return false;
         try {
             dropped=DesktopContactShortcuts.launch(getContext(),shortcut,text.toString());
-            if(dropped)return true;
+            if(dropped){
+                message("已打开微信，文字已复制，可在对话中粘贴");
+                return true;
+            }
         }catch(RuntimeException unavailable){ /* Keep the source when the shortcut cannot launch. */ }
         message("无法把文字交给此微信联系人");
         return false;

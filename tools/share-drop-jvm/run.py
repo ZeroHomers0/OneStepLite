@@ -87,7 +87,7 @@ __WECHAT_TEXT__
   Replay wechat=new Replay();DragEvent text=new DragEvent(DragEvent.ACTION_DROP);
   text.data=new ClipData("first","second");
   check(wechat.dropWechatText(text,"contact")&&"contact:first".equals(DesktopContactShortcuts.delivered)
-      &&wechat.lastMessage==null,"successful WeChat DROP delivers the first text item silently");
+      &&wechat.lastMessage!=null,"WeChat DROP explains that the first text item is ready to paste");
   DesktopContactShortcuts.available=false;
   check(!wechat.dropWechatText(text,"contact")&&wechat.lastMessage!=null,"WeChat launch failure shows feedback");
   text.description.mime="image/jpeg";DesktopContactShortcuts.delivered=null;

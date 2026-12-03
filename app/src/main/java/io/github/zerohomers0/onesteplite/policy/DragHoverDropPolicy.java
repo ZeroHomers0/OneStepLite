@@ -15,4 +15,8 @@ final class DragHoverDropPolicy {
     static boolean deferUntilReady(boolean promotionActive) {
         return promotionActive;
     }
+
+    static boolean sameTask(int expectedId, Object expectedToken, int actualId, Object actualToken) {
+        return expectedId == actualId && expectedToken != null && expectedToken.equals(actualToken);
+    }
 }

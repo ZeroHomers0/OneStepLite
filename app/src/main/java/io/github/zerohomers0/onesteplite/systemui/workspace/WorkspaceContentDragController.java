@@ -1,5 +1,12 @@
 package io.github.zerohomers0.onesteplite;
 
+import android.content.ClipDescription;
+import android.content.Context;
+import android.graphics.PixelFormat;
+import android.view.DragEvent;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
 
 /** Routes content drags to live workspace tasks and owns the hover target. */
 final class WorkspaceContentDragController {
@@ -16,6 +23,10 @@ final class WorkspaceContentDragController {
     private long dragHoverDropScene;
     private int dragHoverDropUser;
     private int[] dragHoverDropTarget;
+    private LiveTask dragHoverDropTask;
+    private boolean wechatImageDrag;
+    private View promotedDropReceiver;
+    private final Runnable dropReceiverExpiry=this::closePromotedDropReceiver;
 
     WorkspaceContentDragController(WorkspacePorts.ScenePort scenes,WorkspacePorts.SlotPort slots,
             WorkspacePorts.FramePort frames,WorkspacePorts.PresentationPort presentation,WorkspacePorts.TopPort top,
@@ -33,7 +44,9 @@ final class WorkspaceContentDragController {
     }
 
     private void clearDragHoverDrop() {
+        closePromotedDropReceiver();
         dragHoverDropPackage=null;dragHoverDropSource=null;dragHoverDropTarget=null;
+        dragHoverDropTask=null;
         dragHoverDropScene=0L;dragHoverDropUser=-1;
     }
 
@@ -74,11 +87,89 @@ final class WorkspaceContentDragController {
         int[] target=dragHoverTargetBounds(main!=null);
         String source=main==null?null:main.pkg;
         contentDropHighlight.close();
-        if(WorkspaceMainLaunchController.promoteForNotification(pkg,slots.slotRegistry().currentUserId(),()->{})){
+        LiveTask targetTask=new LiveTask(contentDropSlot);
+        if(WorkspaceMainLaunchController.promoteForNotification(pkg,slots.slotRegistry().currentUserId(),
+                ()->settlePromotedDropReceiver(targetTask))){
             tasks.promotion().dragHover=true;
             dragHoverDropPackage=pkg;dragHoverDropSource=source;
             dragHoverDropScene=scenes.sceneEpoch();dragHoverDropUser=slots.slotRegistry().currentUserId();dragHoverDropTarget=target;
+            dragHoverDropTask=targetTask;
+            if(wechatImageDrag)openPromotedDropReceiver(target);
         }
+    }
+
+    private void settlePromotedDropReceiver(LiveTask target) {
+        if(dragHoverDropTask!=target || !dragHoverDropCurrent() || !wechatImageDrag
+                || frames.layout()==null)return;
+        if(!promotedTaskIsMain()){
+            clearDragHoverDrop();
+            return;
+        }
+        int[] actual=frames.layout().mainBounds();
+        if(!java.util.Arrays.equals(dragHoverDropTarget,actual)){
+            dragHoverDropTarget=actual;
+            openPromotedDropReceiver(actual);
+        }
+    }
+
+    private boolean promotedTaskIsMain() {
+        LiveTask target=dragHoverDropTask;
+        if(target==null)return false;
+        try {
+            LiveTask main=slots.slotRegistry().findMainTask();
+            return main!=null && DragHoverDropPolicy.sameTask(target.id,target.token,main.id,main.token);
+        }catch(Exception unavailable){return false;}
+    }
+
+    @android.annotation.SuppressLint("RtlHardcoded") // The target rectangle uses physical coordinates.
+    private void openPromotedDropReceiver(int[] rect) {
+        View root=presentation.root();
+        if(root==null || root.getDisplay()==null || rect==null)return;
+        closePromotedDropReceiver();
+        try {
+            Context context=root.getContext().createDisplayContext(root.getDisplay())
+                    .createWindowContext(WindowTypes.SYSTEM_UI_DIALOG,null);
+            View receiver=new View(context);
+            receiver.setOnDragListener((view,event)->{
+                if(view!=promotedDropReceiver)return false;
+                if(event.getAction()==DragEvent.ACTION_DRAG_ENDED){
+                    closePromotedDropReceiver();
+                    return true;
+                }
+                if(event.getAction()==DragEvent.ACTION_DROP && tasks.promotion()==null && !promotedTaskIsMain())
+                    return false;
+                return onTransitionDrop(view,event);
+            });
+            receiver.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            int[] origin=new int[2];root.getLocationOnScreen(origin);
+            WindowManager.LayoutParams attrs=new WindowManager.LayoutParams(rect[2]-rect[0],rect[3]-rect[1],
+                    WindowTypes.SYSTEM_UI_DIALOG,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    |WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            attrs.gravity=Gravity.TOP|Gravity.LEFT;attrs.x=rect[0]+origin[0];attrs.y=rect[1]+origin[1];
+            attrs.setFitInsetsTypes(0);
+            attrs.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            attrs.setTitle(WindowIdentity.SHARE_RECEIVER_TITLE);
+            HostWindowPolicy.configure(attrs);
+            context.getSystemService(WindowManager.class).addView(receiver,attrs);
+            promotedDropReceiver=receiver;
+            root.postDelayed(dropReceiverExpiry,60_000L);
+        }catch(RuntimeException unavailable){WorkspaceHost.log("promoted drop receiver unavailable: "+unavailable);}
+    }
+
+    private void closePromotedDropReceiver() {
+        View root=presentation.root();
+        if(root!=null)root.removeCallbacks(dropReceiverExpiry);
+        View receiver=promotedDropReceiver;promotedDropReceiver=null;
+        if(receiver!=null)try{
+            receiver.getContext().getSystemService(WindowManager.class).removeViewImmediate(receiver);
+        }catch(RuntimeException unavailable){WorkspaceHost.log("promoted drop receiver release: "+unavailable);}
+    }
+
+    private static boolean liftedWechatImage(ClipDescription clip) {
+        return clip!=null && clip.hasMimeType("image/*") && ContentDragShadow.offset(clip)>0
+                && clip.getExtras()!=null && DesktopContactShortcuts.PACKAGE.equals(
+                        clip.getExtras().getString("onesteplite_source_package"));
     }
 
     boolean onWindowContentDrag(android.view.DragEvent event) {
@@ -88,7 +179,7 @@ final class WorkspaceContentDragController {
                 || action==android.view.DragEvent.ACTION_DRAG_EXITED) {
             setContentDropSlot(null);contentDropIdentity=null;contentDropHighlight.close();presentation.sideInteraction().showQuickDrop(presentation.root(),null);
             boolean accepted=top.topBar()!=null && top.topBar().onWindowContentDrag(event,null);
-            if(action==android.view.DragEvent.ACTION_DRAG_ENDED)clearDragHoverDrop();
+            if(action==android.view.DragEvent.ACTION_DRAG_ENDED){wechatImageDrag=false;clearDragHoverDrop();}
             return accepted;
         }
         boolean hoverDrop=dragHoverDropCurrent();
@@ -103,6 +194,7 @@ final class WorkspaceContentDragController {
             return false;
         }
         if(action==android.view.DragEvent.ACTION_DRAG_STARTED){
+            wechatImageDrag=liftedWechatImage(event.getClipDescription());
             if(!hoverDrop)clearDragHoverDrop();
             setContentDropSlot(null);contentDropIdentity=null;contentDropHighlight.close();
             if(tasks.promotion()!=null)return true;
@@ -145,6 +237,8 @@ final class WorkspaceContentDragController {
         return top.topBar().onWindowContentDrag(event,target);
     }
     void clearHighlight() {
+        wechatImageDrag=false;
+        clearDragHoverDrop();
         setContentDropSlot(null);
         contentDropIdentity = null;
         contentDropHighlight.close();

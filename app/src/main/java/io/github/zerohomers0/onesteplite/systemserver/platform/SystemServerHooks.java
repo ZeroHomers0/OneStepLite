@@ -480,14 +480,11 @@ final class SystemServerHooks {
                         boolean changed=sPassBlurCoordinates.updatePanel(p.thisObject,panel,departing);
                         if(!changed && (!restore || !physical || sPassBlurCoordinates.panel(p.thisObject)!=null))
                             return;
-                        if(changed && physical && sPassBlurCoordinates.panel(p.thisObject)==null){
-                            // Publish again on the next display frame, after the panel's final transaction.
-                            sPassBlurCoordinates.queuePanelRestore(p.thisObject);
-                            XposedHelpers.callMethod(p.thisObject,"scheduleAnimation");
-                        }
-                        sPassBlurCoordinates.stage(p.thisObject,
-                                XposedHelpers.callMethod(p.thisObject,"getPendingTransaction"),
+                        Object transaction=XposedHelpers.callMethod(p.thisObject,"getPendingTransaction");
+                        boolean staged=sPassBlurCoordinates.stage(p.thisObject,transaction,
                                 sZoomed?sZoomScale:1f,sZoomed?sZoomOffsetX:0f,sZoomed?sZoomOffset:0f,physical);
+                        if(staged && changed && physical && sPassBlurCoordinates.panel(p.thisObject)==null)
+                            schedulePanelSamplingRestore(sZoomTarget,transaction);
                     }catch(Throwable unavailable){log("HyperOS 4 panel sampling unavailable: "+unavailable);}
                 }
 
@@ -507,6 +504,22 @@ final class SystemServerHooks {
                 }
             });
         }
+    }
+
+    private static void schedulePanelSamplingRestore(ZoomTarget target, Object transaction) {
+        Runnable schedule=()->{
+            synchronized(target.globalLock){
+                if(!ownsPanelSampling(target.display) || sZoomTarget!=target || !sZoomed
+                        || !InputWindowMagnificationHooks.fullWidthSystemBars()
+                        || sPassBlurCoordinates.panel(target.display)!=null)return;
+                sPassBlurCoordinates.queuePanelRestore(target.display);
+                XposedHelpers.callMethod(target.display,"scheduleAnimation");
+            }
+        };
+        // A second traversal can be merged into the first pending frame. Wait for the
+        // compositor to commit before scheduling a separate publication.
+        if(!TransactionCompat.addCommittedListener(transaction,target.handler::post,schedule))
+            target.handler.post(schedule);
     }
 
     private void installMainSystemUiRotation(ClassLoader cl) {

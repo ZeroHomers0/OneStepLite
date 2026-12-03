@@ -314,12 +314,9 @@ final class WorkspaceSettingsPage extends FrameLayout {
                 }
                 var labels=entries.stream().map(DesktopContactShortcuts.Entry::label).toList();
                 showChoiceDialog("选择桌面快捷方式",labels,-1,index->{
-                    String key=entries.get(index).key();
-                    if(DesktopContactShortcuts.isWechatKey(key))
-                        showChoiceDialog("快捷方式用途",java.util.List.of("联系人","应用快捷方式"),-1,
-                                type->addDesktopShortcut(type==0?SettingsProtocol.KEY_KIND_CONTACT_SHORTCUTS
-                                        :SettingsProtocol.KEY_KIND_MINI_PROGRAMS,key));
-                    else addDesktopShortcut(SettingsProtocol.KEY_KIND_MINI_PROGRAMS,key);
+                    var entry=entries.get(index);
+                    addDesktopShortcut(entry.wechatContact()?SettingsProtocol.KEY_KIND_CONTACT_SHORTCUTS
+                            :SettingsProtocol.KEY_KIND_MINI_PROGRAMS,entry.key());
                 });
             });
         });
@@ -372,7 +369,6 @@ final class WorkspaceSettingsPage extends FrameLayout {
         pendingWechatImport=null;
         if(desktop!=null){
             pendingWechatImport=new Bundle();
-            pendingWechatImport.putString("kind",kind);
             pendingWechatImport.putLong("deadline",android.os.SystemClock.elapsedRealtime()+SettingsProtocol.CONTACT_IMPORT_TIMEOUT_MS);
             pendingWechatImport.putStringArrayList("keys",new java.util.ArrayList<>(
                     desktop.stream().map(DesktopContactShortcuts.Entry::key).toList()));
@@ -395,12 +391,12 @@ final class WorkspaceSettingsPage extends FrameLayout {
             var desktop=DesktopContactShortcuts.readWechatDesktop(activity);
             var previous=pending.getStringArrayList("keys");
             if(desktop==null || previous==null)return;
-            var added=desktop.stream().map(DesktopContactShortcuts.Entry::key)
-                    .filter(DesktopContactShortcuts::isWechatKey).filter(key->!previous.contains(key)).limit(2).toList();
+            var added=desktop.stream().filter(entry->!previous.contains(entry.key())).limit(2).toList();
             if(added.size()!=1)return;
             activity.runOnUiThread(()->{
                 if(scroll==original && isAttachedToWindow() && !activity.isFinishing())
-                    addDesktopShortcut(pending.getString("kind"),added.get(0));
+                    addDesktopShortcut(added.get(0).wechatContact()?SettingsProtocol.KEY_KIND_CONTACT_SHORTCUTS
+                            :SettingsProtocol.KEY_KIND_MINI_PROGRAMS,added.get(0).key());
             });
         });
     }

@@ -19,6 +19,10 @@ public final class DragHoverDropPolicyTest {
         check(!DragHoverDropPolicy.keepPromotionDrag(false,true,true,true),"ordinary promotion never adopts a drag session");
         check(DragHoverDropPolicy.deferUntilReady(true),"active promotion delays launch");
         check(!DragHoverDropPolicy.deferUntilReady(false),"settled promotion launches now");
+        Object token=new Object();
+        check(DragHoverDropPolicy.sameTask(22,token,22,token),"confirmed main task keeps its drop");
+        check(!DragHoverDropPolicy.sameTask(22,token,22,new Object()),"reused task ID cannot receive the drop");
+        check(!DragHoverDropPolicy.sameTask(22,token,23,token),"a different main task cannot receive the drop");
         System.out.println("Drag hover drop policy checks="+checks+" passed");
     }
 }
