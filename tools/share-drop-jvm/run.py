@@ -43,6 +43,7 @@ public class ShareDropRegression {
   record Item(String value){CharSequence getText(){return value;}}
  }
  static final class DesktopContactShortcuts {
+  static boolean validWechatText(CharSequence text){return text!=null && text.length()>0 && text.length()<=32768;}
   static String delivered;
   static boolean available=true;
   static boolean launch(Object context,String key,String text){delivered=key+":"+text;return available;}
@@ -61,7 +62,7 @@ public class ShareDropRegression {
  static final class ContentDragMotion {static void managed(Object owner,ClipDescription description){}static void close(){}}
  static final class ShareTargetCatalog {record Matches(Set<String> packages){}static Matches queryMatches(Object c,ClipDescription d,int n){return new Matches(Set.of());}static List<ShareTarget> loadForDrag(Object c,ClipDescription d,int n,Matches matches){return List.of();}}
  static final class Replay extends View {
-  BooleanSupplier ready=()->true,covered=()->false;ShareRailOverlay overlay;boolean shareOnly,dragging,dropped,panelSource,imageDrag,hasPointer,deferNextDelivery,lastDeferred;Object transferClip;
+  BooleanSupplier ready=()->true,covered=()->false;ShareRailOverlay overlay;boolean shareOnly,dragging,dropped,panelSource,imageDrag,hasPointer,deferNextDelivery,lastDeferred;
   ComponentName hovered;Set<String> windowPackages;String sourcePackage;Consumer<String> hint=value->{};Portal portal=new Portal();Runnable expire=()->{};
   Panel panel=new Panel();static Handler handler=new Handler();static final Worker WORKER=new Worker();ShareDragCatchment catchment;int tipOffset,generation,user,drops,rejections;float dragHalfWidth;
   Runnable afterDrag=()->{},dragFinished=()->{};String lastMessage;AutoCloseableFixture windowHover=new AutoCloseableFixture();

@@ -59,8 +59,8 @@ static ShareWorkspace latest;static boolean accepts=true;static final java.util.
 void setMainOnRight(boolean right){mainRight=right;}
 void setDragFinished(Runnable finished){dragFinished=finished;}static void runDelayed(){var copy=new java.util.ArrayList<>(delayed);delayed.clear();for(Runnable r:copy)r.run();}
 void setWindowHover(java.util.function.Function<String,String> identity,java.util.function.Consumer<String> activate){}
-void setResultSink(java.util.function.BiConsumer<ShareDelivery.Status,android.content.ClipData> sink){}
-void onDeliveryResult(ShareDelivery.Status status,android.content.ClipData retained){}
+void setResultSink(java.util.function.Consumer<ShareDelivery.Status> sink){}
+void onDeliveryResult(ShareDelivery.Status status){}
 ShareWorkspace(android.content.Context c,android.view.View n,java.util.function.BooleanSupplier ready,
 java.util.function.BiConsumer<android.content.ComponentName,Runnable> dispatch,java.util.function.Consumer<String> hint,
 java.util.function.Supplier<android.graphics.Rect> bounds,boolean only){super(c);latest=this;if(!only)throw new AssertionError("share-only expected");}

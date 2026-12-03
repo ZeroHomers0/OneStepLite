@@ -89,21 +89,20 @@ public final class ContentImportActivity extends Activity {
             ShareDiagnostics.event(ShareDiagnostics.Stage.DELIVERY,ShareDiagnostics.Code.READY);
             runOnUiThread(()->{
                 if(isFinishing() || isDestroyed() || cancelled.get() || !ShareDelivery.active(receipt)){
-                    MediaStoreImageBridge.discardClipAsync(this,prepared);outcome(false,prepared);finish();return;
+                    MediaStoreImageBridge.discardClipAsync(this,prepared);outcome(false);finish();return;
                 }
                 try{startActivity(share);}
                 catch(RuntimeException unavailable){MediaStoreImageBridge.discardClipAsync(this,prepared);
-                    failure(ShareDelivery.Status.OPEN_FAILED,prepared,"无法打开接收应用");finish();return;}
+                    failure(ShareDelivery.Status.OPEN_FAILED,"无法打开接收应用");finish();return;}
                 recordShareLaunch(base);
                 try{CaptureInboxStore.shared(this,share);}catch(RuntimeException deferred){android.util.Log.w(Tags.PROBE,"shared image retention deferred",deferred);}
-                outcome(true,prepared);ShareDiagnostics.event(ShareDiagnostics.Stage.DELIVERY,ShareDiagnostics.Code.LAUNCHED);finish();
+                outcome(true);ShareDiagnostics.event(ShareDiagnostics.Stage.DELIVERY,ShareDiagnostics.Code.LAUNCHED);finish();
             });
         }catch(Exception unavailable){ShareDiagnostics.event(ShareDiagnostics.Stage.DELIVERY,ShareDiagnostics.Code.FAILED);
             MediaStoreImageBridge.discardClipAsync(this,owned);
             ShareDelivery.Status status=unavailable instanceof java.io.IOException || unavailable instanceof SecurityException
                     ?ShareDelivery.Status.READ_FAILED:ShareDelivery.Status.PREPARE_FAILED;
-            ClipData failed=owned;
-            runOnUiThread(()->{failure(status,failed,"无法准备分享内容");finish();});}
+            runOnUiThread(()->{failure(status,"无法准备分享内容");finish();});}
     }
 
     private void recordShareLaunch(Intent base) {
@@ -115,12 +114,12 @@ public final class ContentImportActivity extends Activity {
         String key=target.flattenToString();
         BackgroundExecutor.execute(()->ShortcutSettingsStore.recordShare(this,key));
     }
-    private void outcome(boolean success,ClipData clip) {
-        if(reported.compareAndSet(false,true))ShareDelivery.report(receipt,success,clip);
+    private void outcome(boolean success) {
+        if(reported.compareAndSet(false,true))ShareDelivery.report(receipt,success);
     }
 
-    private void failure(ShareDelivery.Status status,ClipData clip,String detail) {
-        if(reported.compareAndSet(false,true))ShareDelivery.report(receipt,status,clip);
+    private void failure(ShareDelivery.Status status,String detail) {
+        if(reported.compareAndSet(false,true))ShareDelivery.report(receipt,status);
         if(receipt==null)message(detail);
     }
 
@@ -219,7 +218,7 @@ public final class ContentImportActivity extends Activity {
             } catch(Exception error) {
                 ShareDiagnostics.event(ShareDiagnostics.Stage.COPY,cancelled.get()?ShareDiagnostics.Code.CANCELLED:ShareDiagnostics.Code.FAILED);
                 String detail=importFailure(error);
-                runOnUiThread(()->{if(!cancelled.get())failure(ShareDelivery.Status.READ_FAILED,null,detail);finish();});
+                runOnUiThread(()->{if(!cancelled.get())failure(ShareDelivery.Status.READ_FAILED,detail);finish();});
                 for(File file:created)if(file.exists() && !file.delete())android.util.Log.w(Tags.PROBE,"partial inbox cleanup failed");
             } finally {releaseDelegatedRead();BUSY.set(false);}
         });
@@ -309,6 +308,6 @@ public final class ContentImportActivity extends Activity {
     private void releaseDelegatedRead(){
         android.os.IBinder old;synchronized(this){old=delegatedRead;delegatedRead=null;}DropPermissionContract.release(old);
     }
-    @Override protected void onDestroy(){cancelled.set(true);ioSignal.cancel();releaseDelegatedRead();outcome(false,null);super.onDestroy();}
+    @Override protected void onDestroy(){cancelled.set(true);ioSignal.cancel();releaseDelegatedRead();outcome(false);super.onDestroy();}
     private void message(String text){android.widget.Toast.makeText(this,text,android.widget.Toast.LENGTH_LONG).show();}
 }

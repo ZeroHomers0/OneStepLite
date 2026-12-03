@@ -23,9 +23,7 @@ final class DesktopContactShortcuts {
     static final String PACKAGE = "com.tencent.mm";
     private static final int MAX_ROWS = 32;
     private static final int ICON_SIZE = 48;
-    private static final int MAX_ID = 384;
     private static final int MAX_SNAPSHOT_BYTES = 64 * 1024;
-    static final String SNAPSHOT = "launch_snapshot";
     private static final Uri URI = Uri.parse(ContentProtocol.ROOT_URI);
 
     private DesktopContactShortcuts() {}
@@ -33,7 +31,11 @@ final class DesktopContactShortcuts {
     record Entry(String key, String label, Bitmap icon) {}
 
     static boolean isWechatKey(String key) {
-        return key!=null && key.length()<=MAX_ID*4 && key.matches("[A-Za-z0-9_-]+={0,2}");
+        return key!=null && key.length()<=ContentProtocol.MAX_DESKTOP_SHORTCUT_ID_LENGTH*4 && key.matches("[A-Za-z0-9_-]+={0,2}");
+    }
+
+    static boolean validWechatText(CharSequence text) {
+        return text!=null && text.length()>0 && text.length()<=ContentProtocol.MAX_WECHAT_TEXT_LENGTH;
     }
 
     static String key(String id) {
@@ -72,7 +74,7 @@ final class DesktopContactShortcuts {
         var selected=new ArrayList<String>();
         if(keys!=null)for(String key:keys)if(publisher(key)!=null)selected.add(key);
         Bundle input=new Bundle();
-        if(wechatOnly)input.putBoolean("wechat_only",true);
+        if(wechatOnly)input.putBoolean(ContentProtocol.EXTRA_WECHAT_ONLY,true);
         if(keys!=null)input.putStringArrayList("keys",selected);
         try {
             Bundle reply = context.getContentResolver().call(URI, ContentProtocol.WECHAT_SHORTCUTS, null, input);
@@ -96,7 +98,7 @@ final class DesktopContactShortcuts {
     static boolean launch(Context context,String key,String text) {
         Bundle input = new Bundle();
         input.putString("key", key);
-        if(text!=null)input.putString("wechat_text",text);
+        if(text!=null)input.putString(ContentProtocol.EXTRA_WECHAT_TEXT,text);
         Bundle result = context.getContentResolver().call(URI, ContentProtocol.OPEN_WECHAT_SHORTCUT, null, input);
         return result != null && result.getBoolean("opened");
     }
@@ -126,8 +128,8 @@ final class DesktopContactShortcuts {
             LauncherApps launcher=context.getSystemService(LauncherApps.class);
             if(retain){
                 Bundle saved=snapshot(context,launcher,key,pkg,id);
-                if(saved!=null)reply.putBundle(SNAPSHOT,saved);
-                if(input.getBoolean("snapshot_only"))return reply;
+                if(saved!=null)reply.putBundle(ContentProtocol.EXTRA_SHORTCUT_SNAPSHOT,saved);
+                if(input.getBoolean(ContentProtocol.EXTRA_SNAPSHOT_ONLY))return reply;
             }
             int ownedFlag=LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED;
             var owned=pinned(launcher,pkg,null,ownedFlag);
@@ -253,7 +255,7 @@ final class DesktopContactShortcuts {
     }
 
     private static boolean startPublished(Context context,String key,String pkg,String id,String text,Bundle saved) {
-        if(text!=null && (!PACKAGE.equals(pkg) || text.isEmpty() || text.length()>32768))return false;
+        if(text!=null && (!PACKAGE.equals(pkg) || !validWechatText(text)))return false;
         try {
             String installedSigner=signer(context,pkg);
             Intent[] launches=saved!=null && installedSigner!=null && key.equals(saved.getString("key"))
@@ -294,7 +296,7 @@ final class DesktopContactShortcuts {
     private static boolean eligible(ShortcutInfo shortcut) {
         String id = shortcut.getId();
         return Process.myUserHandle().equals(shortcut.getUserHandle())
-                && shortcut.isEnabled() && id != null && !id.isEmpty() && id.length() <= MAX_ID;
+                && shortcut.isEnabled() && id != null && !id.isEmpty() && id.length() <= ContentProtocol.MAX_DESKTOP_SHORTCUT_ID_LENGTH;
     }
 
     static Bundle query(Context context,Bundle input) {
@@ -303,7 +305,7 @@ final class DesktopContactShortcuts {
         LauncherApps launcher=context.getSystemService(LauncherApps.class);
         if(launcher==null)return null;
         List<ShortcutInfo> items;
-        String pkg=input!=null && input.getBoolean("wechat_only")?PACKAGE:null;
+        String pkg=input!=null && input.getBoolean(ContentProtocol.EXTRA_WECHAT_ONLY)?PACKAGE:null;
         try{items=pinned(launcher,pkg,null,LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED_BY_ANY_LAUNCHER);}
         catch(RuntimeException unavailable){return null;}
         if(items==null)return null;
@@ -454,8 +456,8 @@ final class DesktopContactShortcuts {
         if(pkg==null)return result;
         try {
             String id=shortcutId(key);
-            String text=input.getString("wechat_text");
-            Bundle saved=input.getBundle(SNAPSHOT);
+            String text=input.getString(ContentProtocol.EXTRA_WECHAT_TEXT);
+            Bundle saved=input.getBundle(ContentProtocol.EXTRA_SHORTCUT_SNAPSHOT);
             if(text!=null){
                 result.putBoolean("opened",startPublished(context,key,pkg,id,text,saved));
                 return result;

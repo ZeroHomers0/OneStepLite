@@ -23,13 +23,13 @@ import android.widget.Toast;
 final class WorkspaceSettingsPage extends FrameLayout {
     private static final int HOME = 0, SWAP = 3, GESTURE = 5, LANDSCAPE = 6, APPS = 7, SHARE = 8;
     private static final int ABOUT = 10, WINDOWS = 11, TOP_BAR = 12, APPEARANCE = 13, SHARING = 14;
-    private static final int CONTACTS = 15, MINI_PROGRAMS = 16;
+    private static final int CONTACTS = 15, LEGACY_MINI_PROGRAMS_PAGE = 16;
     private static final java.util.concurrent.Executor WECHAT_WORKER=BackgroundExecutor.single("OneStepLite-wechat-shortcuts");
     private static final int BLUE = HyperOsStyle.CONTROL_ACCENT;
     private final SettingsActivity activity;
     private final boolean dark;
     private final int primary, secondary, surface;
-    private final int[] scrollPositions = new int[MINI_PROGRAMS + 1];
+    private final int[] scrollPositions = new int[CONTACTS + 1];
     private View releaseDot;
     private LinearLayout releaseRow;
     private ShortcutManagementPage shortcutPage;
@@ -66,7 +66,8 @@ final class WorkspaceSettingsPage extends FrameLayout {
         pendingWechatImport=state==null?null:state.getBundle("pending_wechat_import");
         show(switch (restored) {
             case SWAP, GESTURE, LANDSCAPE, APPS, SHARE, ABOUT,
-                    WINDOWS, TOP_BAR, APPEARANCE, SHARING, CONTACTS, MINI_PROGRAMS -> restored;
+                    WINDOWS, TOP_BAR, APPEARANCE, SHARING, CONTACTS -> restored;
+            case LEGACY_MINI_PROGRAMS_PAGE -> CONTACTS;
             default -> HOME;
         }, false);
     }
@@ -87,7 +88,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
         if (screen == HOME) return false;
         show(switch (screen) {
             case LANDSCAPE -> WINDOWS;
-            case APPS, SHARE, CONTACTS, MINI_PROGRAMS -> TOP_BAR;
+            case APPS, SHARE, CONTACTS -> TOP_BAR;
             default -> HOME;
         }, true);
         return true;
@@ -128,7 +129,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
             case TOP_BAR -> "顶栏";
             case APPEARANCE -> "外观";
             case SHARING -> "内容分享";
-            case CONTACTS, MINI_PROGRAMS -> "管理桌面快捷方式";
+            case CONTACTS -> "管理桌面快捷方式";
             default -> "OneStepLite";
         });
         switch (next) {
@@ -140,7 +141,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
             case TOP_BAR -> topBarOptions();
             case APPEARANCE -> appearanceOptions();
             case SHARING -> sharingOptions();
-            case CONTACTS, MINI_PROGRAMS -> desktopShortcutOptions();
+            case CONTACTS -> desktopShortcutOptions();
             default -> home();
         }
         ScrollView page = scroll;
@@ -372,7 +373,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
         if(desktop!=null){
             pendingWechatImport=new Bundle();
             pendingWechatImport.putString("kind",kind);
-            pendingWechatImport.putLong("deadline",android.os.SystemClock.elapsedRealtime()+120_000L);
+            pendingWechatImport.putLong("deadline",android.os.SystemClock.elapsedRealtime()+SettingsProtocol.CONTACT_IMPORT_TIMEOUT_MS);
             pendingWechatImport.putStringArrayList("keys",new java.util.ArrayList<>(
                     desktop.stream().map(DesktopContactShortcuts.Entry::key).toList()));
         }
@@ -385,7 +386,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
     }
 
     void refreshContactShortcuts() {
-        if(screen==CONTACTS || screen==MINI_PROGRAMS)show(screen,false);
+        if(screen==CONTACTS)show(screen,false);
         Bundle pending=pendingWechatImport;
         pendingWechatImport=null;
         if(pending==null || android.os.SystemClock.elapsedRealtime()>=pending.getLong("deadline"))return;

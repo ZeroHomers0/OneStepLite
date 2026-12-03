@@ -43,7 +43,7 @@ class ContentInboxProvider extends ProviderBase{static final String AUTHORITY="o
 __PROVIDER__
 }
 class DropPermissionContract{static final Map<IBinder,Integer> released=Collections.synchronizedMap(new IdentityHashMap<>());static void release(IBinder b){if(b!=null)released.merge(b,1,Integer::sum);}}
-class ShareDelivery{static int reports;static boolean success;static void report(IBinder b,boolean ok,ClipData data){reports++;success=ok;}}
+class ShareDelivery{static int reports;static boolean success;static void report(IBinder b,boolean ok){reports++;success=ok;}}
 class ActivityBase{protected void onDestroy(){}}
 class ImportReplay extends ActivityBase{IBinder delegatedRead,receipt;AtomicBoolean cancelled=new AtomicBoolean(),reported=new AtomicBoolean();Signal ioSignal=new Signal();static class Signal{boolean cancelled;void cancel(){cancelled=true;}}
 __ACTIVITY__

@@ -38,20 +38,20 @@ class ContentInboxProvider{static final String MODULE="module",AUTHORITY="owned"
 class Tags{static final String PROBE="test";}
 class SharePayload{java.util.List<android.net.Uri> uris;SharePayload(ClipData clip){uris=clip.uris;}}
 public class ShareDeliveryRegression{static int checks;static void check(boolean ok,String why){checks++;if(!ok)throw new AssertionError(why);}
-public static void main(String[] args){Context c=new Context();int[] outcomes={0};ClipData[] retained={null};
+public static void main(String[] args){Context c=new Context();int[] outcomes={0};
 ShareDelivery.Status[] status={null};
-ShareDelivery receipt=new ShareDelivery(c,(result,clip)->{outcomes[0]++;retained[0]=clip;status[0]=result;});
+ShareDelivery receipt=new ShareDelivery(c,result->{outcomes[0]++;status[0]=result;});
 check(ShareDelivery.active(receipt.token),"fresh receipt active");Binder.uid=54321;
-check(!ShareDelivery.active(receipt.token),"foreign caller cannot inspect receipt");ShareDelivery.report(receipt.token,true,null);
+check(!ShareDelivery.active(receipt.token),"foreign caller cannot inspect receipt");ShareDelivery.report(receipt.token,true);
 Handler.drain();check(outcomes[0]==0,"foreign caller cannot forge success");Binder.uid=12345;
-ClipData clip=new ClipData();clip.uris.add(new android.net.Uri("owned"));ShareDelivery.report(receipt.token,ShareDelivery.Status.READ_FAILED,clip);
+ShareDelivery.report(receipt.token,ShareDelivery.Status.READ_FAILED);
 check(!ShareDelivery.active(receipt.token),"receipt consumed before callback");Handler.drain();
-check(outcomes[0]==1&&retained[0]==clip,"failure returns owned retry data");ShareDelivery.report(receipt.token,true,null);Handler.drain();
+check(outcomes[0]==1,"failure returns one status");ShareDelivery.report(receipt.token,true);Handler.drain();
 check(status[0]==ShareDelivery.Status.READ_FAILED,"read failure is preserved through authenticated receipt");
-check(outcomes[0]==1,"duplicate completion ignored");receipt=new ShareDelivery(c,(ok,data)->outcomes[0]++);receipt.close();
-ShareDelivery.report(receipt.token,true,null);Handler.drain();check(outcomes[0]==1&&!ShareDelivery.active(receipt.token),"cancel blocks late delivery");
-receipt=new ShareDelivery(c,(ok,data)->retained[0]=data);clip.uris.add(new android.net.Uri("external"));ShareDelivery.report(receipt.token,false,clip);Handler.drain();
-check(retained[0]==null,"unowned transient URI never retained");
+check(outcomes[0]==1,"duplicate completion ignored");receipt=new ShareDelivery(c,ok->outcomes[0]++);receipt.close();
+ShareDelivery.report(receipt.token,true);Handler.drain();check(outcomes[0]==1&&!ShareDelivery.active(receipt.token),"cancel blocks late delivery");
+receipt=new ShareDelivery(c,result->status[0]=result);ShareDelivery.report(receipt.token,false);Handler.drain();
+check(status[0]==ShareDelivery.Status.PREPARE_FAILED,"generic failure retains its status");
 View owner=new View();boolean[] live={true};String[] identity={"task:1:epoch1"};int[] switches={0};
 WindowDragHover hover=new WindowDragHover(owner,()->live[0]);hover.bind(pkg->pkg==null?null:identity[0],key->switches[0]++);
 hover.move("notes");check(owner.pending.size()==1&&owner.delay==650,"one bounded dwell starts");hover.move("notes");

@@ -54,7 +54,7 @@ boolean isOpen(){return open;}boolean onDrag(DragEvent event,String name,View so
 void setWindowHover(Function<String,String> identity,Consumer<String> activate){}void setMainOnRight(boolean right){}void close(){open=false;closes++;}}
 static class Replay extends Base {
 BooleanSupplier ready=()->true;Object dispatch,bounds;ComponentName hovered;Consumer<String> hint=value->{};ShareRailOverlay overlay;
-boolean panelSource,hasPointer,mainRight,workspaceActive;Object transferClip;Counter receipt;Function<String,String> hoverIdentity=value->value;Consumer<String> hoverActivate=value->{};
+boolean panelSource,hasPointer,mainRight,workspaceActive;Counter receipt;Function<String,String> hoverIdentity=value->value;Consumer<String> hoverActivate=value->{};
 String sourcePackage;Set<String> windowPackages;
 static class Hover extends Counter {void move(String value){}}Hover windowHover=new Hover();
 boolean dragging,dropped,deliveryPending,retainingDelivery,shareOnly;int generation,starts,ends,stops,drops;String lastTarget;Runnable deferredDelivery;

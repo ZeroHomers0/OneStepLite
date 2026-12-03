@@ -32,7 +32,7 @@ final class ShortcutSettingsContent extends LinearLayout {
     private final TextView count;
     private final TextView help,modeLabel;
     private final View modeRow;
-    private Dialog modeDialog;
+    private Dialog choiceDialog;
     private final PinnedAppEditor pinned;
     private final Runnable persist;
     private final int primary,secondary,surface,dividerColor;
@@ -63,10 +63,8 @@ final class ShortcutSettingsContent extends LinearLayout {
         for(ShareTarget target:targets)apps.put(target.key(),QuickApp.shortcut(target.label,target.component,target.icon));
         pinned=new PinnedAppEditor(context,apps,chosen,this::changed);addPreview(header,pinned);
         pinned.setAutomatic(preview);
-        List<String> categories=applications?List.of("全部","普通应用","已导入快捷方式"):
-                List.of("全部","联系人","应用分享","内置操作");
-        header.addView(categoryBar(settings,categories));
         EditText search=addSearch(header,applications);
+        header.addView(categoryHeading(settings,applications));
 
         ListView list=new ListView(context);list.setDivider(null);list.setVerticalScrollBarEnabled(false);
         list.setItemsCanFocus(true);
@@ -83,22 +81,69 @@ final class ShortcutSettingsContent extends LinearLayout {
         });
     }
 
-    private View categoryBar(WorkspaceSettingsPage settings,List<String> categories) {
-        LinearLayout bar=new LinearLayout(getContext());bar.setOrientation(VERTICAL);
-        TextView value=text(categories.get(0),12,secondary);
-        settings.menuRow(bar,"筛选类型",value,()->{
-            if(modeDialog!=null && modeDialog.isShowing())return;
-            modeDialog=settings.showChoiceDialog("筛选类型",categories,category,index->{
+    private View categoryHeading(WorkspaceSettingsPage settings,boolean applications) {
+        List<String> categories=applications?List.of("全部","普通应用","已导入快捷方式"):
+                List.of("全部","联系人","应用分享","内置操作");
+        LinearLayout bar=new LinearLayout(getContext());
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(16),0,dp(4),0);
+        LayoutParams bounds=new LayoutParams(-1,dp(48));
+        bounds.topMargin=dp(8);
+        bar.setLayoutParams(bounds);
+        TextView title=text(applications?"全部应用":"全部分享入口",13,secondary);
+        title.setAccessibilityHeading(true);
+        bar.addView(title,new LayoutParams(0,-2,1));
+        FilterButton filter=new FilterButton(getContext());
+        filter.setFocusable(true);
+        filter.setTint(secondary);
+        filter.setContentDescription("筛选类型，全部");
+        filter.setTooltipText("筛选类型");
+        android.util.TypedValue ripple=new android.util.TypedValue();
+        if(getContext().getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless,ripple,true))
+            filter.setBackgroundResource(ripple.resourceId);
+        filter.setOnClickListener(view->showChoice(settings,"筛选类型",categories,category,index->{
                 category=index;
-                value.setText(categories.get(index));
-                filterRows(categories.size()==3);
-            });
-            modeDialog.setOnDismissListener(dialog->{if(modeDialog==dialog)modeDialog=null;});
-        });
-        bar.setBackground(card());
-        bar.setLayoutParams(new LayoutParams(-1,-2));
-        ((LayoutParams)bar.getLayoutParams()).topMargin=dp(12);
+                filter.setTint(index==0?secondary:HyperOsStyle.CONTROL_ACCENT);
+                filter.setContentDescription("筛选类型，"+categories.get(index));
+                filter.setTooltipText("筛选类型 · "+categories.get(index));
+                filterRows(applications);
+        }));
+        bar.addView(filter,new LayoutParams(dp(48),dp(48)));
         return bar;
+    }
+
+    private static final class FilterButton extends View {
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path funnel = new android.graphics.Path();
+
+        FilterButton(Context context) {
+            super(context);
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            paint.setStrokeWidth(1.8f);
+            funnel.moveTo(4,5);
+            funnel.lineTo(20,5);
+            funnel.lineTo(14,12);
+            funnel.lineTo(14,18);
+            funnel.lineTo(10,20);
+            funnel.lineTo(10,12);
+            funnel.close();
+        }
+
+        void setTint(int color) {
+            paint.setColor(color);
+            invalidate();
+        }
+
+        @Override protected void onDraw(android.graphics.Canvas canvas) {
+            super.onDraw(canvas);
+            float size=HyperOsStyle.dp(getContext(),22);
+            int save=canvas.save();
+            canvas.translate((getWidth()-size)/2,(getHeight()-size)/2);
+            canvas.scale(size/24,size/24);
+            canvas.drawPath(funnel,paint);
+            canvas.restoreToCount(save);
+        }
     }
 
     private void filterRows(boolean applications) {
@@ -116,14 +161,19 @@ final class ShortcutSettingsContent extends LinearLayout {
     }
 
     private void openModeDialog(WorkspaceSettingsPage settings) {
-        if(modeDialog!=null && modeDialog.isShowing())return;
-        modeDialog=settings.showChoiceDialog("排序方式",MODE_LABELS,mode.ordinal(),
+        showChoice(settings,"排序方式",MODE_LABELS,mode.ordinal(),
                 index->switchMode(QuickAppOrder.Mode.values()[index]));
-        modeDialog.setOnDismissListener(dialog->{if(modeDialog==dialog)modeDialog=null;});
+    }
+
+    private void showChoice(WorkspaceSettingsPage settings,String title,List<String> choices,int selected,
+            java.util.function.IntConsumer action) {
+        if(choiceDialog!=null && choiceDialog.isShowing())return;
+        choiceDialog=settings.showChoiceDialog(title,choices,selected,action);
+        choiceDialog.setOnDismissListener(dialog->{if(choiceDialog==dialog)choiceDialog=null;});
     }
 
     @Override protected void onDetachedFromWindow() {
-        if(modeDialog!=null){modeDialog.dismiss();modeDialog=null;}
+        if(choiceDialog!=null){choiceDialog.dismiss();choiceDialog=null;}
         super.onDetachedFromWindow();
     }
 
@@ -132,7 +182,6 @@ final class ShortcutSettingsContent extends LinearLayout {
         search.setHint(applications?"搜索应用":"搜索分享入口");search.setPadding(dp(20),0,dp(20),0);
         search.setBackground(card());LayoutParams searchBounds=new LayoutParams(-1,dp(52));
         searchBounds.topMargin=dp(16);header.addView(search,searchBounds);
-        header.addView(heading(applications?"全部应用":"全部分享入口",20));
         return search;
     }
 

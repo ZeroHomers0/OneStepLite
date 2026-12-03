@@ -81,7 +81,7 @@ final class ShortcutSettingsStore {
             return limited();
         }
         contactImportKind=kind;
-        contactImportDeadline=android.os.SystemClock.elapsedRealtime()+120_000L;
+        contactImportDeadline=android.os.SystemClock.elapsedRealtime()+SettingsProtocol.CONTACT_IMPORT_TIMEOUT_MS;
         contactImportKey=null;contactImportToken=null;
         return new Bundle();
     }

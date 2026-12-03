@@ -9,6 +9,7 @@ final class SettingsProtocol {
     static final String READ_SHORTCUTS = "read_shortcuts";
     static final String WRITE_SHORTCUTS = "write_shortcuts";
     static final String WRITE_APP_ORDER = "write_app_order";
+    static final long CONTACT_IMPORT_TIMEOUT_MS = 120_000L;
     static final String ARM_CONTACT_IMPORT = "arm_contact_import";
     static final String CLAIM_CONTACT_IMPORT = "claim_contact_import";
     static final String FINISH_CONTACT_IMPORT = "finish_contact_import";

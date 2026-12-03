@@ -16,9 +16,9 @@ files = {
 class DesktopContactShortcuts {
  static String retained;
  static boolean retain(android.content.Context c,String key){retained=key;return true;}
- static final String SNAPSHOT="launch_snapshot";
  static String publisher(String key){return key==null?null:key.startsWith("desktop:")?"other.app":"com.tencent.mm";}
  static boolean isWechatKey(String key){return "com.tencent.mm".equals(publisher(key));}
+ static boolean validWechatText(CharSequence text){return text!=null && text.length()>0 && text.length()<=ContentProtocol.MAX_WECHAT_TEXT_LENGTH;}
  static boolean saveSnapshot(android.content.Context c,String key,android.os.Bundle row){
   if(row==null)return false;c.getSharedPreferences("saved",0).edit().putString("snapshot:"+key,row.getString("label")).commit();return true;
  }
@@ -222,8 +222,8 @@ class EditorPasteCompat {
   if(ContentProtocol.RETAIN_DESKTOP_SHORTCUT.equals(method)){
    var rows=live.getParcelableArrayList("rows",Bundle.class);
    for(Bundle row:rows)if(request.getString("key").equals(row.getString("key")))
-    result.putBundle(DesktopContactShortcuts.SNAPSHOT,row);
-  }else{lastOpen=request;result.putBoolean("opened",request.getBundle(DesktopContactShortcuts.SNAPSHOT)!=null);}
+    result.putBundle(ContentProtocol.EXTRA_SHORTCUT_SNAPSHOT,row);
+  }else{lastOpen=request;result.putBoolean("opened",request.getBundle(ContentProtocol.EXTRA_SHORTCUT_SNAPSHOT)!=null);}
   return result;
  }
 }
@@ -248,15 +248,15 @@ public class DesktopSnapshotRegression {
   var restarted=new DesktopSnapshotRegression(context);
   var rows=restarted.desktopShortcutRows(query).getParcelableArrayList("rows",Bundle.class);
   check(rows.size()==2 && "Shortcut".equals(rows.get(1).getString("label")),"desktop deletion leaves both imported entries visible");
-  Bundle request=row(first.other,"");request.putBundle(DesktopContactShortcuts.SNAPSHOT,row(first.other,"Injected"));
+  Bundle request=row(first.other,"");request.putBundle(ContentProtocol.EXTRA_SHORTCUT_SNAPSHOT,row(first.other,"Injected"));
   check(restarted.openDesktopShortcut(request).getBoolean("opened")
-    && "Shortcut".equals(EditorPasteCompat.lastOpen.getBundle(DesktopContactShortcuts.SNAPSHOT).getString("label")),
+    && "Shortcut".equals(EditorPasteCompat.lastOpen.getBundle(ContentProtocol.EXTRA_SHORTCUT_SNAPSHOT).getString("label")),
     "open uses the privately saved record and discards caller-supplied snapshots");
-  request.putString("wechat_text","message");
+  request.putString(ContentProtocol.EXTRA_WECHAT_TEXT,"message");
   check(restarted.openDesktopShortcut(request)==null,"generic shortcuts cannot receive WeChat text");
-  request=row(first.contact,"");request.putString("wechat_text","message");
+  request=row(first.contact,"");request.putString(ContentProtocol.EXTRA_WECHAT_TEXT,"message");
   check(restarted.openDesktopShortcut(request).getBoolean("opened")
-    && "message".equals(EditorPasteCompat.lastOpen.getString("wechat_text")),"WeChat text uses the same saved record");
+    && "message".equals(EditorPasteCompat.lastOpen.getString(ContentProtocol.EXTRA_WECHAT_TEXT)),"WeChat text uses the same saved record");
   System.out.println("Desktop shortcut snapshot routing checks=4 passed");
  }
 }

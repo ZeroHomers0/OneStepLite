@@ -77,11 +77,10 @@ final class ShareWorkspace extends FrameLayout {
     private float dragHalfWidth;
     private boolean mainRight,panelSource;
     private ShareDelivery receipt;
-    private ClipData transferClip;
     private final WindowDragHover windowHover;
     private java.util.function.Function<String,String> hoverIdentity=value->value;
     private Consumer<String> hoverActivate=value->{};
-    private BiConsumer<ShareDelivery.Status,ClipData> resultSink=this::onDeliveryResult;
+    private Consumer<ShareDelivery.Status> resultSink=this::onDeliveryResult;
     private boolean deferNextDelivery;
     private Runnable deferredDelivery;
     private long deferredDeliveryDeadline;
@@ -285,8 +284,8 @@ final class ShareWorkspace extends FrameLayout {
         hoverIdentity=identity;hoverActivate=activate;windowHover.bind(identity,activate);
         if(overlay!=null)overlay.setWindowHover(identity,activate);
     }
-    void setResultSink(BiConsumer<ShareDelivery.Status,ClipData> sink){resultSink=sink;}
-    void onDeliveryResult(ShareDelivery.Status status,ClipData retained) {
+    void setResultSink(Consumer<ShareDelivery.Status> sink){resultSink=sink;}
+    void onDeliveryResult(ShareDelivery.Status status) {
         showDeliveryResult(status,panelSource,generation,CurrentUser.id(),0);
     }
     private void showDeliveryResult(ShareDelivery.Status status,boolean ownSource,int token,int owner,int attempt) {
@@ -463,7 +462,7 @@ final class ShareWorkspace extends FrameLayout {
         String wechatShortcut=ShareTarget.wechatTextShortcut(target);
         if(wechatShortcut!=null)return dropWechatText(event,wechatShortcut);
         try {
-            SharePayload payload=new SharePayload(event.getClipData());transferClip=payload.clip;
+            SharePayload payload=new SharePayload(event.getClipData());
             if(IMAGE_TEXT.equals(target))return recognizeDrop(event,payload);
             Intent intent=ShareRoutes.intent(payload,target);
             ShareDiagnostics.event(ShareDiagnostics.Stage.DELIVERY,ShareDiagnostics.Code.ACCEPTED);
@@ -471,10 +470,10 @@ final class ShareWorkspace extends FrameLayout {
             // transient PackageManager miss return false and silently cancel an accepted DROP.
             // Provider preparation still resolves the receiver and reports failures.
             int token=generation,owner=user;deliveryPending=true;
-            receipt=new ShareDelivery(getContext(),(success,retained)->{
+            receipt=new ShareDelivery(getContext(),status->{
                 if(token!=generation || owner!=CurrentUser.id())return;
                 finishDelivery(token);
-                resultSink.accept(success,retained);
+                resultSink.accept(status);
             });
             handler.removeCallbacks(expire);handler.postDelayed(expire,60_000L);
             Runnable deliver;
@@ -504,7 +503,7 @@ final class ShareWorkspace extends FrameLayout {
         if(description==null || description.getMimeTypeCount()==0
                 || !"text/plain".equals(description.getMimeType(0)) || data==null || data.getItemCount()==0)return false;
         CharSequence text=data.getItemAt(0).getText();
-        if(text==null || text.length()==0 || text.length()>32768)return false;
+        if(!DesktopContactShortcuts.validWechatText(text))return false;
         try {
             dropped=DesktopContactShortcuts.launch(getContext(),shortcut,text.toString());
             if(dropped)return true;
@@ -551,10 +550,7 @@ final class ShareWorkspace extends FrameLayout {
     private void failDelivery(int token,int owner,ShareDelivery.Status status) {
         if(token!=generation || owner!=CurrentUser.id())return;
         ShareDiagnostics.event(ShareDiagnostics.Stage.DELIVERY,ShareDiagnostics.Code.FAILED);
-        ClipData retained=transferClip;
-        try{if(retained!=null && new SharePayload(retained).uris.stream().anyMatch(uri->!ContentInboxProvider.AUTHORITY.equals(uri.getAuthority())))retained=null;}
-        catch(RuntimeException unavailable){retained=null;}
-        finishDelivery(token);resultSink.accept(status,retained);
+        finishDelivery(token);resultSink.accept(status);
     }
 
     // Hover promotion temporarily disables canShareContent(). Keep the accepted payload
@@ -617,7 +613,7 @@ final class ShareWorkspace extends FrameLayout {
     void cancel() {
         generation++;
         deferredDelivery=null;
-        if(receipt!=null){receipt.close();receipt=null;}transferClip=null;
+        if(receipt!=null){receipt.close();receipt=null;}
         afterDrag=()->{};
         handler.removeCallbacks(expire);
         if (pendingRead != null) { pendingRead.close(); pendingRead = null; }
@@ -670,7 +666,7 @@ final class ShareWorkspace extends FrameLayout {
     private void finishDelivery(int token) {
         if(token!=generation)return;
         deliveryPending=false;retainingDelivery=false;handler.removeCallbacks(expire);
-        transferClip=null;deferredDelivery=null;
+        deferredDelivery=null;
         if(receipt!=null){receipt.close();receipt=null;}
         if(delegatedRead!=null){delegatedRead.close();delegatedRead=null;}
         Runnable settled=deliverySettled;deliverySettled=()->{};settled.run();

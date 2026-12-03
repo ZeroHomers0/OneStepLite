@@ -43,7 +43,7 @@ final class LauncherContactCapture {
                 || !DesktopContactShortcuts.PACKAGE.equals(shortcut.getPackage())
                 || !Process.myUserHandle().equals(shortcut.getUserHandle()))return false;
         String id=shortcut.getId();
-        if(id==null || id.isEmpty() || id.length()>384)return false;
+        if(id==null || id.isEmpty() || id.length()>ContentProtocol.MAX_DESKTOP_SHORTCUT_ID_LENGTH)return false;
         String key=DesktopContactShortcuts.key(id);
         Bundle claim=ShortcutSettingsClient.contactImport(context,SettingsProtocol.CLAIM_CONTACT_IMPORT,key);
         if(claim==null)return false;

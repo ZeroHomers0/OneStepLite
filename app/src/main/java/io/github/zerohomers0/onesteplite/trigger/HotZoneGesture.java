@@ -348,9 +348,6 @@ public final class HotZoneGesture {
     public static void raiseAll() {
         if (instance != null && !debugSuspended) instance.attach();
     }
-    public static void suspend() {
-        if (instance != null) instance.dispose();
-    }
     public static void setDebugSuspended(boolean suspended) {
         debugSuspended = suspended;
         DiagnosticRuntime.event(0L, DiagnosticsProtocol.Stage.INPUT,

@@ -50,8 +50,8 @@ public final class ContentInboxProvider extends ContentProvider {
         if(retain){
             if(reply==null)reply=new Bundle();
             boolean saved=DesktopContactShortcuts.saveSnapshot(getContext(),key,
-                    reply.getBundle(DesktopContactShortcuts.SNAPSHOT));
-            reply.remove(DesktopContactShortcuts.SNAPSHOT);
+                    reply.getBundle(ContentProtocol.EXTRA_SHORTCUT_SNAPSHOT));
+            reply.remove(ContentProtocol.EXTRA_SHORTCUT_SNAPSHOT);
             reply.putBoolean("retained",saved || DesktopContactShortcuts.readSnapshot(getContext(),key)!=null);
         }
         if(reply!=null && retain && reply.getBoolean("created"))owners.edit().putBoolean(key,true).apply();
@@ -88,23 +88,23 @@ public final class ContentInboxProvider extends ContentProvider {
     private void saveLiveDesktopShortcut(String key) {
         Bundle request=new Bundle();
         request.putString("key",key);
-        request.putBoolean("snapshot_only",true);
+        request.putBoolean(ContentProtocol.EXTRA_SNAPSHOT_ONLY,true);
         Bundle reply=EditorPasteCompat.relay(getContext(),ContentProtocol.RETAIN_DESKTOP_SHORTCUT,request);
         if(reply!=null)DesktopContactShortcuts.saveSnapshot(getContext(),key,
-                reply.getBundle(DesktopContactShortcuts.SNAPSHOT));
+                reply.getBundle(ContentProtocol.EXTRA_SHORTCUT_SNAPSHOT));
     }
 
     private synchronized Bundle openDesktopShortcut(Bundle input) {
         String key=input==null?null:input.getString("key");
         if(DesktopContactShortcuts.publisher(key)==null || !selectedDesktopShortcut(key))return null;
-        String text=input.getString("wechat_text");
-        if(text!=null && (!DesktopContactShortcuts.isWechatKey(key) || text.length()>32768
+        String text=input.getString(ContentProtocol.EXTRA_WECHAT_TEXT);
+        if(text!=null && (!DesktopContactShortcuts.isWechatKey(key) || !DesktopContactShortcuts.validWechatText(text)
                 || !selectedDesktopShortcut(key,ShortcutSettingsClient.CONTACTS)))return null;
         Bundle request=new Bundle();
         request.putString("key",key);
-        if(text!=null)request.putString("wechat_text",text);
+        if(text!=null)request.putString(ContentProtocol.EXTRA_WECHAT_TEXT,text);
         Bundle saved=DesktopContactShortcuts.readSnapshot(getContext(),key);
-        if(saved!=null)request.putBundle(DesktopContactShortcuts.SNAPSHOT,saved);
+        if(saved!=null)request.putBundle(ContentProtocol.EXTRA_SHORTCUT_SNAPSHOT,saved);
         Bundle reply=EditorPasteCompat.relay(getContext(),ContentProtocol.OPEN_WECHAT_SHORTCUT,request);
         if(text!=null && reply!=null && reply.getBoolean("opened"))
             ShortcutSettingsStore.recordShare(getContext(),ShareTarget.wechatTextKey(key));
