@@ -3,6 +3,9 @@ from pathlib import Path
 import os, subprocess, sys
 import sys as _sys, pathlib as _pathlib; _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[1])); from source_paths import package_dir
 root=Path(__file__).resolve().parents[2];out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
+hooks=(package_dir(root)/'SystemServerHooks.java').read_text(encoding='utf-8')
+opening=hooks[hooks.index('    private static Object openingPassBlurShade('):
+              hooks.index('    private static boolean ownsPanelSampling(')]
 files={
 'android/view/SurfaceControl.java':r"""package android.view;
 public class SurfaceControl {
@@ -28,8 +31,12 @@ public class XposedHelpers {
 'io/github/zerohomers0/onesteplite/PassBlurCoordinatesRegression.java':r"""package io.github.zerohomers0.onesteplite;
 import android.view.SurfaceControl;
 public class PassBlurCoordinatesRegression {
+ __OPENING__
+ static boolean isPassBlurNotificationShade(Object window){return window instanceof Shade;}
+ public static class Shade {boolean visible;public boolean isVisible(){return visible;}}
+ public static class Policy {final Shade shade=new Shade();public Object getNotificationShade(){return shade;}}
  static int checks;static void ok(boolean v,String why){checks++;if(!v)throw new AssertionError(why);}
- public static class Display{int id;Display(int id){this.id=id;}public int getDisplayId(){return id;}}
+ public static class Display{int id;final Policy policy=new Policy();Display(int id){this.id=id;}public int getDisplayId(){return id;}public Policy getDisplayPolicy(){return policy;}}
  public static class Tx {
   SurfaceControl surface;float scale,x,y;int matrix,position;
   public void setMatrix(SurfaceControl s,float a,float b,float c,float d){surface=s;scale=a;matrix++;ok(a==d&&b==0&&c==0,"uniform coordinates");}
@@ -38,33 +45,38 @@ public class PassBlurCoordinatesRegression {
  }
  public static void main(String[]args){
   var lease=new PassBlurCoordinates();var d=new Display(0);var tx=new Tx();
-  ok(!lease.stage(d,tx,1,0,0)&&SurfaceControl.built==0,"inactive does not allocate");
-  ok(!lease.stage(new Display(2),tx,.747f,0,622),"other displays excluded");
-  ok(!lease.stage(null,tx,.747f,0,622),"missing owner");
-  ok(!lease.stage(d,null,.747f,0,622),"missing transaction");
-  for(float v:new float[]{Float.NaN,Float.POSITIVE_INFINITY,0,-1,1.1f})ok(!lease.stage(d,tx,v,0,622),"invalid scale rejected");
-  ok(!lease.stage(d,tx,.747f,Float.NaN,622),"invalid x rejected");
-  ok(!lease.stage(d,tx,.747f,0,Float.NaN),"invalid y rejected");
-  ok(lease.stage(d,tx,.747f,0,622),"workspace coordinates staged");
+  ok(!lease.stage(d,tx,1,0,0,true)&&SurfaceControl.built==0,"inactive does not allocate");
+  ok(!lease.stage(new Display(2),tx,.747f,0,622,true),"other displays excluded");
+  ok(!lease.stage(null,tx,.747f,0,622,true),"missing owner");
+  ok(!lease.stage(d,null,.747f,0,622,true),"missing transaction");
+  for(float v:new float[]{Float.NaN,Float.POSITIVE_INFINITY,0,-1,1.1f})ok(!lease.stage(d,tx,v,0,622,true),"invalid scale rejected");
+  ok(!lease.stage(d,tx,.747f,Float.NaN,622,true),"invalid x rejected");
+  ok(!lease.stage(d,tx,.747f,0,Float.NaN,true),"invalid y rejected");
+  ok(lease.stage(d,tx,.747f,0,622,true),"workspace coordinates staged");
   var first=tx.surface;ok(first.hidden&&first.container&&first.name.equals("OneStepLite/FullscreenMagnification:0/AppZoomOut:0"),"native recognition on hidden empty owner");
   ok(tx.scale==.747f&&tx.x==0&&tx.y==622,"actual tuple");
-  var next=new Tx();ok(lease.stage(d,next,.7f,273,606),"updated side and geometry");
+  var next=new Tx();ok(lease.stage(d,next,.7f,273,606,true),"updated side and geometry");
   ok(next.surface==first&&SurfaceControl.built==1&&next.x==273,"one owned layer reused");
-  ok(!lease.stage(new Display(0),new Tx(),.7f,0,606),"different display identity refused");
-  ok(!lease.stage(d,next,1,0,1),"malformed reset refused");
-  var shade=new Object();var panel=new Tx();
-  ok(lease.updatePanel(d,shade,false)&&lease.stage(d,panel,.7f,273,606)
+  ok(!lease.stage(new Display(0),new Tx(),.7f,0,606,true),"different display identity refused");
+  ok(!lease.stage(d,next,1,0,1,true),"malformed reset refused");
+  ok(openingPassBlurShade(d)==null,"hidden unfocused shade does not change the hint");
+  d.policy.shade.visible=true;
+  var shade=openingPassBlurShade(d);var panel=new Tx();
+  ok(shade==d.policy.shade,"visible shade is found before focus changes");
+  ok(lease.updatePanel(d,shade,false)&&lease.stage(d,panel,.7f,273,606,true)
       &&panel.scale==1&&panel.x==0&&panel.y==0,"shade publishes identity without changing the input tuple");
-  ok(!lease.updatePanel(d,null,true)&&lease.panel(d)==shade&&lease.stage(d,panel,.75f,38,83)
+  ok(!lease.updatePanel(d,null,true)&&lease.panel(d)==shade&&lease.stage(d,panel,.75f,38,83,true)
       &&panel.scale==1,"focus can leave before the shade surface");
-  ok(lease.updatePanel(d,null,false)&&lease.stage(d,panel,.75f,38,83)
+  ok(lease.stage(d,panel,.75f,38,83,false)&&panel.scale==.75f&&panel.x==38&&panel.y==83
+      &&lease.panel(d)==shade,"main mode uses workspace coordinates even while the outgoing full-width shade is tracked");
+  ok(lease.updatePanel(d,null,false)&&lease.stage(d,panel,.75f,38,83,true)
       &&panel.scale==.75f&&panel.x==38&&panel.y==83,"restore latest hint after surface retirement");
-  var reset=new Tx();ok(lease.stage(d,reset,1,0,0),"exit staged in caller transaction");
+  var reset=new Tx();ok(lease.stage(d,reset,1,0,0,true),"exit staged in caller transaction");
   ok(reset.surface==first&&reset.scale==1&&reset.x==0&&reset.y==0&&first.valid,"reset retained until native commit");
-  first.valid=false;ok(!lease.stage(d,new Tx(),.7f,0,606),"invalid handle cannot publish");
+  first.valid=false;ok(!lease.stage(d,new Tx(),.7f,0,606,true),"invalid handle cannot publish");
   System.out.println("production passblur coordinate checks="+checks+" passed");
  }
-}"""}
+}""".replace('__OPENING__',opening.replace('XposedHelpers.', 'de.robv.android.xposed.XposedHelpers.'))}
 for n,text in files.items():
  p=out/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text,encoding='utf-8')
 production=package_dir(root)/'PassBlurCoordinates.java'

@@ -103,13 +103,13 @@ public final class InputMagnificationPolicyTest {
                     "miui.systemui.plugin","ControlCenterWindow")
                 && !InputMagnificationPolicy.physicalPanelSampling("OS3.0.1.0",true,2040,
                     Packages.SYSTEM_UI,"NotificationShade")
-                && InputMagnificationPolicy.physicalPanelSampling("OS4.0.1.0",false,2040,
+                && !InputMagnificationPolicy.physicalPanelSampling("OS4.0.1.0",false,2040,
                     Packages.SYSTEM_UI,"NotificationShade")
                 && !InputMagnificationPolicy.physicalPanelSampling("OS4.0.1.0",false,2020,
                     "miui.systemui.plugin","ControlCenterWindow")
                 && !InputMagnificationPolicy.physicalPanelSampling("OS4.0.1.0",true,2040,
                     "other.app","NotificationShade"),
-                "HyperOS 4 shade supports either mode; control center keeps its full-width gate");
+                "HyperOS 4 only uses the physical hint for full-width panels");
         check(InputMagnificationPolicy.temporaryStatusBarParent("ab12 StatusBar#301","TempStatusBarLeash#302")
                 && !InputMagnificationPolicy.temporaryStatusBarParent("NotificationShade#301","TempStatusBarLeash#302")
                 && !InputMagnificationPolicy.temporaryStatusBarParent("StatusBar#301","Task#302")

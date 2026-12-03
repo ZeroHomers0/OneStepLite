@@ -29,7 +29,11 @@ public final class WorkspaceSettingsProvider extends ContentProvider {
             if(SettingsProtocol.CLAIM_CONTACT_IMPORT.equals(method))return ShortcutSettingsStore.claimContactImport(arg);
             Bundle result=ShortcutSettingsStore.finishContactImport(getContext(),arg);
             String key=result==null?null:result.getString(SettingsProtocol.EXTRA_IMPORTED_SHORTCUT);
-            if(key!=null)BackgroundExecutor.execute(()->DesktopContactShortcuts.retain(getContext(),key));
+            if(key!=null){
+                long identity=Binder.clearCallingIdentity();
+                try{result.putBoolean("retained",DesktopContactShortcuts.retain(getContext(),key));}
+                finally{Binder.restoreCallingIdentity(identity);}
+            }
             return result;
         }
         boolean allowed = uid == Process.myUid() || uid == Process.SYSTEM_UID;

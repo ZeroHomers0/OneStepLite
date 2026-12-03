@@ -434,9 +434,27 @@ final class SystemServerHooks {
     }
 
     private static boolean departingPassBlurPanelShown(Object panel) {
-        if(!physicalPassBlurPanel(panel,false))return false;
+        if(!isPassBlurNotificationShade(panel))return false;
         Object animator=XposedHelpers.getObjectField(panel,"mWinAnimator");
-        return animator!=null && Boolean.TRUE.equals(XposedHelpers.callMethod(animator,"getShown"));
+        return animator!=null && RetainedWindow.surfaceShown(animator);
+    }
+
+    private static boolean isPassBlurNotificationShade(Object window) {
+        if(window==null)return false;
+        var attrs=(WindowManager.LayoutParams)XposedHelpers.getObjectField(window,"mAttrs");
+        return attrs!=null && InputMagnificationPolicy.notificationShade(attrs.type,attrs.packageName,attrs.getTitle());
+    }
+
+    private static Object openingPassBlurShade(Object display) {
+        try {
+            Object policy=XposedHelpers.callMethod(display,"getDisplayPolicy");
+            Object shade=XposedHelpers.callMethod(policy,"getNotificationShade");
+            // The first visible shade buffer can be prepared before focus moves.
+            return isPassBlurNotificationShade(shade)
+                    && Boolean.TRUE.equals(XposedHelpers.callMethod(shade,"isVisible"))?shade:null;
+        } catch (RuntimeException | LinkageError unavailable) {
+            return null;
+        }
     }
 
     private static boolean ownsPanelSampling(Object display) {
@@ -451,24 +469,28 @@ final class SystemServerHooks {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
                     if(!ownsPanelSampling(p.thisObject))return;
                     try {
-                        Object focus=sZoomed?XposedHelpers.getObjectField(p.thisObject,"mCurrentFocus"):null;
-                        Object panel=physicalPassBlurPanel(focus,InputWindowMagnificationHooks.fullWidthSystemBars())
+                        boolean physical=sZoomed && InputWindowMagnificationHooks.fullWidthSystemBars();
+                        Object focus=physical?XposedHelpers.getObjectField(p.thisObject,"mCurrentFocus"):null;
+                        Object panel=physicalPassBlurPanel(focus,physical)
                                 ?focus:null;
-                        boolean departing=sZoomed && panel==null
+                        if(physical && panel==null)panel=openingPassBlurShade(p.thisObject);
+                        boolean departing=physical && panel==null
                                 && departingPassBlurPanelShown(sPassBlurCoordinates.panel(p.thisObject));
                         if(!sPassBlurCoordinates.updatePanel(p.thisObject,panel,departing))return;
                         Object spec=sZoomed?XposedHelpers.getObjectField(p.thisObject,"mMagnificationSpec"):null;
                         stagePassBlurCoordinates(p.thisObject,
-                                XposedHelpers.callMethod(p.thisObject,"getPendingTransaction"),spec);
+                                XposedHelpers.callMethod(p.thisObject,"getPendingTransaction"),spec,physical);
                     }catch(Throwable unavailable){log("HyperOS 4 panel sampling unavailable: "+unavailable);}
                 }
 
                 @Override protected void afterHookedMethod(MethodHookParam p) {
-                    if(!sZoomed || p.hasThrowable() || !ownsPanelSampling(p.thisObject))return;
+                    if(!sZoomed || !InputWindowMagnificationHooks.fullWidthSystemBars()
+                            || p.hasThrowable() || !ownsPanelSampling(p.thisObject))return;
                     try {
                         Object panel=sPassBlurCoordinates.panel(p.thisObject);
-                        if(physicalPassBlurPanel(panel,false)
+                        if(isPassBlurNotificationShade(panel)
                                 && panel!=XposedHelpers.getObjectField(p.thisObject,"mCurrentFocus")
+                                && !Boolean.TRUE.equals(XposedHelpers.callMethod(panel,"isVisible"))
                                 && !departingPassBlurPanelShown(panel)){
                             // Keep the unit hint in the transaction that hides the shade.
                             XposedHelpers.callMethod(p.thisObject,"scheduleAnimation");
@@ -597,7 +619,8 @@ final class SystemServerHooks {
                         rememberMagnifiedSurface(container, spec);
                     }
                     @Override public void stagePassBlur(Object display, Object transaction, Object spec) {
-                        stagePassBlurCoordinates(display, transaction, spec);
+                        stagePassBlurCoordinates(display, transaction, spec,
+                                InputWindowMagnificationHooks.fullWidthSystemBars());
                     }
                 };
             }

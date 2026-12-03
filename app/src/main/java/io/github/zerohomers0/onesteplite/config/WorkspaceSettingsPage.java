@@ -35,6 +35,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
     private ShortcutManagementPage shortcutPage;
     private final ShortcutManagementPage.Warmup shortcutWarmup=new ShortcutManagementPage.Warmup();
     private Bundle shortcutDraft;
+    private Bundle pendingWechatImport;
     private final android.database.ContentObserver gestureObserver =
             new android.database.ContentObserver(new android.os.Handler(android.os.Looper.getMainLooper())) {
         @Override public void onChange(boolean selfChange) {
@@ -62,6 +63,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
         }
         int restored = state == null ? HOME : state.getInt("settings_page", HOME);
         shortcutDraft=state==null?null:state.getBundle("shortcuts");
+        pendingWechatImport=state==null?null:state.getBundle("pending_wechat_import");
         show(switch (restored) {
             case SWAP, GESTURE, LANDSCAPE, APPS, SHARE, ABOUT,
                     WINDOWS, TOP_BAR, APPEARANCE, SHARING, CONTACTS, MINI_PROGRAMS -> restored;
@@ -74,6 +76,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
         if(shortcutPage!=null){Bundle draft=new Bundle();shortcutPage.saveDraft(draft);state.putBundle("shortcuts",draft);}
         state.putInt("settings_page", screen);
         state.putIntArray("settings_scroll", scrollPositions);
+        if(pendingWechatImport!=null)state.putBundle("pending_wechat_import",pendingWechatImport);
     }
 
     void refreshLayout() {
@@ -336,7 +339,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
                 if(scroll!=owner || !isAttachedToWindow())return;
                 if(complete){
                     show(screen,false);
-                    if(!retained)Toast.makeText(activity,"已导入，系统仍需要保留原桌面快捷方式",Toast.LENGTH_LONG).show();
+                    if(!retained)Toast.makeText(activity,"已导入，但未能保存独立启动记录，请暂时保留桌面图标",Toast.LENGTH_LONG).show();
                 }
                 else Toast.makeText(activity,"无法导入，最多添加 5 项",Toast.LENGTH_SHORT).show();
             });
@@ -346,6 +349,18 @@ final class WorkspaceSettingsPage extends FrameLayout {
     private void importWechatShortcut(String kind) {
         var launch=activity.getPackageManager().getLaunchIntentForPackage(DesktopContactShortcuts.PACKAGE);
         if(launch==null){Toast.makeText(activity,"无法打开微信",Toast.LENGTH_SHORT).show();return;}
+        ScrollView original=scroll;
+        WECHAT_WORKER.execute(()->{
+            var desktop=DesktopContactShortcuts.readWechatDesktop(activity);
+            activity.runOnUiThread(()->{
+                if(scroll!=original || !isAttachedToWindow() || activity.isFinishing())return;
+                startWechatImport(kind,launch,desktop);
+            });
+        });
+    }
+
+    private void startWechatImport(String kind,android.content.Intent launch,
+            java.util.List<DesktopContactShortcuts.Entry> desktop) {
         Bundle armed=ShortcutSettingsClient.contactImport(activity,SettingsProtocol.ARM_CONTACT_IMPORT,kind);
         if(armed!=null && armed.getBoolean(SettingsProtocol.EXTRA_LIMIT_REACHED)){
             Toast.makeText(activity,"最多添加 5 个，请先删除一个",Toast.LENGTH_SHORT).show();return;
@@ -353,12 +368,40 @@ final class WorkspaceSettingsPage extends FrameLayout {
         if(armed==null){
             Toast.makeText(activity,"无法开始导入，请重试",Toast.LENGTH_SHORT).show();return;
         }
+        pendingWechatImport=null;
+        if(desktop!=null){
+            pendingWechatImport=new Bundle();
+            pendingWechatImport.putString("kind",kind);
+            pendingWechatImport.putLong("deadline",android.os.SystemClock.elapsedRealtime()+120_000L);
+            pendingWechatImport.putStringArrayList("keys",new java.util.ArrayList<>(
+                    desktop.stream().map(DesktopContactShortcuts.Entry::key).toList()));
+        }
         Toast.makeText(activity,"在微信内选择「添加到桌面」",Toast.LENGTH_LONG).show();
-        activity.startActivity(launch);
+        try{activity.startActivity(launch);}
+        catch(android.content.ActivityNotFoundException unavailable){
+            pendingWechatImport=null;
+            Toast.makeText(activity,"无法打开微信",Toast.LENGTH_SHORT).show();
+        }
     }
 
     void refreshContactShortcuts() {
         if(screen==CONTACTS || screen==MINI_PROGRAMS)show(screen,false);
+        Bundle pending=pendingWechatImport;
+        pendingWechatImport=null;
+        if(pending==null || android.os.SystemClock.elapsedRealtime()>=pending.getLong("deadline"))return;
+        ScrollView original=scroll;
+        WECHAT_WORKER.execute(()->{
+            var desktop=DesktopContactShortcuts.readWechatDesktop(activity);
+            var previous=pending.getStringArrayList("keys");
+            if(desktop==null || previous==null)return;
+            var added=desktop.stream().map(DesktopContactShortcuts.Entry::key)
+                    .filter(DesktopContactShortcuts::isWechatKey).filter(key->!previous.contains(key)).limit(2).toList();
+            if(added.size()!=1)return;
+            activity.runOnUiThread(()->{
+                if(scroll==original && isAttachedToWindow() && !activity.isFinishing())
+                    addDesktopShortcut(pending.getString("kind"),added.get(0));
+            });
+        });
     }
 
     private void populateWechatOptions(LinearLayout group,String kind,java.util.List<DesktopContactShortcuts.Entry> available,

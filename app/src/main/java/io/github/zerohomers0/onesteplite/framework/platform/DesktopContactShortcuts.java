@@ -24,6 +24,8 @@ final class DesktopContactShortcuts {
     private static final int MAX_ROWS = 32;
     private static final int ICON_SIZE = 48;
     private static final int MAX_ID = 384;
+    private static final int MAX_SNAPSHOT_BYTES = 64 * 1024;
+    static final String SNAPSHOT = "launch_snapshot";
     private static final Uri URI = Uri.parse(ContentProtocol.ROOT_URI);
 
     private DesktopContactShortcuts() {}
@@ -59,15 +61,25 @@ final class DesktopContactShortcuts {
     }
 
     static List<Entry> read(Context context,java.util.Collection<String> keys) {
+        return read(context,keys,false);
+    }
+
+    static List<Entry> readWechatDesktop(Context context) {
+        return read(context,null,true);
+    }
+
+    private static List<Entry> read(Context context,java.util.Collection<String> keys,boolean wechatOnly) {
         var selected=new ArrayList<String>();
         if(keys!=null)for(String key:keys)if(publisher(key)!=null)selected.add(key);
         Bundle input=new Bundle();
+        if(wechatOnly)input.putBoolean("wechat_only",true);
         if(keys!=null)input.putStringArrayList("keys",selected);
         try {
             Bundle reply = context.getContentResolver().call(URI, ContentProtocol.WECHAT_SHORTCUTS, null, input);
             if (reply == null) return null;
             List<Bundle> rows = reply.getParcelableArrayList("rows", Bundle.class);
             if (rows == null) return null;
+            if(wechatOnly && rows.size()>=MAX_ROWS)return null;
             List<Entry> result = new ArrayList<>(rows.size());
             for (Bundle row : rows) {
                 result.add(new Entry(row.getString("key"), row.getString("label"),
@@ -112,6 +124,11 @@ final class DesktopContactShortcuts {
         try {
             String id=shortcutId(key);
             LauncherApps launcher=context.getSystemService(LauncherApps.class);
+            if(retain){
+                Bundle saved=snapshot(context,launcher,key,pkg,id);
+                if(saved!=null)reply.putBundle(SNAPSHOT,saved);
+                if(input.getBoolean("snapshot_only"))return reply;
+            }
             int ownedFlag=LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED;
             var owned=pinned(launcher,pkg,null,ownedFlag);
             if(owned==null)return reply;
@@ -168,36 +185,90 @@ final class DesktopContactShortcuts {
 
     private static IBinder shortcutService() throws ClassNotFoundException {
         Object binder=XposedHelpers.callStaticMethod(Class.forName("android.os.ServiceManager"),"getService","shortcut");
-        return binder instanceof IBinder service
-                && service.getClass().getName().equals("com.android.server.pm.ShortcutService")?service:null;
+        if(!(binder instanceof IBinder service))return null;
+        Class<?> type=Class.forName("com.android.server.pm.ShortcutService",false,service.getClass().getClassLoader());
+        return type.isInstance(service)?service:null;
     }
 
-    private static boolean openWechatText(Context context,String id,String text) {
-        if(text.isEmpty() || text.length()>32768)return false;
+    private static ShortcutInfo publishedShortcut(Context context,String pkg,String id) {
         try {
             IBinder service=shortcutService();
-            if(service==null)return false;
+            if(service==null)return null;
             int user=Process.myUid()/100000;
-            Intent[] launches;
             synchronized(XposedHelpers.getObjectField(service,"mLock")){
-                Object candidate=XposedHelpers.callMethod(service,"getShortcutInfoLocked",
-                        user,context.getPackageName(),PACKAGE,id,user,true);
+                Object candidate=null;
+                try {
+                    Object userState=XposedHelpers.callMethod(service,"getUserShortcutsLocked",user);
+                    Object packageState=XposedHelpers.callMethod(userState,"getPackageShortcutsIfExists",pkg);
+                    if(packageState!=null)candidate=XposedHelpers.callMethod(packageState,"findShortcutById",id);
+                }catch(RuntimeException | LinkageError unavailable){ /* Try the service-level accessor. */ }
+                if(candidate==null)candidate=XposedHelpers.callMethod(service,"getShortcutInfoLocked",
+                        user,context.getPackageName(),pkg,id,user,true);
                 if(!(candidate instanceof ShortcutInfo row) || !eligible(row) || !row.isPinned()
-                        || !PACKAGE.equals(row.getPackage()) || !id.equals(row.getId()))return false;
-                // Replay only package-bound launch intents published by WeChat.
-                Intent[] intents=row.getIntents();
-                if(intents==null || intents.length==0 || intents.length>8)return false;
-                launches=new Intent[intents.length];
-                for(int i=0;i<intents.length;i++){
-                    Intent intent=intents[i];
-                    if(intent==null || intent.getSelector()!=null)return false;
-                    String target=intent.getComponent()==null?intent.getPackage():intent.getComponent().getPackageName();
-                    if(!PACKAGE.equals(target))return false;
-                    launches[i]=new Intent(intent);
-                }
+                        || !pkg.equals(row.getPackage()) || !id.equals(row.getId()))return null;
+                return row;
             }
+        }catch(ReflectiveOperationException | RuntimeException | LinkageError unavailable){return null;}
+    }
+
+    private static Bundle snapshot(Context context,LauncherApps launcher,String key,String pkg,String id) {
+        ShortcutInfo row=publishedShortcut(context,pkg,id);
+        if(row==null)return null;
+        Intent[] launches=packageIntents(pkg,row.getIntents());
+        String signer=signer(context,pkg);
+        if(launches==null || signer==null)return null;
+        Bundle saved=description(launcher,row,key);
+        saved.putString("signer",signer);
+        saved.putParcelableArray("intents",launches);
+        return saved;
+    }
+
+    private static Intent[] packageIntents(String pkg,android.os.Parcelable[] intents) {
+        if(intents==null || intents.length==0 || intents.length>8)return null;
+        Intent[] launches=new Intent[intents.length];
+        for(int i=0;i<intents.length;i++){
+            if(!(intents[i] instanceof Intent intent) || intent.getSelector()!=null)return null;
+            String target=intent.getComponent()==null?intent.getPackage():intent.getComponent().getPackageName();
+            if(target!=null && !pkg.equals(target))return null;
+            launches[i]=new Intent(intent).setPackage(pkg);
+            launches[i].setClipData(null);
+            launches[i].removeFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+        }
+        return launches;
+    }
+
+    private static String signer(Context context,String pkg) {
+        try{
+            var info=context.getPackageManager().getPackageInfo(pkg,android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+            if(info.signingInfo==null)return null;
+            var certificates=info.signingInfo.getApkContentsSigners();
+            if(certificates==null || certificates.length==0)return null;
+            var digest=java.security.MessageDigest.getInstance("SHA-256");
+            var hashes=new ArrayList<String>();
+            for(var certificate:certificates)hashes.add(Base64.encodeToString(digest.digest(certificate.toByteArray()),Base64.NO_WRAP));
+            java.util.Collections.sort(hashes);
+            return String.join(":",hashes);
+        }catch(Exception unavailable){return null;}
+    }
+
+    private static boolean startPublished(Context context,String key,String pkg,String id,String text,Bundle saved) {
+        if(text!=null && (!PACKAGE.equals(pkg) || text.isEmpty() || text.length()>32768))return false;
+        try {
+            String installedSigner=signer(context,pkg);
+            Intent[] launches=saved!=null && installedSigner!=null && key.equals(saved.getString("key"))
+                    && installedSigner.equals(saved.getString("signer"))
+                    ?packageIntents(pkg,saved.getParcelableArray("intents",Intent.class)):null;
+            if(launches==null){
+                ShortcutInfo row=publishedShortcut(context,pkg,id);
+                launches=row==null?null:packageIntents(pkg,row.getIntents());
+            }
+            if(launches==null)return false;
             launches[0].addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            launches[launches.length-1].putExtra("wechat_text",text);
+            if(text!=null)launches[launches.length-1].putExtra("wechat_text",text);
+            int user=Process.myUid()/100000;
+            IBinder service=shortcutService();
+            if(service==null)return false;
             ClassLoader loader=service.getClass().getClassLoader();
             Class<?> atm=XposedHelpers.findClass("com.android.server.wm.ActivityTaskManagerInternal",loader);
             Class<?> locals=XposedHelpers.findClass("com.android.server.LocalServices",loader);
@@ -205,7 +276,7 @@ final class DesktopContactShortcuts {
             Bundle options=ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(
                     ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle();
             int result=(Integer)XposedHelpers.callMethod(manager,"startActivitiesAsPackage",
-                    PACKAGE,null,user,launches,options);
+                    pkg,null,user,launches,options);
             return Boolean.TRUE.equals(XposedHelpers.callStaticMethod(android.app.ActivityManager.class,
                     "isStartResultSuccessful",result));
         }catch(ReflectiveOperationException | RuntimeException | LinkageError unavailable){
@@ -232,7 +303,8 @@ final class DesktopContactShortcuts {
         LauncherApps launcher=context.getSystemService(LauncherApps.class);
         if(launcher==null)return null;
         List<ShortcutInfo> items;
-        try{items=pinned(launcher,null,null,LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED_BY_ANY_LAUNCHER);}
+        String pkg=input!=null && input.getBoolean("wechat_only")?PACKAGE:null;
+        try{items=pinned(launcher,pkg,null,LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED_BY_ANY_LAUNCHER);}
         catch(RuntimeException unavailable){return null;}
         if(items==null)return null;
         ArrayList<Bundle> rows=new ArrayList<>();
@@ -240,18 +312,56 @@ final class DesktopContactShortcuts {
             if(!eligible(shortcut))continue;
             String key=shortcutKey(shortcut);
             if(publisher(key)==null || selected!=null && !selected.contains(key))continue;
-            Bundle row = new Bundle();
-            row.putString("key",key);
-            CharSequence label = shortcut.getShortLabel();
-            row.putString("label", label == null ? shortcut.getPackage() : label.subSequence(0, Math.min(128, label.length())).toString());
-            Bitmap icon = icon(launcher, shortcut);
-            if (icon != null) row.putParcelable("icon", icon);
-            rows.add(row);
+            rows.add(description(launcher,shortcut,key));
             if (rows.size() == MAX_ROWS) break;
         }
         Bundle reply=new Bundle();
         reply.putParcelableArrayList("rows", rows);
         return reply;
+    }
+
+    private static Bundle description(LauncherApps launcher,ShortcutInfo shortcut,String key) {
+        Bundle row=new Bundle();
+        row.putString("key",key);
+        CharSequence label=shortcut.getShortLabel();
+        row.putString("label",label==null?shortcut.getPackage():label.subSequence(0,Math.min(128,label.length())).toString());
+        Bitmap bitmap=icon(launcher,shortcut);
+        if(bitmap!=null)row.putParcelable("icon",bitmap);
+        return row;
+    }
+
+    static boolean saveSnapshot(Context context,String key,Bundle saved) {
+        if(saved==null || !key.equals(saved.getString("key")))return false;
+        android.os.Parcel parcel=android.os.Parcel.obtain();
+        try {
+            parcel.writeBundle(saved);
+            if(parcel.dataSize()>MAX_SNAPSHOT_BYTES || parcel.hasFileDescriptors())return false;
+            return snapshots(context).edit().putString(key,Base64.encodeToString(parcel.marshall(),Base64.NO_WRAP)).commit();
+        }catch(RuntimeException unavailable){return false;}
+        finally{parcel.recycle();}
+    }
+
+    static Bundle readSnapshot(Context context,String key) {
+        String encoded=snapshots(context).getString(key,null);
+        if(encoded==null || encoded.length()>MAX_SNAPSHOT_BYTES*2)return null;
+        android.os.Parcel parcel=android.os.Parcel.obtain();
+        try {
+            byte[] bytes=Base64.decode(encoded,Base64.NO_WRAP);
+            if(bytes.length>MAX_SNAPSHOT_BYTES)return null;
+            parcel.unmarshall(bytes,0,bytes.length);
+            parcel.setDataPosition(0);
+            Bundle saved=parcel.readBundle(Intent.class.getClassLoader());
+            return saved!=null && key.equals(saved.getString("key"))?saved:null;
+        }catch(RuntimeException unavailable){return null;}
+        finally{parcel.recycle();}
+    }
+
+    static void removeSnapshot(Context context,String key) {
+        snapshots(context).edit().remove(key).apply();
+    }
+
+    private static android.content.SharedPreferences snapshots(Context context) {
+        return context.getSharedPreferences("imported_desktop_shortcuts",Context.MODE_PRIVATE);
     }
 
     private static Bitmap icon(LauncherApps launcher, ShortcutInfo shortcut) {
@@ -345,16 +455,24 @@ final class DesktopContactShortcuts {
         try {
             String id=shortcutId(key);
             String text=input.getString("wechat_text");
+            Bundle saved=input.getBundle(SNAPSHOT);
             if(text!=null){
-                result.putBoolean("opened",PACKAGE.equals(pkg) && openWechatText(context,id,text));
+                result.putBoolean("opened",startPublished(context,key,pkg,id,text,saved));
                 return result;
             }
-            LauncherApps launcher = context.getSystemService(LauncherApps.class);
-            List<ShortcutInfo> items=pinned(launcher,pkg,id,LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED_BY_ANY_LAUNCHER);
-            if (items == null || items.stream().noneMatch(item -> eligible(item) && id.equals(item.getId()))) return result;
-            launcher.startShortcut(pkg,id,null,null,Process.myUserHandle());
-            result.putBoolean("opened", true);
+            if(startLive(context,pkg,id) || startPublished(context,key,pkg,id,null,saved))
+                result.putBoolean("opened",true);
         } catch (RuntimeException unavailable) { /* The launcher shortcut may have expired. */ }
         return result;
+    }
+
+    private static boolean startLive(Context context,String pkg,String id) {
+        try {
+            LauncherApps launcher=context.getSystemService(LauncherApps.class);
+            List<ShortcutInfo> items=pinned(launcher,pkg,id,LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED_BY_ANY_LAUNCHER);
+            if(items==null || items.stream().noneMatch(item->eligible(item) && id.equals(item.getId())))return false;
+            launcher.startShortcut(pkg,id,null,null,Process.myUserHandle());
+            return true;
+        }catch(RuntimeException unavailable){return false;}
     }
 }

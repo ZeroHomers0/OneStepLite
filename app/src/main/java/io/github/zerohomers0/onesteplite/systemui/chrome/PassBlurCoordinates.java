@@ -21,7 +21,7 @@ final class PassBlurCoordinates {
         return (previous == null) != (panel == null);
     }
 
-    boolean stage(Object owner, Object transaction, float scale, float x, float y) {
+    boolean stage(Object owner, Object transaction, float scale, float x, float y, boolean fullWidth) {
         if (owner == null || transaction == null || !Float.isFinite(scale)
                 || scale <= 0f || scale > 1f || !Float.isFinite(x) || !Float.isFinite(y)
                 || (scale == 1f && (x != 0f || y != 0f))
@@ -43,7 +43,8 @@ final class PassBlurCoordinates {
         }
         if (display != owner || surface == null
                 || !Boolean.TRUE.equals(XposedHelpers.callMethod(surface, "isValid"))) return false;
-        boolean physical = panel(owner) != null;
+        // Magnification can reapply while the display traversal still remembers the previous mode.
+        boolean physical = fullWidth && panel(owner) != null;
         float hintScale = physical ? 1f : scale;
         XposedHelpers.callMethod(transaction, "setMatrix", surface, hintScale, 0f, 0f, hintScale);
         XposedHelpers.callMethod(transaction, "setPosition", surface, physical ? 0f : x, physical ? 0f : y);

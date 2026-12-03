@@ -16,6 +16,16 @@ files = {
 class DesktopContactShortcuts {
  static String retained;
  static boolean retain(android.content.Context c,String key){retained=key;return true;}
+ static final String SNAPSHOT="launch_snapshot";
+ static String publisher(String key){return key==null?null:key.startsWith("desktop:")?"other.app":"com.tencent.mm";}
+ static boolean isWechatKey(String key){return "com.tencent.mm".equals(publisher(key));}
+ static boolean saveSnapshot(android.content.Context c,String key,android.os.Bundle row){
+  if(row==null)return false;c.getSharedPreferences("saved",0).edit().putString("snapshot:"+key,row.getString("label")).commit();return true;
+ }
+ static android.os.Bundle readSnapshot(android.content.Context c,String key){
+  String label=c.getSharedPreferences("saved",0).getString("snapshot:"+key,null);if(label==null)return null;
+  var result=new android.os.Bundle();result.putString("label",label);result.putString("key",key);return result;
+ }
 }''',
     'io/github/zerohomers0/onesteplite/BackgroundExecutor.java': '''package io.github.zerohomers0.onesteplite;
 class BackgroundExecutor {static void execute(Runnable task){task.run();}}''',
@@ -24,8 +34,13 @@ class BackgroundExecutor {static void execute(Runnable task){task.run();}}''',
 'android/os/Bundle.java': '''package android.os;import java.util.*;public class Bundle {
 private final Map<String,Object> data=new HashMap<>();public Bundle(){}public void putString(String k,String v){data.put(k,v);}public void putInt(String k,int v){data.put(k,v);}public int getInt(String k,int fallback){return (Integer)data.getOrDefault(k,fallback);}
 public String getString(String k){return (String)data.get(k);}public void putBoolean(String k,boolean v){data.put(k,v);}
+public void putBundle(String k,Bundle b){data.put(k,b);}public Bundle getBundle(String k){return (Bundle)data.get(k);}
+public void putParcelable(String k,Object v){data.put(k,v);}public <T>T getParcelable(String k,Class<T> c){return c.cast(data.get(k));}
+public void putStringArrayList(String k,ArrayList<String> v){data.put(k,v);}public ArrayList<String> getStringArrayList(String k){return (ArrayList<String>)data.get(k);}
+public void putParcelableArrayList(String k,ArrayList<Bundle> v){data.put(k,v);}public <T>ArrayList<T> getParcelableArrayList(String k,Class<T> c){return (ArrayList<T>)data.get(k);}
 public boolean getBoolean(String k){return Boolean.TRUE.equals(data.get(k));}}''',
-'android/os/Binder.java': 'package android.os;public class Binder {public static int uid=12345;public static int getCallingUid(){return uid;}}',
+'android/graphics/Bitmap.java':'package android.graphics; public class Bitmap {}',
+'android/os/Binder.java': 'package android.os;public class Binder {public static int uid=12345;public static int getCallingUid(){return uid;}public static long clearCallingIdentity(){int old=uid;uid=12345;return old;}public static void restoreCallingIdentity(long old){uid=(int)old;}}',
 'android/os/Process.java': 'package android.os;public class Process {public static final int SYSTEM_UID=1000;public static int myUid(){return 12345;}}',
 'android/os/SystemClock.java': 'package android.os;public class SystemClock {public static long now=100;public static long elapsedRealtime(){return now;}}',
 'android/database/Cursor.java': 'package android.database;public interface Cursor {}',
@@ -178,6 +193,74 @@ check(Boolean.TRUE.equals(ShortcutSettingsClient.write(context,ShortcutSettingsC
 System.out.println("Production shortcut settings checks="+checks+" passed");
 }}''',
 }
+provider_source = (src / 'ContentInboxProvider.java').read_text(encoding='utf-8')
+def member(signature):
+    start = provider_source.index(signature)
+    stop = provider_source.index('{', start) + 1
+    depth = 1
+    while depth:
+        depth += (provider_source[stop] == '{') - (provider_source[stop] == '}')
+        stop += 1
+    return provider_source[start:stop]
+
+provider_methods = '\n'.join(member(name) for name in [
+    '    private synchronized Bundle desktopShortcutRows(',
+    '    private void saveLiveDesktopShortcut(',
+    '    private synchronized Bundle openDesktopShortcut('])
+files['io/github/zerohomers0/onesteplite/DesktopSnapshotRegression.java'] = '''
+package io.github.zerohomers0.onesteplite;
+import android.content.Context;
+import android.os.Bundle;
+import java.util.*;
+class ShareTarget {static String wechatTextKey(String key){return key;}}
+class EditorPasteCompat {
+ static Bundle live;
+ static Bundle lastOpen;
+ static Bundle relay(Context c,String method,Bundle request){
+  if(ContentProtocol.WECHAT_SHORTCUTS.equals(method))return live;
+  Bundle result=new Bundle();
+  if(ContentProtocol.RETAIN_DESKTOP_SHORTCUT.equals(method)){
+   var rows=live.getParcelableArrayList("rows",Bundle.class);
+   for(Bundle row:rows)if(request.getString("key").equals(row.getString("key")))
+    result.putBundle(DesktopContactShortcuts.SNAPSHOT,row);
+  }else{lastOpen=request;result.putBoolean("opened",request.getBundle(DesktopContactShortcuts.SNAPSHOT)!=null);}
+  return result;
+ }
+}
+public class DesktopSnapshotRegression {
+ final Context context;
+ final String contact="contact",other="desktop:other.app:shortcut";
+ DesktopSnapshotRegression(Context context){this.context=context;}
+ Context getContext(){return context;}
+ boolean selectedDesktopShortcut(String key){return contact.equals(key)||other.equals(key);}
+ boolean selectedDesktopShortcut(String key,String kind){return contact.equals(key);}
+ __METHODS__
+ static Bundle row(String key,String label){Bundle b=new Bundle();b.putString("key",key);b.putString("label",label);return b;}
+ static void check(boolean result,String why){if(!result)throw new AssertionError(why);}
+ public static void main(String[] args){
+  Context context=new Context();var first=new DesktopSnapshotRegression(context);
+  Bundle query=new Bundle();
+  query.putStringArrayList("keys",new ArrayList<>(List.of(first.contact,first.other)));
+  EditorPasteCompat.live=new Bundle();
+  EditorPasteCompat.live.putParcelableArrayList("rows",new ArrayList<>(List.of(row(first.contact,"Contact"),row(first.other,"Shortcut"))));
+  first.desktopShortcutRows(query);
+  EditorPasteCompat.live=null;
+  var restarted=new DesktopSnapshotRegression(context);
+  var rows=restarted.desktopShortcutRows(query).getParcelableArrayList("rows",Bundle.class);
+  check(rows.size()==2 && "Shortcut".equals(rows.get(1).getString("label")),"desktop deletion leaves both imported entries visible");
+  Bundle request=row(first.other,"");request.putBundle(DesktopContactShortcuts.SNAPSHOT,row(first.other,"Injected"));
+  check(restarted.openDesktopShortcut(request).getBoolean("opened")
+    && "Shortcut".equals(EditorPasteCompat.lastOpen.getBundle(DesktopContactShortcuts.SNAPSHOT).getString("label")),
+    "open uses the privately saved record and discards caller-supplied snapshots");
+  request.putString("wechat_text","message");
+  check(restarted.openDesktopShortcut(request)==null,"generic shortcuts cannot receive WeChat text");
+  request=row(first.contact,"");request.putString("wechat_text","message");
+  check(restarted.openDesktopShortcut(request).getBoolean("opened")
+    && "message".equals(EditorPasteCompat.lastOpen.getString("wechat_text")),"WeChat text uses the same saved record");
+  System.out.println("Desktop shortcut snapshot routing checks=4 passed");
+ }
+}
+'''.replace('__METHODS__',provider_methods)
 paths = []
 for name, body in files.items():
     path = out / name
@@ -185,7 +268,8 @@ for name, body in files.items():
     path.write_text(body, encoding='utf-8')
     paths.append(str(path))
 paths += [str(src / 'WorkspaceSettingsProvider.java'), str(src / 'ShortcutSettingsStore.java'), str(src / 'WorkspaceContract.java'), str(src / 'Actions.java'), str(src / 'ProtocolVersion.java'), str(src / 'SettingsProtocol.java'),
-          str(src / 'ShortcutSettingsClient.java'), str(src / 'QuickAppOrder.java')]
+          str(src / 'ShortcutSettingsClient.java'), str(src / 'QuickAppOrder.java'),str(src / 'ContentProtocol.java')]
 jdk = Path(os.environ['ONESTEPLITE_JAVA_BIN'])
 subprocess.run([str(jdk / 'javac.exe'), '-encoding', 'UTF-8', '--release', '17', '-d', str(out), *paths], check=True)
 subprocess.run([str(jdk / 'java.exe'), '-cp', str(out), 'io.github.zerohomers0.onesteplite.ShortcutSettingsRegression'], check=True)
+subprocess.run([str(jdk / 'java.exe'), '-cp', str(out), 'io.github.zerohomers0.onesteplite.DesktopSnapshotRegression'], check=True)

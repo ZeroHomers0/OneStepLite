@@ -56,11 +56,15 @@ final class InputMagnificationPolicy {
     }
 
     static boolean physicalPanelSampling(String build,boolean fullWidth,int type,String pkg,CharSequence title) {
-        return build!=null && build.startsWith("OS4.") && title!=null
-                && (Packages.SYSTEM_UI.equals(pkg) && type==WindowTypes.NOTIFICATION_SHADE
-                    && "NotificationShade".contentEquals(title)
-                    || fullWidth && (Packages.SYSTEM_UI.equals(pkg) || "miui.systemui.plugin".equals(pkg))
+        return fullWidth && build!=null && build.startsWith("OS4.") && title!=null
+                && (notificationShade(type,pkg,title)
+                    || (Packages.SYSTEM_UI.equals(pkg) || "miui.systemui.plugin".equals(pkg))
                     && ("ControlCenter".contentEquals(title) || "ControlCenterWindow".contentEquals(title)));
+    }
+
+    static boolean notificationShade(int type,String pkg,CharSequence title) {
+        return type==WindowTypes.NOTIFICATION_SHADE && Packages.SYSTEM_UI.equals(pkg)
+                && title!=null && "NotificationShade".contentEquals(title);
     }
 
     static boolean shouldExcludeFromMagnification(int windowType,

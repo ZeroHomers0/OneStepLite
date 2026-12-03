@@ -52,6 +52,10 @@ final class LauncherContactCapture {
         Bundle result=ShortcutSettingsClient.contactImport(context,SettingsProtocol.FINISH_CONTACT_IMPORT,token);
         if(result==null || !result.getBoolean(SettingsProtocol.EXTRA_SAVED))
             android.util.Log.w(Tags.PROBE,"WeChat shortcut selection could not be saved");
+        else if(!result.getBoolean("retained"))
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(()->
+                    android.widget.Toast.makeText(context,"未能保存独立启动记录，请重新导入微信快捷方式",
+                            android.widget.Toast.LENGTH_SHORT).show());
         return true;
     }
 }

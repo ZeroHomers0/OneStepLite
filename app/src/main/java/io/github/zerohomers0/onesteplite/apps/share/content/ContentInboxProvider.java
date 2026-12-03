@@ -43,10 +43,71 @@ public final class ContentInboxProvider extends ContentProvider {
         if(retain!=selectedDesktopShortcut(key))return null;
         var owners=getContext().createDeviceProtectedStorageContext()
                 .getSharedPreferences("desktop_shortcut_retention",Context.MODE_PRIVATE);
+        if(!retain)DesktopContactShortcuts.removeSnapshot(getContext(),key);
         if(!retain && !owners.getBoolean(key,false))return null;
-        Bundle reply=EditorPasteCompat.relay(getContext(),method,input);
+        Bundle request=new Bundle();request.putString("key",key);
+        Bundle reply=EditorPasteCompat.relay(getContext(),method,request);
+        if(retain){
+            if(reply==null)reply=new Bundle();
+            boolean saved=DesktopContactShortcuts.saveSnapshot(getContext(),key,
+                    reply.getBundle(DesktopContactShortcuts.SNAPSHOT));
+            reply.remove(DesktopContactShortcuts.SNAPSHOT);
+            reply.putBoolean("retained",saved || DesktopContactShortcuts.readSnapshot(getContext(),key)!=null);
+        }
         if(reply!=null && retain && reply.getBoolean("created"))owners.edit().putBoolean(key,true).apply();
         if(reply!=null && !retain && reply.getBoolean("released"))owners.edit().remove(key).apply();
+        return reply;
+    }
+
+    private synchronized Bundle desktopShortcutRows(Bundle input) {
+        Bundle live=EditorPasteCompat.relay(getContext(),ContentProtocol.WECHAT_SHORTCUTS,input);
+        var keys=input==null?null:input.getStringArrayList("keys");
+        if(keys==null)return live;
+        var rows=live==null?null:live.getParcelableArrayList("rows",Bundle.class);
+        var shown=new java.util.LinkedHashMap<String,Bundle>();
+        if(rows!=null)for(Bundle row:rows)shown.put(row.getString("key"),row);
+        for(String key:keys){
+            if(DesktopContactShortcuts.publisher(key)==null || !selectedDesktopShortcut(key))continue;
+            Bundle saved=DesktopContactShortcuts.readSnapshot(getContext(),key);
+            if(shown.containsKey(key)){
+                if(saved==null)saveLiveDesktopShortcut(key);
+            }else if(saved!=null){
+                Bundle row=new Bundle();
+                row.putString("key",key);
+                row.putString("label",saved.getString("label"));
+                row.putParcelable("icon",saved.getParcelable("icon",android.graphics.Bitmap.class));
+                shown.put(key,row);
+            }
+        }
+        if(live==null && shown.isEmpty())return null;
+        Bundle result=new Bundle();
+        result.putParcelableArrayList("rows",new java.util.ArrayList<>(shown.values()));
+        return result;
+    }
+
+    private void saveLiveDesktopShortcut(String key) {
+        Bundle request=new Bundle();
+        request.putString("key",key);
+        request.putBoolean("snapshot_only",true);
+        Bundle reply=EditorPasteCompat.relay(getContext(),ContentProtocol.RETAIN_DESKTOP_SHORTCUT,request);
+        if(reply!=null)DesktopContactShortcuts.saveSnapshot(getContext(),key,
+                reply.getBundle(DesktopContactShortcuts.SNAPSHOT));
+    }
+
+    private synchronized Bundle openDesktopShortcut(Bundle input) {
+        String key=input==null?null:input.getString("key");
+        if(DesktopContactShortcuts.publisher(key)==null || !selectedDesktopShortcut(key))return null;
+        String text=input.getString("wechat_text");
+        if(text!=null && (!DesktopContactShortcuts.isWechatKey(key) || text.length()>32768
+                || !selectedDesktopShortcut(key,ShortcutSettingsClient.CONTACTS)))return null;
+        Bundle request=new Bundle();
+        request.putString("key",key);
+        if(text!=null)request.putString("wechat_text",text);
+        Bundle saved=DesktopContactShortcuts.readSnapshot(getContext(),key);
+        if(saved!=null)request.putBundle(DesktopContactShortcuts.SNAPSHOT,saved);
+        Bundle reply=EditorPasteCompat.relay(getContext(),ContentProtocol.OPEN_WECHAT_SHORTCUT,request);
+        if(text!=null && reply!=null && reply.getBoolean("opened"))
+            ShortcutSettingsStore.recordShare(getContext(),ShareTarget.wechatTextKey(key));
         return reply;
     }
 
@@ -87,20 +148,9 @@ public final class ContentInboxProvider extends ContentProvider {
                     DiagnosticReportStore.report(getContext(),DiagnosticJson.snapshotString(DiagnosticRuntime.snapshot())));return result;
         }
         if("share_diagnostics".equals(method)){Bundle result=new Bundle();result.putString("events",ShareDiagnostics.snapshot());return result;}
-        if(ContentProtocol.OPEN_WECHAT_SHORTCUT.equals(method) &&
-                !selectedDesktopShortcut(extras==null?null:extras.getString("key")))return null;
-        if(ContentProtocol.OPEN_WECHAT_SHORTCUT.equals(method) && extras!=null && extras.containsKey("wechat_text")
-                && (!DesktopContactShortcuts.isWechatKey(extras.getString("key"))
-                    || !selectedDesktopShortcut(extras.getString("key"),ShortcutSettingsClient.CONTACTS)))return null;
-        if(ContentProtocol.OPEN_WECHAT_SHORTCUT.equals(method) && extras!=null && extras.containsKey("wechat_text")){
-            Bundle result=EditorPasteCompat.relay(getContext(),method,extras);
-            if(result!=null && result.getBoolean("opened"))
-                ShortcutSettingsStore.recordShare(getContext(),ShareTarget.wechatTextKey(extras.getString("key")));
-            return result;
-        }
-        if("conversation_list".equals(method) || ContentProtocol.WECHAT_SHORTCUTS.equals(method)
-                || ContentProtocol.OPEN_WECHAT_SHORTCUT.equals(method))
-            return EditorPasteCompat.relay(getContext(),method,extras);
+        if(ContentProtocol.OPEN_WECHAT_SHORTCUT.equals(method))return openDesktopShortcut(extras);
+        if(ContentProtocol.WECHAT_SHORTCUTS.equals(method))return desktopShortcutRows(extras);
+        if("conversation_list".equals(method))return EditorPasteCompat.relay(getContext(),method,extras);
         if(ContentProtocol.RECOGNITION_USED.equals(method)){
             ShortcutSettingsStore.recordShare(getContext(),ShareActions.IMAGE_TEXT.flattenToString());
             return new Bundle();

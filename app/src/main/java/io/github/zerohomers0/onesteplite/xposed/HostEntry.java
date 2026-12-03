@@ -241,7 +241,7 @@ public class HostEntry {
     static Object sPublishedMainUiState;
     static final PassBlurCoordinates sPassBlurCoordinates = new PassBlurCoordinates();
 
-    static void stagePassBlurCoordinates(Object display, Object transaction, Object spec) {
+    static void stagePassBlurCoordinates(Object display, Object transaction, Object spec, boolean fullWidth) {
         ZoomTarget target = sZoomTarget;
         if (target == null || display != target.display || display != sDisplayContent
                 || !Thread.holdsLock(target.globalLock)) return;
@@ -249,7 +249,8 @@ public class HostEntry {
             sPassBlurCoordinates.stage(display, transaction,
                     spec == null ? 1f : XposedHelpers.getFloatField(spec, "scale"),
                     spec == null ? 0f : XposedHelpers.getFloatField(spec, "offsetX"),
-                    spec == null ? 0f : XposedHelpers.getFloatField(spec, "offsetY"));
+                    spec == null ? 0f : XposedHelpers.getFloatField(spec, "offsetY"),
+                    fullWidth);
         } catch (Throwable error) {
             log("passblur coordinate publication unavailable: " + error.getClass().getSimpleName());
         }
