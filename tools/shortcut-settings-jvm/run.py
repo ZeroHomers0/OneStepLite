@@ -12,6 +12,13 @@ src = package_dir(root)
 out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
 files = {
+    'io/github/zerohomers0/onesteplite/DesktopContactShortcuts.java': '''package io.github.zerohomers0.onesteplite;
+class DesktopContactShortcuts {
+ static String retained;
+ static boolean retain(android.content.Context c,String key){retained=key;return true;}
+}''',
+    'io/github/zerohomers0/onesteplite/BackgroundExecutor.java': '''package io.github.zerohomers0.onesteplite;
+class BackgroundExecutor {static void execute(Runnable task){task.run();}}''',
 'android/net/Uri.java': 'package android.net;public record Uri(String value) {public static Uri parse(String value){return new Uri(value);}}',
 'android/os/ParcelFileDescriptor.java': 'package android.os;public class ParcelFileDescriptor {}',
 'android/os/Bundle.java': '''package android.os;import java.util.*;public class Bundle {
@@ -133,7 +140,8 @@ Binder.uid=10043;Bundle claim=provider.call(SettingsProtocol.CLAIM_CONTACT_IMPOR
 check(claim!=null && provider.call(SettingsProtocol.CLAIM_CONTACT_IMPORT,"differentContact",null)==null,"only the first shortcut can claim the armed import");
 check(provider.call(SettingsProtocol.FINISH_CONTACT_IMPORT,"invalid",null)==null,"incorrect import token cannot write");
 check(provider.call(SettingsProtocol.FINISH_CONTACT_IMPORT,claim.getString("token"),null).getBoolean(SettingsProtocol.EXTRA_SAVED)
-        && provider.call(SettingsProtocol.FINISH_CONTACT_IMPORT,claim.getString("token"),null)==null,"authorized completion persists once");
+        && "newContact".equals(DesktopContactShortcuts.retained)
+        && provider.call(SettingsProtocol.FINISH_CONTACT_IMPORT,claim.getString("token"),null)==null,"authorized completion persists and requests retention once");
 Binder.uid=12345;check("contact\\nnewContact".equals(ShortcutSettingsClient.read(context,ShortcutSettingsClient.CONTACTS)),"import preserves previous contacts");
 provider.call(SettingsProtocol.ARM_CONTACT_IMPORT,null,null);
 android.os.SystemClock.now+=120000;

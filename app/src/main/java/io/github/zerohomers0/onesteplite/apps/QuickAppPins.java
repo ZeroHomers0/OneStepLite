@@ -32,10 +32,6 @@ final class QuickAppPins {
     }
 
     static List<QuickApp> visible(List<QuickApp> apps,QuickAppOrder.Configuration order) {
-        java.util.List<QuickApp> regular=new java.util.ArrayList<>(), shortcuts=new java.util.ArrayList<>();
-        for(QuickApp app:apps)(app.isDesktopShortcut()?shortcuts:regular).add(app);
-        java.util.List<QuickApp> showing=new java.util.ArrayList<>(QuickAppOrder.visibleLimit(order.apply(regular,QuickApp::key)));
-        showing.addAll(shortcuts);
-        return showing;
+        return QuickAppOrder.visibleLimit(order.apply(apps,QuickApp::key));
     }
 }

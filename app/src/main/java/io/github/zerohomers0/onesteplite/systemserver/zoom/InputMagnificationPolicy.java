@@ -40,6 +40,29 @@ final class InputMagnificationPolicy {
                 || type==WindowTypes.SYSTEM_UI_DIALOG && "FlaresView".contentEquals(title);
     }
 
+    static boolean hyperOs4Island(String build,int type,String packageName,CharSequence title) {
+        return build!=null && build.startsWith("OS4.") && type==2009
+                && "miui.systemui.plugin".equals(packageName)
+                && title!=null && "DynamicIslandWindow".contentEquals(title);
+    }
+
+    static boolean temporaryStatusBarParent(String child,String parent) {
+        return parent.matches("TempStatusBarLeash(?:#[0-9]+)?")
+                && child.matches("(?:[0-9a-f]+ )?StatusBar(?:#[0-9]+)?");
+    }
+
+    static boolean fakeSwitchStatusBar(String layer) {
+        return layer.matches("Miui Fake StatusBar(?:#[0-9]+)?");
+    }
+
+    static boolean physicalPanelSampling(String build,boolean fullWidth,int type,String pkg,CharSequence title) {
+        return fullWidth && build!=null && build.startsWith("OS4.") && title!=null
+                && (Packages.SYSTEM_UI.equals(pkg) && type==WindowTypes.NOTIFICATION_SHADE
+                    && "NotificationShade".contentEquals(title)
+                    || (Packages.SYSTEM_UI.equals(pkg) || "miui.systemui.plugin".equals(pkg))
+                    && ("ControlCenter".contentEquals(title) || "ControlCenterWindow".contentEquals(title)));
+    }
+
     static boolean shouldExcludeFromMagnification(int windowType,
             String packageName, CharSequence title) {
         if (!Packages.SYSTEM_UI.equals(packageName) || title == null) return false;

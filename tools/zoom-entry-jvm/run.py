@@ -32,13 +32,14 @@ body = r'''package io.github.zerohomers0.onesteplite;
 import java.util.IdentityHashMap;
 public class ZoomEntryRegression {
  static boolean sZoomed,sFullscreenRotationActive,sZoomFrameApply;static int sNativeLandscapeState;static long topWorkspaceGeneration;static float sZoomScale=1,sZoomOffsetX,sZoomOffset;
- static ZoomTarget sZoomTarget;static Object sDisplayContent;static ZoomCommit sLiveZoomCommit;static int callbacks,nativeSuspensions,refreshes;static boolean failRotation;
+ static ZoomTarget sZoomTarget;static Object sDisplayContent;static ZoomCommit sLiveZoomCommit;static int callbacks,nativeSuspensions,refreshes,restores;static boolean failRotation,failRestore;
+ ZoomTarget completedExit;
  static class Looper {static final Object MAIN=new Object();static Object current=MAIN;static Object myLooper(){return current;}}
  static class Handler {Object getLooper(){return Looper.MAIN;}void post(Runnable r){r.run();}}
  static class ZoomTarget {Handler handler=new Handler();Object globalLock=new Object();Display display=new Display();}
  static class Spec {float scale,offsetX,offsetY;}
  static class Rect {int width(){return 1080;}int height(){return 2460;}}
- static class Display {java.util.List<Boolean> imeParentStates=new java.util.ArrayList<>();Spec mMagnificationSpec;boolean fail;public void applyMagnificationSpec(Spec s){if(fail)throw new IllegalStateException("apply failed");mMagnificationSpec=s;}public Object getPendingTransaction(){return new Object();}public Rect getBounds(){return new Rect();}public int getRotation(){return 0;}public Object getWindowingLayer(){return null;}}
+ static class Display {java.util.List<Boolean> imeParentStates=new java.util.ArrayList<>();Spec mMagnificationSpec;boolean fail;public void applyMagnificationSpec(Spec s){if(fail)throw new IllegalStateException("apply failed");mMagnificationSpec=s.scale==1?null:s;}public Object getPendingTransaction(){return new Object();}public Rect getBounds(){return new Rect();}public int getRotation(){return 0;}public Object getWindowingLayer(){return null;}}
  static class Zoom {boolean sameTuple(float a,float b,float c){return true;}}
  static class ZoomCommit {long transactionId;float actualScale,actualX,actualY;boolean applied;Zoom zoom=new Zoom();void finish(boolean success,String reason){}}
  static class HostEntry {static void log(String message){}}
@@ -55,7 +56,7 @@ public class ZoomEntryRegression {
  }
  void beginFixedMainRotationLocked(Object dc){sFullscreenRotationActive=true;callbacks++;if(!sZoomed)nativeSuspensions++;if(failRotation)throw new IllegalStateException("orientation failure");}
  void endFixedMainRotationLocked(Object dc){sFullscreenRotationActive=false;}
- void layerWorkspaceWithNativeFreeforms(Object d,Object tx){}void restoreExitedMagnificationLocked(ZoomTarget t){}void applyGestureSurfacesLocked(ZoomTarget t,float s,float y,float x){}static void log(String s){}
+ void layerWorkspaceWithNativeFreeforms(Object d,Object tx){}int restoreExitedMagnificationLocked(ZoomTarget t){restores++;return failRestore?-1:0;}void applyGestureSurfacesLocked(ZoomTarget t,float s,float y,float x){}static void log(String s){}
  ACTUAL
  CLEAR_PASS
  static class Container {
@@ -75,6 +76,16 @@ public class ZoomEntryRegression {
   var t=reset();apply(t,.747f);check(callbacks==1&&nativeSuspensions==0,"entry orientation callback sees incoming workspace instead of native fullscreen");check(sZoomed&&sFullscreenRotationActive&&topWorkspaceGeneration==1,"entry published once");check(t.display.mMagnificationSpec.scale==.747f&&sZoomScale==.747f,"applied state retained");
   apply(t,.747f);check(topWorkspaceGeneration==1&&nativeSuspensions==0,"animation frame keeps same workspace generation");apply(t,1);check(!sZoomed&&!sFullscreenRotationActive&&sZoomScale==1&&refreshes==2,"exit restores normal display state");
   check(t.display.imeParentStates.equals(java.util.List.of(true,false)),"IME parent refresh only on zoom entry and exit");
+  t=reset();
+  var sameExit=new ZoomEntryRegression();
+  synchronized(t.globalLock){
+   sameExit.applyDisplayZoomLocked(t,.747f,622,0,null);
+   int before=restores;
+   failRestore=true;sameExit.applyDisplayZoomLocked(t,1,0,0,null);
+   failRestore=false;sameExit.applyDisplayZoomLocked(t,1,0,0,null);
+   sameExit.applyDisplayZoomLocked(t,1,0,0,null);
+   check(restores==before+2,"duplicate identity skips successful restoration and retries a failed one");
+  }
   t=reset();apply(t,.747f);EntryGuard.unlocked=false;apply(t,1);
   check(sRetainedWindow.holds==1&&!sZoomed,"screen-off reset before keyguard hook hides main before restoring fullscreen geometry");
   t=reset();apply(t,.747f);apply(t,1);check(sRetainedWindow.holds==0,"ordinary unlocked exit never hides main");
@@ -114,7 +125,9 @@ target=out/'ZoomEntryRegression.java';target.write_text(body,encoding='utf8')
 jdk=Path(os.environ['ONESTEPLITE_JAVA_BIN'])
 tree=ast.parse((root/'tools/keyguard-zoom-jvm/run.py').read_text(encoding='utf-8-sig'))
 fixtures=next(ast.literal_eval(n.value) for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='files' for t in n.targets))
-extra=[]
+trace=out/'android/os/Trace.java';trace.parent.mkdir(parents=True,exist_ok=True)
+trace.write_text('package android.os; public class Trace {public static void beginSection(String name){} public static void endSection(){}}',encoding='utf-8')
+extra=[str(trace)]
 for name,code in fixtures.items():
  if not name.startswith('de/'):continue
  p=out/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(code,encoding='utf-8');extra.append(str(p))

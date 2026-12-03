@@ -105,7 +105,9 @@ final class ShortcutSettingsStore {
         if(saved!=null && !saved.isEmpty())entries.addAll(List.of(saved.split("\n")));
         entries.add(key);
         Bundle data=new Bundle();data.putString(SettingsProtocol.EXTRA_PINS,String.join("\n",entries));
-        return call(context,SettingsProtocol.WRITE_SHORTCUTS,kind,data);
+        Bundle result=call(context,SettingsProtocol.WRITE_SHORTCUTS,kind,data);
+        if(result.getBoolean(SettingsProtocol.EXTRA_SAVED))result.putString(SettingsProtocol.EXTRA_IMPORTED_SHORTCUT,key);
+        return result;
     }
 
     private static Bundle addSms(SharedPreferences prefs,Context context,String kind,Bundle data) {

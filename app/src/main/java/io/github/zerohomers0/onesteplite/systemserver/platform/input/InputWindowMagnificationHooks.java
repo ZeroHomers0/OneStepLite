@@ -51,6 +51,11 @@ final class InputWindowMagnificationHooks {
                             p.setResult(Boolean.FALSE);
                             return;
                         }
+                        if(fullWidthSystemBars && InputMagnificationPolicy.hyperOs4Island(
+                                android.os.Build.VERSION.INCREMENTAL,attrs.type,attrs.packageName,attrs.getTitle())){
+                            p.setResult(Boolean.FALSE);
+                            return;
+                        }
                         if(InputMagnificationPolicy.workspaceSystemBar(attrs.type,attrs.packageName,attrs.getTitle())){
                             p.setResult(!fullWidthSystemBars);
                             return;

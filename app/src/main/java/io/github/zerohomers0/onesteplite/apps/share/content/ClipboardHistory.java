@@ -102,6 +102,15 @@ final class ClipboardHistory {
         return result;
     }
 
+    void remove(String text) {
+        int user=CurrentUser.id();
+        synchronized(lock) {
+            generation++;
+            List<Record> rows=records(user);
+            if(rows.removeIf(row->row.text.equals(text)))save(rows,user);
+        }
+    }
+
     void clear() {
         int user=CurrentUser.id();
         synchronized(lock) {

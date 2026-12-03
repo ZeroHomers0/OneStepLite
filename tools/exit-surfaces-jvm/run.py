@@ -71,7 +71,7 @@ public class ExitSurfaceRegression {
   Container foreign=new Container();foreign.display=d;stale(foreign.mSurfaceControl);restore();check(foreign.mSurfaceControl.scale<1,"untracked native surface untouched");
   sZoomed=true;d.mMagnificationSpec=new Object();stale(original);int writes=d.transaction.writes;check(restore()==0&&d.transaction.writes==writes&&original.scale<1,"new session never reset by old exit");
   sZoomed=false;check(restore()==0,"other active WM magnification preserved");
-  d.mMagnificationSpec=null;c.mLastMagnificationSpec=new Object();check(restore()==0,"container now magnified by another owner skipped");
+  d.mMagnificationSpec=null;c.mLastMagnificationSpec=new Object();check(restore()==-1,"container still under magnification remains eligible for retry");
   c.mLastMagnificationSpec=null;c.mSurfaceControl=new Surface();stale(c.mSurfaceControl);check(restore()==0&&sMagnifiedSurfaces.isEmpty()&&c.mSurfaceControl.scale<1,"recreated surface not overwritten");
   d=reset();c=owned(d);exit(d,c);c.mode=5;stale(c.mSurfaceControl);check(restore()==0&&sMagnifiedSurfaces.isEmpty()&&c.mSurfaceControl.scale<1,"native freeform animation retains leash ownership");
   d=reset();c=owned(d);exit(d,c);c.mSurfaceControl.valid=false;check(restore()==0&&sMagnifiedSurfaces.isEmpty(),"invalid surface pruned");

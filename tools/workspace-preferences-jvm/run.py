@@ -81,11 +81,12 @@ files = {
                 var contact=new QuickApp("contact-shortcut:person");var mini=new QuickApp("contact-shortcut:mini");
                 ShortcutSettingsClient.override="b/Activity";
                 ShortcutSettingsClient.railOrder="contact-shortcut:mini\\nb/Activity\\ncontact-shortcut:person";
-                check(QuickAppPins.arrange(ctx,List.of(a,b,contact,mini)).equals(List.of(b,contact,mini)),
-                        "old global order cannot override the category order");
+                check(QuickAppPins.arrange(ctx,List.of(a,b,contact,mini)).equals(List.of(b)),
+                        "manual mode only displays selected items");
                 ShortcutSettingsClient.railOrder="";
-                check(QuickAppPins.arrange(ctx,List.of(a,b,contact,mini)).equals(List.of(b,contact,mini)),
-                        "clearing the combined order restores the original grouping");
+                ShortcutSettingsClient.override="contact-shortcut:mini\\nb/Activity\\ncontact-shortcut:person";
+                check(QuickAppPins.arrange(ctx,List.of(a,b,contact,mini)).equals(List.of(mini,b,contact)),
+                        "contacts and mini programs use the same manual order as apps");
                 check(XposedHelpers.writes==0,"provider reads never rewrite the legacy secure value");
                 int black=0xff000000,white=0xffffffff;
                 for(int background:new int[]{black,white,0xff202020,0xffeeeeee}) {

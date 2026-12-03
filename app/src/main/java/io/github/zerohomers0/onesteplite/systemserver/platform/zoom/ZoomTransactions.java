@@ -13,6 +13,7 @@ import de.robv.android.xposed.XposedHelpers;
 /** Applies WMS zoom transactions and runs their frame and commit callbacks. */
 final class ZoomTransactions {
     private final HostEntry owner;
+    private ZoomTarget completedExit;
 
     ZoomTransactions(HostEntry owner) {
         this.owner = owner;
@@ -38,6 +39,10 @@ final class ZoomTransactions {
         // Native clear or a separately authenticated, drawn Host handoff releases it.
         if (sKeyguardZoom.blocked()) { scale = 1f; offsetY = 0f; offsetX = 0f; }
         Object dc = target.display;
+        boolean identity=scale==1f && offsetY==0f && offsetX==0f;
+        if(identity && !sZoomed && completedExit==target && commit==null && !nativeVisibility
+                && XposedHelpers.getObjectField(dc,"mMagnificationSpec")==null)return;
+        completedExit=null;
         // SCREEN_OFF's plain zoom reset can arrive before setKeyguardShown.
         // Cover that ordering too, whether or not keep-on-lock is enabled.
         if (sZoomed && scale == 1f && (sKeyguardZoom.sleeping()||!EntryGuard.canOpen(sWmsContext)))
@@ -62,11 +67,17 @@ final class ZoomTransactions {
         sZoomed = scale != 1f;
         if(sZoomed && !previous)topWorkspaceGeneration++;
         try {
-            if (sZoomed) owner.beginFixedMainRotationLocked(dc);
-            else owner.endFixedMainRotationLocked(dc);
-            if (previous != sZoomed) ImeTargetRefresh.refreshParent(dc, HostEntry::log);
-            installZoomCommit(target,dc,commit);
-            XposedHelpers.callMethod(dc, "applyMagnificationSpec", spec);
+            android.os.Trace.beginSection("OneStepLite.zoom.rotation");
+            try {
+                if (sZoomed) owner.beginFixedMainRotationLocked(dc);
+                else owner.endFixedMainRotationLocked(dc);
+                if (previous != sZoomed) ImeTargetRefresh.refreshParent(dc, HostEntry::log);
+            }finally{android.os.Trace.endSection();}
+            android.os.Trace.beginSection("OneStepLite.zoom.magnification");
+            try {
+                installZoomCommit(target,dc,commit);
+                XposedHelpers.callMethod(dc, "applyMagnificationSpec", spec);
+            }finally{android.os.Trace.endSection();}
         } catch (Throwable error) {
             sZoomed = previous;
             sNativeLandscapeState = previousLandscapeState;
@@ -86,19 +97,22 @@ final class ZoomTransactions {
             layerWorkspaceWithNativeFreeforms(dc,
                     XposedHelpers.callMethod(dc, "getPendingTransaction"));
         }
-        if (scale == 1f) {
-            restoreExitedMagnificationLocked(target);
-        }
-        RecentsInput.geometryChanged(XposedHelpers.callMethod(dc, "getPendingTransaction"),
-                scale, offsetY, offsetX);
-        Rect rawDisplayBounds = (Rect) XposedHelpers.callMethod(dc, "getBounds");
-        int rawDisplayRotation = (Integer) XposedHelpers.callMethod(dc, "getRotation");
-        NativeRawInputBridge.update(scale, offsetY, offsetX,
-                rawDisplayBounds.width(), rawDisplayBounds.height(), rawDisplayRotation);
-        // Gesture monitors are input geometry, not per-frame visuals. Rewriting their
-        // crop/matrix/position every animation frame adds a second SF transaction per
-        // frame; the boundary write below keeps them correct at both ends.
-        if (!sZoomFrameApply) applyGestureSurfacesLocked(target, scale, offsetY, offsetX);
+        boolean surfacesRestored=false;
+        android.os.Trace.beginSection("OneStepLite.zoom.exitSurfaces");
+        try {
+            if(identity)surfacesRestored=restoreExitedMagnificationLocked(target)>=0;
+        }finally{android.os.Trace.endSection();}
+        android.os.Trace.beginSection("OneStepLite.zoom.input");
+        try {
+            RecentsInput.geometryChanged(XposedHelpers.callMethod(dc, "getPendingTransaction"),
+                    scale, offsetY, offsetX);
+            Rect rawDisplayBounds = (Rect) XposedHelpers.callMethod(dc, "getBounds");
+            int rawDisplayRotation = (Integer) XposedHelpers.callMethod(dc, "getRotation");
+            NativeRawInputBridge.update(scale, offsetY, offsetX,
+                    rawDisplayBounds.width(), rawDisplayBounds.height(), rawDisplayRotation);
+            // Gesture monitor surface writes belong to the boundary transaction.
+            if (!sZoomFrameApply) applyGestureSurfacesLocked(target, scale, offsetY, offsetX);
+        }finally{android.os.Trace.endSection();}
 
         // 清掉历史版本遗留的固定 1080x2460 显示裁剪（R2 时代的调试代码）：在 17PM 上会把
         // 窗口层裁成 1080x2460，右侧 120px、底部 148px 变成黑边。每次应用 spec 都显式清空，
@@ -107,6 +121,7 @@ final class ZoomTransactions {
         // 只在缩放边界做：这是自愈用的清理，不是逐帧几何。动画期间每帧再开一个
         // SurfaceControl.Transaction 并 apply，会让 SF 每帧多收一次事务，正是掉帧来源。
         clearLegacyDisplayCrop(dc);
+        if(surfacesRestored)completedExit=target;
         // supplies the same matrix and inverse input mapping as the main app windows.
         if (!sZoomFrameApply) {
             log("WM zoom applied scale=" + scale + " offsetY=" + offsetY
@@ -161,6 +176,8 @@ final class ZoomTransactions {
             try {
                 synchronized (target.globalLock) {
                     if (sZoomTarget != target) return;
+                    if (state[0]==1f && state[1]==0f && state[2]==0f
+                            && plan.scale==1f && plan.offsetY==0f && plan.offsetX==0f) return;
                     // The shared start can hold the exact initial tuple across several
                     // vsyncs. Don't run fullscreen cleanup or submit a WM transaction
                     // for those samples; the final static apply still owns completion.

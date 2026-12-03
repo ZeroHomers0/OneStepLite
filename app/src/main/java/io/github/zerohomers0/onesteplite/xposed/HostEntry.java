@@ -275,6 +275,7 @@ public class HostEntry {
         if (target == null || target != sZoomTarget || target.display != sDisplayContent
                 || sZoomed || !Thread.holdsLock(target.globalLock)) return 0;
         int restored = 0;
+        boolean retry = false;
         try {
             if (XposedHelpers.getObjectField(target.display, "mMagnificationSpec") != null) return 0;
             Object transaction = XposedHelpers.callMethod(target.display, "getPendingTransaction");
@@ -290,8 +291,10 @@ public class HostEntry {
                         entries.remove();
                         continue;
                     }
-                    if (XposedHelpers.getObjectField(container, "mLastMagnificationSpec") != null)
+                    if (XposedHelpers.getObjectField(container, "mLastMagnificationSpec") != null) {
+                        retry = true;
                         continue;
+                    }
                     if (Integer.valueOf(5).equals(XposedHelpers.callMethod(container,
                                     "getWindowingMode"))
                             && XposedHelpers.callMethod(container, "asTask") != null) {
@@ -308,7 +311,7 @@ public class HostEntry {
                             (float) XposedHelpers.getIntField(position, "y"));
                     restored++;
                 } catch (Throwable error) {
-                    entries.remove();
+                    retry = true;
                     log("exit surface restoration skipped: " + error);
                 }
             }
@@ -318,8 +321,9 @@ public class HostEntry {
             }
         } catch (Throwable error) {
             log("exit magnification reconciliation unavailable: " + error);
+            return -1;
         }
-        return restored;
+        return retry ? -1 : restored;
     }
 
     /** 宿主写 SystemUI 私有文件时立即处理，避免 250ms 轮询造成的桥/缩放不同帧。 */

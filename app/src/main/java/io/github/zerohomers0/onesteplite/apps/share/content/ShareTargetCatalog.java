@@ -31,16 +31,21 @@ final class ShareTargetCatalog {
         List<ShareTarget> targets=manual && order.manual().isEmpty()?new ArrayList<>()
                 :load(context,content,count,false,manual?order.manual():List.of(),matches);
         targets.removeIf(target->!target.enabled);
+        var contacts=ContactShareTargets.load(context,new ClipDescription("内容",new String[]{contentMime(content)}),count);
+        if(!contacts.isEmpty()){
+            Set<String> keys=new LinkedHashSet<>();
+            for(ShareTarget contact:contacts)keys.add(contact.key());
+            targets.removeIf(target->keys.contains(target.key()));
+            targets.addAll(0,contacts);
+        }
         if(!manual){
             rank(context,targets);
-            targets=new ArrayList<>(order.apply(targets,ShareTarget::key));
+            List<String> pinned=order.mode()==QuickAppOrder.Mode.PINNED?order.pinned():List.of();
+            return QuickAppOrder.visibleLimit(QuickAppOrder.arrange(targets,
+                    java.util.stream.Stream.concat(pinned.stream(),contacts.stream().map(ShareTarget::key))
+                            .toList(),ShareTarget::key));
         }
-        var contacts=ContactShareTargets.load(context,new ClipDescription("内容",new String[]{contentMime(content)}),count);
-        if(contacts.isEmpty())return QuickAppOrder.visibleLimit(targets);
-        Set<String> keys=new LinkedHashSet<>();for(ShareTarget contact:contacts)keys.add(contact.key());
-        targets.removeIf(target->keys.contains(target.key()));
-        targets.addAll(0,contacts);
-        return QuickAppOrder.visibleLimit(targets);
+        return QuickAppOrder.visibleLimit(QuickAppOrder.arrange(targets,order.manual(),ShareTarget::key));
     }
 
     static QuickAppOrder.Configuration configuration(String saved) {
@@ -54,6 +59,12 @@ final class ShareTargetCatalog {
 
     static List<ShareTarget> loadEditor(Context context,ClipDescription content,QuickAppOrder.Configuration order) {
         List<ShareTarget> targets=load(context,content,0,true,List.of(),null);
+        var contacts=new LinkedHashMap<String,ShareTarget>();
+        for(String mime:List.of("text/plain","image/jpeg"))
+            for(ShareTarget contact:ContactShareTargets.load(context,new ClipDescription("内容",new String[]{mime}),1))
+                contacts.putIfAbsent(contact.key(),contact);
+        targets.removeIf(target->contacts.containsKey(target.key()));
+        targets.addAll(contacts.values());
         rank(context,targets);
         LinkedHashSet<String> configured=new LinkedHashSet<>(order.manual());
         configured.addAll(order.pinned());

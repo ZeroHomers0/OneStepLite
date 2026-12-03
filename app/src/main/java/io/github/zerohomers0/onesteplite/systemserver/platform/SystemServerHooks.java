@@ -44,6 +44,7 @@ final class SystemServerHooks {
             return;
         }
         HookGuard.run("systemserver input",HostEntry::log,()->installInputHooks(cl));
+        installFullWidthStatusBarSwitch(cl);
         HookGuard.run("systemserver keyguard",HostEntry::log,()->installKeyguardHooks(cl));
         HookGuard.run("systemserver rotation and focus",HostEntry::log,()->installRotationAndFocusHooks(cl));
         HookGuard.run("systemserver context",HostEntry::log,()->captureSystemContext(cl));
@@ -51,6 +52,44 @@ final class SystemServerHooks {
         HookGuard.run("systemserver zoom observer",HostEntry::log,()->{installZoomFileObserver();startZoomFileWatcher();});
         DiagnosticRuntime.event(DiagnosticsProtocol.Stage.MODULE_LOAD, DiagnosticsProtocol.Result.OK);
     }
+    private static void installFullWidthStatusBarSwitch(ClassLoader loader) {
+        if(!android.os.Build.VERSION.INCREMENTAL.startsWith("OS2."))return;
+        HookGuard.install("HyperOS 2 fullscreen status bar switch",loader,HostEntry::log,session->{
+            Class<?> surface=android.view.SurfaceControl.class;
+            Class<?> transaction=android.view.SurfaceControl.Transaction.class;
+            session.hookMethod(transaction.getDeclaredMethod("reparent",surface,surface),new XC_MethodHook(){
+                @Override protected void beforeHookedMethod(MethodHookParam call) {
+                    if(!protectFullWidthStatusBar())return;
+                    if(InputMagnificationPolicy.temporaryStatusBarParent(surfaceLabel(call.args[0]),
+                            surfaceLabel(call.args[1])))call.setResult(call.thisObject);
+                }
+            });
+            XC_MethodHook suppressFake=new XC_MethodHook(){
+                @Override protected void beforeHookedMethod(MethodHookParam call) {
+                    if(protectFullWidthStatusBar() && InputMagnificationPolicy.fakeSwitchStatusBar(surfaceLabel(call.args[0]))
+                            && (call.args.length==1 || Boolean.TRUE.equals(call.args[1])))
+                        call.setResult(call.thisObject);
+                }
+            };
+            session.hookMethod(transaction.getDeclaredMethod("show",surface),suppressFake);
+            session.hookMethod(transaction.getDeclaredMethod("setVisibility",surface,boolean.class),suppressFake);
+        });
+    }
+
+    private static boolean protectFullWidthStatusBar() {
+        ZoomTarget target=sZoomTarget;
+        return sZoomed && target!=null && target.display==sDisplayContent
+                && InputWindowMagnificationHooks.fullWidthSystemBars();
+    }
+
+    private static String surfaceLabel(Object surface) {
+        if(surface==null)return "";
+        String label=surface.toString();
+        if(!label.startsWith("Surface(name="))return "";
+        int end=label.lastIndexOf(")/");
+        return end<13?"":label.substring(13,end);
+    }
+
     private boolean installDisplayContentHook(ClassLoader cl){
         return HookGuard.install("DisplayContent surface capture",cl,HostEntry::log,hooks->{
             Class<?> dc=hooks.findClass("com.android.server.wm.DisplayContent");
@@ -386,11 +425,41 @@ final class SystemServerHooks {
         });
     }
 
+    private static boolean physicalPassBlurPanel(Object display) {
+        if(!InputWindowMagnificationHooks.fullWidthSystemBars()
+                || !android.os.Build.VERSION.INCREMENTAL.startsWith("OS4."))return false;
+        Object focused=XposedHelpers.getObjectField(display,"mCurrentFocus");
+        if(focused==null)return false;
+        var attrs=(WindowManager.LayoutParams)XposedHelpers.getObjectField(focused,"mAttrs");
+        return attrs!=null && InputMagnificationPolicy.physicalPanelSampling(android.os.Build.VERSION.INCREMENTAL,
+                true,attrs.type,attrs.packageName,attrs.getTitle());
+    }
+
+    private static void installFullWidthPanelSampling(Class<?> display) {
+        if(android.os.Build.VERSION.INCREMENTAL.startsWith("OS4.")){
+            XposedBridge.hookAllMethods(display,"prepareSurfaces",new XC_MethodHook(){
+                private boolean panelSampling;
+                @Override protected void beforeHookedMethod(MethodHookParam p) {
+                    if(p.thisObject!=sDisplayContent)return;
+                    try {
+                        boolean current=sZoomed && physicalPassBlurPanel(p.thisObject);
+                        if(current==panelSampling)return;
+                        Object spec=sZoomed?XposedHelpers.getObjectField(p.thisObject,"mMagnificationSpec"):null;
+                        stagePassBlurCoordinates(p.thisObject,
+                                XposedHelpers.callMethod(p.thisObject,"getPendingTransaction"),current?null:spec);
+                        panelSampling=current;
+                    }catch(Throwable unavailable){log("HyperOS 4 panel sampling unavailable: "+unavailable);}
+                }
+            });
+        }
+    }
+
     private void installMainSystemUiRotation(ClassLoader cl) {
         rotations.installTopSystemBarReturn(cl);
         try {
             sMainImeProcessConfiguration.install(cl);
             Class<?> display = XposedHelpers.findClass("com.android.server.wm.DisplayContent", cl);
+            installFullWidthPanelSampling(display);
             installImeDisplayParent(cl, display);
             XposedBridge.hookAllMethods(display, "updateImeInputAndControlTarget", new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam p) {
@@ -503,6 +572,7 @@ final class SystemServerHooks {
                         rememberMagnifiedSurface(container, spec);
                     }
                     @Override public void stagePassBlur(Object display, Object transaction, Object spec) {
+                        if(display==sDisplayContent && spec!=null && physicalPassBlurPanel(display))spec=null;
                         stagePassBlurCoordinates(display, transaction, spec);
                     }
                 };

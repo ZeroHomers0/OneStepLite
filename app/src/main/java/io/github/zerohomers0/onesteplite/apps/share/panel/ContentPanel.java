@@ -486,6 +486,12 @@ final class ContentPanel {
         View view;
         if(tab==2) {
             ClipboardRow row=new ClipboardRow(context,entry);
+            row.setActions(()->!selecting && !dragging && entries.get(entry.key)==entry,
+                    entry.text==null?null:()->{
+                        if(!selecting && !dragging && entries.get(entry.key)==entry)textPreview(entry);
+                    },()->{
+                        if(!selecting && !dragging && entries.get(entry.key)==entry)deleteClipboardEntry(entry);
+                    });
             view=row;
         } else if(tab==1 && entry.uri!=null) {
             view=new RecentFileRow(context,entry);
@@ -515,7 +521,7 @@ final class ContentPanel {
         params.columnSpec=GridLayout.spec(GridLayout.UNDEFINED,list?3:1);
         params.width=list?contentWidth:imageSize;
         params.height=list?ContentRowStyle.height(context):imageSize;
-        if(list)params.setMargins(0,0,0,dp(2));else params.setMargins(dp(1),dp(1),dp(1),dp(1));
+        if(list)params.setMargins(0,0,0,dp(6));else params.setMargins(dp(1),dp(1),dp(1),dp(1));
         grid.addView(view,params);tiles.put(entry.key,view);if(!batchEntries)refreshSelection();
     }
 
@@ -523,6 +529,38 @@ final class ContentPanel {
         batchEntries=true;
         try{for(ContentEntry entry:rows)addEntry(entry);}
         finally{batchEntries=false;refreshSelection();}
+    }
+
+    private void deleteClipboardEntry(ContentEntry entry) {
+        var prefs=preferences();
+        if(entry.key.startsWith("inbox:")){
+            var hidden=new java.util.LinkedHashSet<>(prefs.getStringSet(
+                    "hidden_clipboard_inbox",java.util.Collections.emptySet()));
+            hidden.add(entry.key);
+            while(hidden.size()>256)hidden.remove(hidden.iterator().next());
+            prefs.edit().putStringSet("hidden_clipboard_inbox",hidden).apply();
+        }else{
+            if(entry.text!=null)history.remove(entry.text);
+            ClipboardManager manager=context.getSystemService(ClipboardManager.class);
+            try {
+                ClipData current=manager==null?null:manager.getPrimaryClip();
+                if(current!=null){
+                    SharePayload payload=new SharePayload(current);
+                    boolean matches=entry.text!=null?entry.text.equals(payload.text):payload.uris.contains(entry.uri);
+                    if(matches){
+                        long timestamp=current.getDescription().getTimestamp();
+                        var hidden=new java.util.LinkedHashSet<String>();
+                        if(prefs.getLong("hidden_primary_clip",-1)==timestamp)
+                            hidden.addAll(prefs.getStringSet("hidden_primary_clip_items",java.util.Collections.emptySet()));
+                        hidden.add(entry.key);
+                        prefs.edit().putLong("hidden_primary_clip",timestamp)
+                                .putStringSet("hidden_primary_clip_items",hidden).apply();
+                    }
+                }
+            }catch(RuntimeException unavailable){ /* The history entry is already removed. */ }
+        }
+        selection.position(tab,scroll.getScrollY());
+        load();
     }
 
     private void timeHeading(long timestamp) {
@@ -601,7 +639,8 @@ final class ContentPanel {
     }
 
     private void loadImportedClipboard(int token,int user,long clearedAt) {
-        java.util.List<ContentEntry> rows=inboxRows(token,2,java.util.Collections.emptySet(),null);
+        java.util.List<ContentEntry> rows=inboxRows(token,2,preferences().getStringSet(
+                "hidden_clipboard_inbox",java.util.Collections.emptySet()),null);
         anchor.post(()->{
             if(!valid(token,user))return;
             boolean heading=false;
@@ -796,6 +835,11 @@ final class ContentPanel {
                             "text/plain",payload.text,null,null));
                     for(Uri uri:payload.uris)current.add(new ContentEntry("clipboard:"+uri,
                             "剪贴板文件，长按拖曳",payload.mime,null,uri,null));
+                    var prefs=preferences();
+                    if(data.getDescription().getTimestamp()==prefs.getLong("hidden_primary_clip",-1)){
+                        var hidden=prefs.getStringSet("hidden_primary_clip_items",java.util.Collections.emptySet());
+                        current.removeIf(entry->hidden.contains(entry.key));
+                    }
                 }
             }
         } catch (RuntimeException unavailable) {
@@ -902,7 +946,7 @@ final class ContentPanel {
         anchor.getLocationOnScreen(location);
         int availableHeight=Math.max(1,bottom-top);
         attrs.width=Math.max(1,Math.min(dp(440),right-left-2*dp(8)));
-        attrs.height=Math.max(1,Math.min(dp(640),availableHeight));
+        attrs.height=Math.max(1,Math.min(dp(520),availableHeight));
         attrs.x=left+(right-left-attrs.width)/2-display.left;
         attrs.y=Math.max(top,Math.min(location[1]+anchor.getHeight()+dp(4),bottom-attrs.height))-display.top;
     }

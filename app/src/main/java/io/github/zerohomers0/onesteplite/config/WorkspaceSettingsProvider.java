@@ -26,8 +26,11 @@ public final class WorkspaceSettingsProvider extends ContentProvider {
         if(SettingsProtocol.CLAIM_CONTACT_IMPORT.equals(method) || SettingsProtocol.FINISH_CONTACT_IMPORT.equals(method)){
             if(uid/100000!=Process.myUid()/100000 || !ownsPackage(uid,Packages.LAUNCHER))
                 throw new SecurityException("Only the same-user launcher can import contacts");
-            return SettingsProtocol.CLAIM_CONTACT_IMPORT.equals(method)?ShortcutSettingsStore.claimContactImport(arg)
-                    :ShortcutSettingsStore.finishContactImport(getContext(),arg);
+            if(SettingsProtocol.CLAIM_CONTACT_IMPORT.equals(method))return ShortcutSettingsStore.claimContactImport(arg);
+            Bundle result=ShortcutSettingsStore.finishContactImport(getContext(),arg);
+            String key=result==null?null:result.getString(SettingsProtocol.EXTRA_IMPORTED_SHORTCUT);
+            if(key!=null)BackgroundExecutor.execute(()->DesktopContactShortcuts.retain(getContext(),key));
+            return result;
         }
         boolean allowed = uid == Process.myUid() || uid == Process.SYSTEM_UID;
         if (!allowed) allowed = isSystemUi(uid);

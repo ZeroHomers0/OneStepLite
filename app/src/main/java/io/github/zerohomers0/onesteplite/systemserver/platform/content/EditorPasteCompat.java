@@ -52,6 +52,8 @@ final class EditorPasteCompat {
             case "conversation_list" -> 3;
             case ContentProtocol.WECHAT_SHORTCUTS -> 4;
             case ContentProtocol.OPEN_WECHAT_SHORTCUT -> 5;
+            case ContentProtocol.RETAIN_DESKTOP_SHORTCUT -> 6;
+            case ContentProtocol.RELEASE_DESKTOP_SHORTCUT -> 7;
             default -> 0;
         };
         if(code==0)throw new IllegalArgumentException("Unknown paste operation");
@@ -95,7 +97,7 @@ final class EditorPasteCompat {
         private volatile IBinder registry;
         private final Binder endpoint=new Binder(){
             @Override protected boolean onTransact(int code,Parcel data,Parcel reply,int flags) throws android.os.RemoteException {
-                if(code<1 || code>5)return super.onTransact(code,data,reply,flags);
+                if(code<1 || code>7)return super.onTransact(code,data,reply,flags);
                 data.enforceInterface(DESCRIPTOR);
                 try{if(Binder.getCallingUid()!=context.getPackageManager().getApplicationInfo(ContentProtocol.MODULE,0).uid)
                     throw new SecurityException("Not module paste relay");}
@@ -163,6 +165,7 @@ final class EditorPasteCompat {
             if(CurrentUser.id()!=android.os.Process.myUid()/100000
                     || context.getSystemService(android.app.KeyguardManager.class).isKeyguardLocked())return null;
             if(code==4)return DesktopContactShortcuts.query(context,input);
+            if(code>=6)return DesktopContactShortcuts.updateRetention(context,input,code==6);
             return active.getAsBoolean()?DesktopContactShortcuts.open(context,input):null;
         }
         private Bundle handle(int code,Bundle input) {

@@ -14,7 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Reads and launches only WeChat shortcuts pinned by the current user's launcher. */
+/** Reads and launches shortcuts published for the current Android user. */
 final class DesktopContactShortcuts {
     static final String PACKAGE = "com.tencent.mm";
     private static final int MAX_ROWS = 32;
@@ -35,9 +35,28 @@ final class DesktopContactShortcuts {
                 Base64.NO_WRAP|Base64.URL_SAFE);
     }
 
+    static String publisher(String key) {
+        if(isWechatKey(key))return PACKAGE;
+        if(key==null || !key.startsWith("desktop:"))return null;
+        int end=key.indexOf(':',8);
+        if(end<9 || end>263 || !isWechatKey(key.substring(end+1)))return null;
+        String pkg=key.substring(8,end);
+        return pkg.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")?pkg:null;
+    }
+
+    private static String shortcutKey(ShortcutInfo shortcut) {
+        String id=key(shortcut.getId());
+        return PACKAGE.equals(shortcut.getPackage())?id:"desktop:"+shortcut.getPackage()+":"+id;
+    }
+
+    private static String shortcutId(String key) {
+        return new String(Base64.decode(key.substring(key.lastIndexOf(':')+1),Base64.URL_SAFE),
+                StandardCharsets.UTF_8);
+    }
+
     static List<Entry> read(Context context,java.util.Collection<String> keys) {
         var selected=new ArrayList<String>();
-        if(keys!=null)for(String key:keys)if(isWechatKey(key))selected.add(key);
+        if(keys!=null)for(String key:keys)if(publisher(key)!=null)selected.add(key);
         Bundle input=new Bundle();
         if(keys!=null)input.putStringArrayList("keys",selected);
         try {
@@ -61,16 +80,65 @@ final class DesktopContactShortcuts {
         return result != null && result.getBoolean("opened");
     }
 
-    private static List<ShortcutInfo> pinned(LauncherApps launcher, String id) {
-        LauncherApps.ShortcutQuery query = new LauncherApps.ShortcutQuery().setPackage(PACKAGE)
-                .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED_BY_ANY_LAUNCHER);
+    static boolean retain(Context context,String key) {
+        return requestRetention(context,key,true);
+    }
+
+    static boolean requestRetention(Context context,String key,boolean retain) {
+        if(publisher(key)==null)return false;
+        Bundle input=new Bundle();
+        input.putString("key",key);
+        try {
+            Bundle reply=context.getContentResolver().call(URI,retain?ContentProtocol.RETAIN_DESKTOP_SHORTCUT:
+                    ContentProtocol.RELEASE_DESKTOP_SHORTCUT,null,input);
+            return reply!=null && reply.getBoolean(retain?"retained":"released");
+        }catch(RuntimeException unavailable){return false;}
+    }
+
+    static synchronized Bundle updateRetention(Context context,Bundle input,boolean retain) {
+        Bundle reply=new Bundle();
+        String key=input==null?null:input.getString("key");
+        String pkg=publisher(key);
+        if(pkg==null)return reply;
+        try {
+            String id=shortcutId(key);
+            LauncherApps launcher=context.getSystemService(LauncherApps.class);
+            int ownedFlag=LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED;
+            var owned=pinned(launcher,pkg,null,ownedFlag);
+            if(owned==null)return reply;
+            var ids=new java.util.LinkedHashSet<String>();
+            for(ShortcutInfo row:owned)ids.add(row.getId());
+            boolean created=retain && !ids.contains(id);
+            if(created){
+                var candidates=pinned(launcher,pkg,id,LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED_BY_ANY_LAUNCHER);
+                if(ids.size()>=MAX_ROWS || candidates==null
+                        || candidates.stream().noneMatch(row->eligible(row) && id.equals(row.getId())))return reply;
+                ids.add(id);
+                launcher.pinShortcuts(pkg,List.copyOf(ids),Process.myUserHandle());
+            }else if(!retain && ids.remove(id)){
+                launcher.pinShortcuts(pkg,List.copyOf(ids),Process.myUserHandle());
+            }
+            var verified=pinned(launcher,pkg,id,ownedFlag);
+            if(verified!=null){
+                boolean pinned=verified.stream().anyMatch(row->id.equals(row.getId()));
+                reply.putBoolean("retained",retain && pinned);
+                reply.putBoolean("created",created && pinned);
+                reply.putBoolean("released",!retain && !pinned);
+            }
+        }catch(RuntimeException unavailable){ /* The ROM can reject retaining another desktop's pin. */ }
+        return reply;
+    }
+
+    private static List<ShortcutInfo> pinned(LauncherApps launcher,String pkg,String id,int flags) {
+        LauncherApps.ShortcutQuery query=new LauncherApps.ShortcutQuery().setQueryFlags(flags);
+        if(pkg!=null)query.setPackage(pkg);
         if (id != null) query.setShortcutIds(List.of(id));
         return launcher.getShortcuts(query, Process.myUserHandle());
     }
 
     private static boolean eligible(ShortcutInfo shortcut) {
         String id = shortcut.getId();
-        return PACKAGE.equals(shortcut.getPackage()) && Process.myUserHandle().equals(shortcut.getUserHandle())
+        return Process.myUserHandle().equals(shortcut.getUserHandle())
                 && shortcut.isEnabled() && id != null && !id.isEmpty() && id.length() <= MAX_ID;
     }
 
@@ -80,16 +148,18 @@ final class DesktopContactShortcuts {
         LauncherApps launcher=context.getSystemService(LauncherApps.class);
         if(launcher==null)return null;
         List<ShortcutInfo> items;
-        try{items=pinned(launcher,null);}
+        try{items=pinned(launcher,null,null,LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED_BY_ANY_LAUNCHER);}
         catch(RuntimeException unavailable){return null;}
         if(items==null)return null;
         ArrayList<Bundle> rows=new ArrayList<>();
         for (ShortcutInfo shortcut : items) {
-            if (!eligible(shortcut) || selected!=null && !selected.contains(key(shortcut.getId()))) continue;
+            if(!eligible(shortcut))continue;
+            String key=shortcutKey(shortcut);
+            if(publisher(key)==null || selected!=null && !selected.contains(key))continue;
             Bundle row = new Bundle();
-            row.putString("key",key(shortcut.getId()));
+            row.putString("key",key);
             CharSequence label = shortcut.getShortLabel();
-            row.putString("label", label == null ? "微信快捷方式" : label.subSequence(0, Math.min(128, label.length())).toString());
+            row.putString("label", label == null ? shortcut.getPackage() : label.subSequence(0, Math.min(128, label.length())).toString());
             Bitmap icon = icon(launcher, shortcut);
             if (icon != null) row.putParcelable("icon", icon);
             rows.add(row);
@@ -117,6 +187,13 @@ final class DesktopContactShortcuts {
             if(source!=null)return context.getPackageManager().getApplicationIcon(source);
         }catch(android.content.pm.PackageManager.NameNotFoundException unavailable){ /* Use the fallback glyph. */ }
         return context.getDrawable(address==null?android.R.drawable.sym_def_app_icon:address.iconResource());
+    }
+
+    static Drawable publisherIcon(Context context,String publisher) {
+        try {return context.getPackageManager().getApplicationIcon(publisher);}
+        catch(android.content.pm.PackageManager.NameNotFoundException unavailable){
+            return context.getDrawable(android.R.drawable.sym_def_app_icon);
+        }
     }
 
     static Bitmap smsAvatar(Context context,String key) {
@@ -161,13 +238,14 @@ final class DesktopContactShortcuts {
     static Bundle open(Context context, Bundle input) {
         Bundle result = new Bundle();
         String key = input == null ? null : input.getString("key");
-        if (!isWechatKey(key)) return result;
+        String pkg=publisher(key);
+        if(pkg==null)return result;
         try {
-            String id = new String(Base64.decode(key, Base64.URL_SAFE), StandardCharsets.UTF_8);
+            String id=shortcutId(key);
             LauncherApps launcher = context.getSystemService(LauncherApps.class);
-            List<ShortcutInfo> items = pinned(launcher,id);
+            List<ShortcutInfo> items=pinned(launcher,pkg,id,LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED_BY_ANY_LAUNCHER);
             if (items == null || items.stream().noneMatch(item -> eligible(item) && id.equals(item.getId()))) return result;
-            launcher.startShortcut(PACKAGE, id, null, null, Process.myUserHandle());
+            launcher.startShortcut(pkg,id,null,null,Process.myUserHandle());
             result.putBoolean("opened", true);
         } catch (RuntimeException unavailable) { /* The launcher shortcut may have expired. */ }
         return result;

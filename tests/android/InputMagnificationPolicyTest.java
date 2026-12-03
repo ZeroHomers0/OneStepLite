@@ -92,6 +92,28 @@ public final class InputMagnificationPolicyTest {
                 && !InputMagnificationPolicy.workspaceSystemBar(WindowTypes.SYSTEM_UI_DIALOG,Packages.SYSTEM_UI,"OneStepLiteContentPanel")
                 && !InputMagnificationPolicy.workspaceSystemBar(WindowTypes.STATUS_BAR,"other.app","StatusBar"),
                 "system bars share one mode without including module panels or other apps");
+        check(InputMagnificationPolicy.hyperOs4Island("OS4.0.1.0",2009,"miui.systemui.plugin","DynamicIslandWindow")
+                && !InputMagnificationPolicy.hyperOs4Island("OS3.0.1.0",2009,"miui.systemui.plugin","DynamicIslandWindow")
+                && !InputMagnificationPolicy.hyperOs4Island("OS4.0.1.0",2017,"miui.systemui.plugin","DynamicIslandWindow")
+                && !InputMagnificationPolicy.hyperOs4Island("OS4.0.1.0",2009,"miui.systemui.plugin","OtherWindow"),
+                "only the HyperOS 4 plug-in island is eligible for the new full-width override");
+        check(InputMagnificationPolicy.physicalPanelSampling("OS4.0.1.0",true,2040,
+                    Packages.SYSTEM_UI,"NotificationShade")
+                && InputMagnificationPolicy.physicalPanelSampling("OS4.0.1.0",true,2020,
+                    "miui.systemui.plugin","ControlCenterWindow")
+                && !InputMagnificationPolicy.physicalPanelSampling("OS3.0.1.0",true,2040,
+                    Packages.SYSTEM_UI,"NotificationShade")
+                && !InputMagnificationPolicy.physicalPanelSampling("OS4.0.1.0",false,2040,
+                    Packages.SYSTEM_UI,"NotificationShade")
+                && !InputMagnificationPolicy.physicalPanelSampling("OS4.0.1.0",true,2040,
+                    "other.app","NotificationShade"),
+                "physical sampling is limited to HyperOS 4 full-width native panels");
+        check(InputMagnificationPolicy.temporaryStatusBarParent("ab12 StatusBar#301","TempStatusBarLeash#302")
+                && !InputMagnificationPolicy.temporaryStatusBarParent("NotificationShade#301","TempStatusBarLeash#302")
+                && !InputMagnificationPolicy.temporaryStatusBarParent("StatusBar#301","Task#302")
+                && InputMagnificationPolicy.fakeSwitchStatusBar("Miui Fake StatusBar#303")
+                && !InputMagnificationPolicy.fakeSwitchStatusBar("Miui Fake StatusBar Overlay"),
+                "only the native switch status bar and its exact fake are matched");
         System.out.println("InputMagnificationPolicy: " + checks + " checks passed");
     }
 

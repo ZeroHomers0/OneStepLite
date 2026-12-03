@@ -106,7 +106,16 @@ public class UnlockGeometryRegression {
   check(hooks.usesDetachedUnlockRoot(new XposedHelpers.Info(0x108,List.of(opening,area,wallpaper))),
       "native application animation detached from its display area needs the workspace transform");
   check(!hooks.usesDetachedUnlockRoot(new XposedHelpers.Info(0x108,List.of(area,wallpaper))),
-      "desktop-only transition keeps native animation geometry");
+      "display area without an opening task keeps native animation geometry");
+  var homeTask=new XposedHelpers.Task(false,true,true,"home");
+  var home=new XposedHelpers.Change(homeTask,0,3,"area",null,0,0);
+  check(hooks.usesDetachedUnlockRoot(new XposedHelpers.Info(0x108,List.of(home,area,wallpaper))),
+      "verified fullscreen home receives the same detached unlock geometry");
+  check(!hooks.usesDetachedUnlockRoot(new XposedHelpers.Info(0,List.of(home,area))),
+      "home outside keyguard exit keeps native geometry");
+  var foreignHome=new XposedHelpers.Change(new XposedHelpers.Task(false,true,true,"foreignHome"),0,3,"area",null,0,0);
+  check(!hooks.usesDetachedUnlockRoot(new XposedHelpers.Info(0x108,List.of(foreignHome,area))),
+      "another user's home is never a workspace root");
   check(!hooks.usesDetachedUnlockRoot(new XposedHelpers.Info(0x108,List.of(opening))),
       "standalone task may already inherit the display area's workspace transform");
   var otherArea=new XposedHelpers.Change(null,1<<23,3,null,"other",0,0);
@@ -183,6 +192,7 @@ class WorkspaceHost {
  final Registry slotRegistry=new Registry();
  static class Registry {
   boolean ordinaryRoot(Object t,int mode){return ((de.robv.android.xposed.XposedHelpers.Task)t).ordinary();}
+  boolean isHomeRoot(Object t){return "home".equals(((de.robv.android.xposed.XposedHelpers.Task)t).token());}
   boolean isSideToken(Object token){return "side".equals(token);}
   boolean mainTaskVisible(Object t){return ((de.robv.android.xposed.XposedHelpers.Task)t).visible();}
  }
@@ -221,6 +231,7 @@ public class XposedHelpers {
   case "getChanges" -> ((Info)target).changes();
   case "getRootCount" -> ((Info)target).roots();
   case "getTaskInfo" -> ((Change)target).task();
+  case "getWindowingMode" -> 1;
   case "getStartDisplayId" -> 0;
   case "getEndDisplayId" -> ((Change)target).display();
   case "getStartRotation" -> 0;

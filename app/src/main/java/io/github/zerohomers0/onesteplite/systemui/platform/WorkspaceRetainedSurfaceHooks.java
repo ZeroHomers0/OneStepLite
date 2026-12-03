@@ -190,8 +190,10 @@ final class WorkspaceRetainedSurfaceHooks {
             int changeFlags = (Integer) XposedHelpers.callMethod(change, "getFlags");
             if (task != null) {
                 int mode = (Integer) XposedHelpers.callMethod(change, "getMode");
+                boolean home = host.slotRegistry.isHomeRoot(task)
+                        && Integer.valueOf(1).equals(XposedHelpers.callMethod(task, "getWindowingMode"));
                 if (openingParent != null || (mode != 1 && mode != 3)
-                        || !host.slotRegistry.ordinaryRoot(task, 1)
+                        || (!home && !host.slotRegistry.ordinaryRoot(task, 1))
                         || host.slotRegistry.isSideToken(XposedHelpers.getObjectField(task, "token")))
                     return false;
                 openingParent = XposedHelpers.callMethod(change, "getParent");

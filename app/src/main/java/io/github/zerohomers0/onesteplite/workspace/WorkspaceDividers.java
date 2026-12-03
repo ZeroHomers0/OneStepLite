@@ -6,7 +6,7 @@ import android.graphics.Paint;
 /** Draws the hairline separators between the main pane and the side cells. */
 final class WorkspaceDividers {
     static void draw(Canvas canvas, WorkspaceLayout layout, float density, float alpha, Paint paint,
-            float sideOffset) {
+            float sideOffset, boolean scrolling) {
         paint.setColor(0x40FFFFFF);
         paint.setAlpha(Math.round(64f * alpha));
         paint.setStrokeWidth(Math.max(1f, .75f * density));
@@ -19,7 +19,7 @@ final class WorkspaceDividers {
             float edge = (layout.mainOnRight ? layout.sideWidth : layout.mainWidth) + sideOffset;
             canvas.drawLine(edge, layout.topStrip, edge, layout.height, paint);
             float left = (layout.mainOnRight ? 0 : layout.mainWidth) + sideOffset;
-            for (int i = 1; i < layout.cellCount; i++) {
+            for (int i = 1; !scrolling && i < layout.cellCount; i++) {
                 float y = layout.cellBounds(i - 1)[3] + layout.gap * .5f;
                 canvas.drawLine(left, y, left + layout.sideWidth, y, paint);
             }

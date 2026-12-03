@@ -89,7 +89,7 @@ final class WorkspaceWindowLayout {
             android.graphics.RectF main = host.windowPresentation.workspaceMainHole();
             canvas.clipOutRect(main);
             WorkspaceDividers.draw(canvas, host.layout, HyperOsStyle.dp(host.ctx, 1f),
-                    host.workspaceAlpha, divider, host.mainSide.sideOffset());
+                    host.workspaceAlpha, divider, host.mainSide.sideOffset(), host.sideRows.isScrolling());
             canvas.restoreToCount(saved);
 
         }

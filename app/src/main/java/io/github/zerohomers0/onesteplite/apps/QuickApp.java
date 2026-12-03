@@ -67,6 +67,7 @@ final class QuickApp {
 
     static List<QuickApp> loadByUsage(Context ctx) {
         List<QuickApp> apps=sortByUsage(ctx,launcherEntries(ctx,null));
+        appendDesktopShortcuts(ctx,apps);
         List<String> ranked=QuickAppOrder.decode(ShortcutSettingsClient.appOrder(ctx));
         return ranked.isEmpty()?apps:QuickAppOrder.arrange(apps,ranked,QuickApp::key);
     }
@@ -94,7 +95,7 @@ final class QuickApp {
                     .stream().limit(ShortcutSettingsClient.MAX_CONTACT_SHORTCUTS).toList());
             if(selected.isEmpty())return;
             Map<String,DesktopContactShortcuts.Entry> byKey=new HashMap<>();
-            if(selected.stream().anyMatch(DesktopContactShortcuts::isWechatKey)){
+            if(selected.stream().anyMatch(key->DesktopContactShortcuts.publisher(key)!=null)){
                 List<DesktopContactShortcuts.Entry> available=DesktopContactShortcuts.read(context,selected);
                 if(available!=null)for(var entry:available)byKey.put(entry.key(),entry);
             }
@@ -107,9 +108,10 @@ final class QuickApp {
                 }
                 var entry=byKey.get(key);
                 if(entry==null)continue;
-                String pkg=DesktopContactShortcuts.PACKAGE;
+                String pkg=DesktopContactShortcuts.publisher(key);
+                if(pkg==null)continue;
                 Drawable icon=contacts.contains(key)?DesktopContactShortcuts.contactIcon(context,entry.icon(),null,entry.label())
-                        :entry.icon()==null?DesktopContactShortcuts.sourceIcon(context,null)
+                        :entry.icon()==null?DesktopContactShortcuts.publisherIcon(context,pkg)
                         :new android.graphics.drawable.BitmapDrawable(context.getResources(),entry.icon());
                 entries.add(new QuickApp(entry.label(),new ComponentName(pkg,""),icon,null,key));
             }

@@ -12,6 +12,7 @@ final class SettingsProtocol {
     static final String ARM_CONTACT_IMPORT = "arm_contact_import";
     static final String CLAIM_CONTACT_IMPORT = "claim_contact_import";
     static final String FINISH_CONTACT_IMPORT = "finish_contact_import";
+    static final String EXTRA_IMPORTED_SHORTCUT = "imported_shortcut";
     static final String READ_CONTACT_AVATAR = "read_contact_avatar";
     static final String ADD_SMS_CONTACT = "add_sms_contact";
     static final String EXTRA_AVATAR = "avatar";

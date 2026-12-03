@@ -35,6 +35,30 @@ public final class ContentInboxProvider extends ContentProvider {
         return true;
     }
 
+    private synchronized Bundle desktopShortcutRetention(String method,Bundle input) {
+        if(Binder.getCallingUid()!=android.os.Process.myUid())throw new SecurityException("Not shortcut settings");
+        String key=input==null?null:input.getString("key");
+        if(DesktopContactShortcuts.publisher(key)==null)return null;
+        boolean retain=ContentProtocol.RETAIN_DESKTOP_SHORTCUT.equals(method);
+        if(retain!=selectedDesktopShortcut(key))return null;
+        var owners=getContext().createDeviceProtectedStorageContext()
+                .getSharedPreferences("desktop_shortcut_retention",Context.MODE_PRIVATE);
+        if(!retain && !owners.getBoolean(key,false))return null;
+        Bundle reply=EditorPasteCompat.relay(getContext(),method,input);
+        if(reply!=null && retain && reply.getBoolean("created"))owners.edit().putBoolean(key,true).apply();
+        if(reply!=null && !retain && reply.getBoolean("released"))owners.edit().remove(key).apply();
+        return reply;
+    }
+
+    private boolean selectedDesktopShortcut(String key) {
+        if(key==null)return false;
+        for(String kind:java.util.List.of(ShortcutSettingsClient.CONTACTS,ShortcutSettingsClient.MINI_PROGRAMS)){
+            Bundle data=ShortcutSettingsStore.call(getContext(),SettingsProtocol.READ_SHORTCUTS,kind,null);
+            if(QuickAppOrder.decode(data.getString(SettingsProtocol.EXTRA_PINS)).contains(key))return true;
+        }
+        return false;
+    }
+
     private void enforceHost() {
         int uid=Binder.getCallingUid();
         if(uid==android.os.Process.myUid())return;
@@ -52,11 +76,15 @@ public final class ContentInboxProvider extends ContentProvider {
         if("paste_register".equals(method))return EditorPasteCompat.relay(getContext(),method,extras);
         enforceHost();
         if(Binder.getCallingUid()/100000!=android.os.Process.myUid()/100000)throw new SecurityException("Different content user");
+        if(ContentProtocol.RETAIN_DESKTOP_SHORTCUT.equals(method) || ContentProtocol.RELEASE_DESKTOP_SHORTCUT.equals(method))
+            return desktopShortcutRetention(method,extras);
         if(DiagnosticsProtocol.CALL_REPORT.equals(method)){
             Bundle result=new Bundle();result.putString(DiagnosticsProtocol.EXTRA_REPORT,
                     DiagnosticReportStore.report(getContext(),DiagnosticJson.snapshotString(DiagnosticRuntime.snapshot())));return result;
         }
         if("share_diagnostics".equals(method)){Bundle result=new Bundle();result.putString("events",ShareDiagnostics.snapshot());return result;}
+        if(ContentProtocol.OPEN_WECHAT_SHORTCUT.equals(method) &&
+                !selectedDesktopShortcut(extras==null?null:extras.getString("key")))return null;
         if("conversation_list".equals(method) || ContentProtocol.WECHAT_SHORTCUTS.equals(method)
                 || ContentProtocol.OPEN_WECHAT_SHORTCUT.equals(method))
             return EditorPasteCompat.relay(getContext(),method,extras);
