@@ -434,7 +434,7 @@ final class SystemServerHooks {
     }
 
     private static boolean departingPassBlurPanelShown(Object panel) {
-        if(!isPassBlurNotificationShade(panel))return false;
+        if(!physicalPassBlurPanel(panel,true))return false;
         Object animator=XposedHelpers.getObjectField(panel,"mWinAnimator");
         return animator!=null && RetainedWindow.surfaceShown(animator);
     }
@@ -476,10 +476,18 @@ final class SystemServerHooks {
                         if(physical && panel==null)panel=openingPassBlurShade(p.thisObject);
                         boolean departing=physical && panel==null
                                 && departingPassBlurPanelShown(sPassBlurCoordinates.panel(p.thisObject));
-                        if(!sPassBlurCoordinates.updatePanel(p.thisObject,panel,departing))return;
-                        Object spec=sZoomed?XposedHelpers.getObjectField(p.thisObject,"mMagnificationSpec"):null;
-                        stagePassBlurCoordinates(p.thisObject,
-                                XposedHelpers.callMethod(p.thisObject,"getPendingTransaction"),spec,physical);
+                        boolean restore=sPassBlurCoordinates.takePanelRestore(p.thisObject);
+                        boolean changed=sPassBlurCoordinates.updatePanel(p.thisObject,panel,departing);
+                        if(!changed && (!restore || !physical || sPassBlurCoordinates.panel(p.thisObject)!=null))
+                            return;
+                        if(changed && physical && sPassBlurCoordinates.panel(p.thisObject)==null){
+                            // Publish again on the next display frame, after the panel's final transaction.
+                            sPassBlurCoordinates.queuePanelRestore(p.thisObject);
+                            XposedHelpers.callMethod(p.thisObject,"scheduleAnimation");
+                        }
+                        sPassBlurCoordinates.stage(p.thisObject,
+                                XposedHelpers.callMethod(p.thisObject,"getPendingTransaction"),
+                                sZoomed?sZoomScale:1f,sZoomed?sZoomOffsetX:0f,sZoomed?sZoomOffset:0f,physical);
                     }catch(Throwable unavailable){log("HyperOS 4 panel sampling unavailable: "+unavailable);}
                 }
 
@@ -488,11 +496,11 @@ final class SystemServerHooks {
                             || p.hasThrowable() || !ownsPanelSampling(p.thisObject))return;
                     try {
                         Object panel=sPassBlurCoordinates.panel(p.thisObject);
-                        if(isPassBlurNotificationShade(panel)
+                        if(physicalPassBlurPanel(panel,true)
                                 && panel!=XposedHelpers.getObjectField(p.thisObject,"mCurrentFocus")
-                                && !Boolean.TRUE.equals(XposedHelpers.callMethod(panel,"isVisible"))
+                                && openingPassBlurShade(p.thisObject)!=panel
                                 && !departingPassBlurPanelShown(panel)){
-                            // Keep the unit hint in the transaction that hides the shade.
+                            // Restore on the traversal after the transaction that hides the panel.
                             XposedHelpers.callMethod(p.thisObject,"scheduleAnimation");
                         }
                     }catch(Throwable unavailable){log("HyperOS 4 panel sampling restore unavailable: "+unavailable);}

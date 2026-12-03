@@ -9,6 +9,7 @@ final class PassBlurCoordinates {
     private SurfaceControl surface;
     private Object panelDisplay;
     private Object panel;
+    private Object panelRestoreDisplay;
 
     Object panel(Object owner) {
         return panelDisplay == owner ? panel : null;
@@ -19,6 +20,16 @@ final class PassBlurCoordinates {
         panel = focusedPanel != null ? focusedPanel : departingPanelShown ? previous : null;
         panelDisplay = panel == null ? null : owner;
         return (previous == null) != (panel == null);
+    }
+
+    void queuePanelRestore(Object owner) {
+        panelRestoreDisplay = owner;
+    }
+
+    boolean takePanelRestore(Object owner) {
+        if (panelRestoreDisplay != owner) return false;
+        panelRestoreDisplay = null;
+        return true;
     }
 
     boolean stage(Object owner, Object transaction, float scale, float x, float y, boolean fullWidth) {

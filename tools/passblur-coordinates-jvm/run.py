@@ -6,6 +6,8 @@ root=Path(__file__).resolve().parents[2];out=Path(sys.argv[1]);out.mkdir(parents
 hooks=(package_dir(root)/'SystemServerHooks.java').read_text(encoding='utf-8')
 opening=hooks[hooks.index('    private static Object openingPassBlurShade('):
               hooks.index('    private static boolean ownsPanelSampling(')]
+departing=hooks[hooks.index('    private static boolean departingPassBlurPanelShown('):
+                hooks.index('    private static boolean isPassBlurNotificationShade(')]
 files={
 'android/view/SurfaceControl.java':r"""package android.view;
 public class SurfaceControl {
@@ -21,6 +23,9 @@ public class SurfaceControl {
 }""",
 'de/robv/android/xposed/XposedHelpers.java':r"""package de.robv.android.xposed;
 public class XposedHelpers {
+ public static Object getObjectField(Object o,String name){
+  try{return o.getClass().getField(name).get(o);}catch(Exception e){throw new RuntimeException(e);}
+ }
  public static Object newInstance(Class<?> c,Object...args){try{return c.getConstructor().newInstance();}catch(Exception e){throw new RuntimeException(e);}}
  public static Object callMethod(Object o,String name,Object...args){
   for(var m:o.getClass().getMethods())if(m.getName().equals(name)&&m.getParameterCount()==args.length)
@@ -32,7 +37,11 @@ public class XposedHelpers {
 import android.view.SurfaceControl;
 public class PassBlurCoordinatesRegression {
  __OPENING__
+ __DEPARTING__
  static boolean isPassBlurNotificationShade(Object window){return window instanceof Shade;}
+ static boolean physicalPassBlurPanel(Object window,boolean fullWidth){return fullWidth && window instanceof Panel;}
+ static class RetainedWindow {static boolean surfaceShown(Object animator){return (Boolean)animator;}}
+ public static class Panel {public Boolean mWinAnimator=true;}
  public static class Shade {boolean visible;public boolean isVisible(){return visible;}}
  public static class Policy {final Shade shade=new Shade();public Object getNotificationShade(){return shade;}}
  static int checks;static void ok(boolean v,String why){checks++;if(!v)throw new AssertionError(why);}
@@ -71,12 +80,28 @@ public class PassBlurCoordinatesRegression {
       &&lease.panel(d)==shade,"main mode uses workspace coordinates even while the outgoing full-width shade is tracked");
   ok(lease.updatePanel(d,null,false)&&lease.stage(d,panel,.75f,38,83,true)
       &&panel.scale==.75f&&panel.x==38&&panel.y==83,"restore latest hint after surface retirement");
+  var center=new Panel();
+  ok(lease.updatePanel(d,center,false),"control center owns the hint on entry");
+  ok(!lease.updatePanel(d,null,departingPassBlurPanelShown(center))
+      &&lease.stage(d,panel,.75f,38,83,true)&&panel.scale==1,"control center retains identity after losing focus while shown");
+  center.mWinAnimator=false;
+  ok(lease.updatePanel(d,null,departingPassBlurPanelShown(center))
+      &&lease.stage(d,panel,.75f,38,83,true)&&panel.scale==.75f&&panel.x==38&&panel.y==83,
+      "control center restores workspace coordinates when its surface retires");
+  lease.queuePanelRestore(d);
+  ok(!lease.takePanelRestore(new Display(0)),"another display cannot consume the restore");
+  var replay=new Tx();
+  ok(lease.takePanelRestore(d)&&lease.stage(d,replay,.76f,40,85,true)
+      &&replay.scale==.76f&&replay.x==40&&replay.y==85,
+      "next traversal can republish the current workspace geometry");
+  ok(!lease.takePanelRestore(d),"restore is consumed once");
   var reset=new Tx();ok(lease.stage(d,reset,1,0,0,true),"exit staged in caller transaction");
   ok(reset.surface==first&&reset.scale==1&&reset.x==0&&reset.y==0&&first.valid,"reset retained until native commit");
   first.valid=false;ok(!lease.stage(d,new Tx(),.7f,0,606,true),"invalid handle cannot publish");
   System.out.println("production passblur coordinate checks="+checks+" passed");
  }
-}""".replace('__OPENING__',opening.replace('XposedHelpers.', 'de.robv.android.xposed.XposedHelpers.'))}
+}""".replace('__OPENING__',opening.replace('XposedHelpers.', 'de.robv.android.xposed.XposedHelpers.'))
+    .replace('__DEPARTING__',departing.replace('XposedHelpers.', 'de.robv.android.xposed.XposedHelpers.'))}
 for n,text in files.items():
  p=out/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text,encoding='utf-8')
 production=package_dir(root)/'PassBlurCoordinates.java'
