@@ -1078,6 +1078,28 @@ final class TaskRotationController {
         }
     }
 
+    boolean handsOffLandscapeExit(Object display) {
+        if (!sFullscreenRotationActive || display != sDisplayContent || (sHeldDisplayRotation & 1) != 0)
+            return false;
+        Object activity = sFixedRotationApp;
+        Integer fixed = activity == null ? null : sTaskRotations.get(activity);
+        if (fixed == null || (fixed & 1) == 0) return false;
+        try {
+            if (XposedHelpers.callMethod(display, "topRunningActivity") != activity
+                    || XposedHelpers.callMethod(activity, "getDisplayContent") != display
+                    || !ownsTaskRotationTransform(activity)) return false;
+            // SystemUI may already have withdrawn its desktop task registry on exit.
+            Object task = XposedHelpers.callMethod(activity, "getTask");
+            if (task == null || !Integer.valueOf(FullscreenRotationPolicy.WINDOWING_MODE_FULLSCREEN)
+                    .equals(XposedHelpers.callMethod(task, "getWindowingMode"))) return false;
+            int request = (Integer) XposedHelpers.callMethod(activity, "getOverrideOrientation");
+            int rotation = (Integer) XposedHelpers.callMethod(display, "getRotation");
+            return (rotation & 1) == 0 && FullscreenRotationPolicy.requestsLandscape(request);
+        } catch (Throwable unavailable) {
+            return false;
+        }
+    }
+
     void endFixedMainRotationLocked(Object display) {
         sTopSystemBars.clear();
         sMainImeProcessConfiguration.clear(HostEntry::log);

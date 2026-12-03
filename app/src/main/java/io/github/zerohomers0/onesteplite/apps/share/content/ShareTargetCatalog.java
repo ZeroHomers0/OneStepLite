@@ -31,7 +31,13 @@ final class ShareTargetCatalog {
         List<ShareTarget> targets=manual && order.manual().isEmpty()?new ArrayList<>()
                 :load(context,content,count,false,manual?order.manual():List.of(),matches);
         targets.removeIf(target->!target.enabled);
-        var contacts=ContactShareTargets.load(context,new ClipDescription("内容",new String[]{contentMime(content)}),count);
+        var contacts=new ArrayList<>(ContactShareTargets.load(context,
+                new ClipDescription("内容",new String[]{contentMime(content)}),count));
+        if(content.getMimeTypeCount()>0 && "text/plain".equals(content.getMimeType(0))
+                && (!manual || order.manual().stream().anyMatch(ShareTarget::isWechatTextKey))) {
+            for(ShareTarget contact:ContactShareTargets.wechatText(context,contacts))
+                if(!manual || order.manual().contains(contact.key()))contacts.add(contact);
+        }
         if(!contacts.isEmpty()){
             Set<String> keys=new LinkedHashSet<>();
             for(ShareTarget contact:contacts)keys.add(contact.key());
@@ -65,7 +71,7 @@ final class ShareTargetCatalog {
                 contacts.putIfAbsent(contact.key(),contact);
         targets.removeIf(target->contacts.containsKey(target.key()));
         targets.addAll(contacts.values());
-        targets.addAll(ContactShareTargets.unavailableInEditor(context,contacts.values()));
+        targets.addAll(ContactShareTargets.wechatText(context,contacts.values()));
         rank(context,targets);
         LinkedHashSet<String> configured=new LinkedHashSet<>(order.manual());
         configured.addAll(order.pinned());

@@ -52,6 +52,13 @@ public class PassBlurCoordinatesRegression {
   ok(next.surface==first&&SurfaceControl.built==1&&next.x==273,"one owned layer reused");
   ok(!lease.stage(new Display(0),new Tx(),.7f,0,606),"different display identity refused");
   ok(!lease.stage(d,next,1,0,1),"malformed reset refused");
+  var shade=new Object();var panel=new Tx();
+  ok(lease.updatePanel(d,shade,false)&&lease.stage(d,panel,.7f,273,606)
+      &&panel.scale==1&&panel.x==0&&panel.y==0,"shade publishes identity without changing the input tuple");
+  ok(!lease.updatePanel(d,null,true)&&lease.panel(d)==shade&&lease.stage(d,panel,.75f,38,83)
+      &&panel.scale==1,"focus can leave before the shade surface");
+  ok(lease.updatePanel(d,null,false)&&lease.stage(d,panel,.75f,38,83)
+      &&panel.scale==.75f&&panel.x==38&&panel.y==83,"restore latest hint after surface retirement");
   var reset=new Tx();ok(lease.stage(d,reset,1,0,0),"exit staged in caller transaction");
   ok(reset.surface==first&&reset.scale==1&&reset.x==0&&reset.y==0&&first.valid,"reset retained until native commit");
   first.valid=false;ok(!lease.stage(d,new Tx(),.7f,0,606),"invalid handle cannot publish");

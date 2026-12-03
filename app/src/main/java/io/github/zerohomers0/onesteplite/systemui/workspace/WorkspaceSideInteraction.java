@@ -1,6 +1,5 @@
 package io.github.zerohomers0.onesteplite;
 
-import android.content.Intent;
 import android.graphics.Rect;
 import android.view.MotionEvent;
 import android.view.View;
@@ -353,45 +352,6 @@ final class WorkspaceSideInteraction {
         if(match==null || !host.slotRegistry.controllerOwns(drag.source(),drag.source().taskId,drag.source().taskToken)
                 || !host.slotRegistry.controllerOwns(match,match.taskId,match.taskToken))return false;
         if (!host.sideRows.reorderRows(drag.source(), match)) host.mainTaskActions.reorderNativeSideSlots(drag.source(), match);
-        return true;
-    }
-    boolean onQuickAppDrag(View target,android.view.DragEvent event,QuickApp app) {
-        if(app.profile!=null || app.isDesktopShortcut())return false;
-        int action=event.getAction();
-        if(action==android.view.DragEvent.ACTION_DRAG_ENDED || action==android.view.DragEvent.ACTION_DRAG_EXITED) {
-            showQuickDrop(target,null);return true;
-        }
-        if(host.scene!=WorkspaceHost.ACTIVE || !host.screenOn || host.keyguardLocked || !WorkspaceHost.boundsHooksReady
-                || host.promotion!=null || host.transferBusy || host.taskCellsCovered) {
-            showQuickDrop(target,null);return false;
-        }
-        if(action==android.view.DragEvent.ACTION_DRAG_STARTED) {
-            return event.getClipDescription()!=null
-                    && event.getClipDescription().hasMimeType(QuickAppRail.APP_DRAG_MIME);
-        }
-        String pkg=app.component.getPackageName();
-        int user=host.slotRegistry.currentUserId();
-        for(Slot slot:host.slots) {
-            if(slot.index>WorkspaceHost.SLOT_MAIN && pkg.equals(slot.pkg)
-                    && (slot.launching || host.mainLaunch.sideTaskMatchesEntry(slot,user,app.component))) {
-                showQuickDrop(target,null);return false;
-            }
-        }
-        Slot match=null;
-        for(int index=1;index<host.CELL_SLOT_COUNT;index++) {
-            Slot slot=host.slots[index];
-            if(!host.slotRegistry.isActive(slot) || slot.occupied || slot.launching || slot.promoting
-                    || slot.closing || slot.rect==null || slot.view==null || !slot.view.isShown())continue;
-            int[] rect=slot.rect;
-            if(event.getX()>=rect[0] && event.getX()<rect[2]
-                    && event.getY()>=rect[1] && event.getY()<rect[3]){match=slot;break;}
-        }
-        if(action!=android.view.DragEvent.ACTION_DROP){showQuickDrop(target,match);return true;}
-        showQuickDrop(target,null);
-        if(match==null)return false;
-        Intent launch=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                .setComponent(app.component);
-        host.launches.launchIntoSlot(match.index,launch,app.label);
         return true;
     }
     void showQuickDrop(View target,Slot slot) {

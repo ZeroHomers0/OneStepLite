@@ -21,7 +21,7 @@ import android.widget.Toast;
 
 /** Settings use the installed system Settings resources and layout proportions. */
 final class WorkspaceSettingsPage extends FrameLayout {
-    private static final int HOME = 0, SWAP = 3, GESTURE = 5, LANDSCAPE = 6, APPS = 7, SHARE = 8, APP_DRAG = 9;
+    private static final int HOME = 0, SWAP = 3, GESTURE = 5, LANDSCAPE = 6, APPS = 7, SHARE = 8;
     private static final int ABOUT = 10, WINDOWS = 11, TOP_BAR = 12, APPEARANCE = 13, SHARING = 14;
     private static final int CONTACTS = 15, MINI_PROGRAMS = 16;
     private static final java.util.concurrent.Executor WECHAT_WORKER=BackgroundExecutor.single("OneStepLite-wechat-shortcuts");
@@ -63,7 +63,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
         int restored = state == null ? HOME : state.getInt("settings_page", HOME);
         shortcutDraft=state==null?null:state.getBundle("shortcuts");
         show(switch (restored) {
-            case SWAP, GESTURE, LANDSCAPE, APPS, SHARE, APP_DRAG, ABOUT,
+            case SWAP, GESTURE, LANDSCAPE, APPS, SHARE, ABOUT,
                     WINDOWS, TOP_BAR, APPEARANCE, SHARING, CONTACTS, MINI_PROGRAMS -> restored;
             default -> HOME;
         }, false);
@@ -84,7 +84,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
         if (screen == HOME) return false;
         show(switch (screen) {
             case LANDSCAPE -> WINDOWS;
-            case APPS, SHARE, APP_DRAG, CONTACTS, MINI_PROGRAMS -> TOP_BAR;
+            case APPS, SHARE, CONTACTS, MINI_PROGRAMS -> TOP_BAR;
             default -> HOME;
         }, true);
         return true;
@@ -120,7 +120,6 @@ final class WorkspaceSettingsPage extends FrameLayout {
             case SWAP -> "主窗与小窗交换方式";
             case GESTURE -> "打开工作区的手势";
             case LANDSCAPE -> "横屏应用显示位置";
-            case APP_DRAG -> "拖入空小窗";
             case ABOUT -> "关于";
             case WINDOWS -> "窗口与操作";
             case TOP_BAR -> "顶栏";
@@ -133,7 +132,6 @@ final class WorkspaceSettingsPage extends FrameLayout {
             case SWAP -> swap();
             case GESTURE -> gesture();
             case LANDSCAPE -> landscape();
-            case APP_DRAG -> appDragDiagram();
             case ABOUT -> about();
             case WINDOWS -> windowOptions();
             case TOP_BAR -> topBarOptions();
@@ -233,8 +231,6 @@ final class WorkspaceSettingsPage extends FrameLayout {
         switchOption(shortcuts,"顶栏控件随窗口换边","开启时，顶部操作按钮和前台、分享标记一起换边；关闭时按默认位置显示",
                 options.followTopBarSide,value->persist(WorkspaceSettingsStore.read(activity).withFollowTopBarSide(value)));
         divider(shortcuts);
-        menu(shortcuts,"拖入空小窗","长按快捷应用再拖入高亮空槽",()->show(APP_DRAG,true));
-        divider(shortcuts);
         menu(shortcuts,"系统栏显示范围",(options.fullWidthSystemBars?"全屏":"主窗")
                 +" · 状态栏、灵动岛、通知栏和控制中心",this::chooseSystemBarScope);
         add(shortcuts, 0, 0);
@@ -262,6 +258,8 @@ final class WorkspaceSettingsPage extends FrameLayout {
                 }));
         divider(actions);
         menu(actions,"排列快捷应用","调整导入条目在顶栏中的顺序",()->show(APPS,true));
+        divider(actions);
+        menu(actions,"排列分享入口","调整支持拖曳分享的联系人在分享栏中的顺序",()->show(SHARE,true));
         add(actions,0,12);
         wechatOptions(true);
         wechatOptions(false);
@@ -621,7 +619,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
                 : "需先在系统设置中关闭手势提示线";
         entryGestureOption(WorkspaceOptions.BOTTOM_CENTER_OUTWARD,
                 "底部向外滑", detail, selected, lineHidden);
-        previewNote("选择后自动保存");
+        previewNote("选择后自动保存。工作区打开后，再做一次当前手势即可退出。");
     }
 
     private void entryGestureOption(int mode,String label,String detail,int selectedMode,boolean enabled) {
@@ -779,18 +777,6 @@ final class WorkspaceSettingsPage extends FrameLayout {
             WorkspacePopupStyle.size(window, activity);
             window.setLayout(WorkspacePopupStyle.width(activity), -2);
         }
-    }
-
-    private void appDragDiagram() {
-        LinearLayout group=card();
-        LinearLayout item=row();
-        LinearLayout labels=optionLabels("拖动顶栏应用","长按快捷应用，拖到高亮的空小窗后松手");
-        labels.getChildAt(0).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        item.addView(labels,new LinearLayout.LayoutParams(-1,-2));
-        group.addView(item);
-        addDiagram(group,SwapModeDiagram.insertIntoEmptySlot(
-                activity,secondary,dark?0xff353840:0xffe9e9e9,BLUE),true);
-        add(group,0,14);
     }
 
     private TextView text(String value, int size, int color) {

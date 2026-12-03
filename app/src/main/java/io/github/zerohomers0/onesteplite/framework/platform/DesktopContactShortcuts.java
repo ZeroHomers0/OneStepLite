@@ -1,6 +1,8 @@
 package io.github.zerohomers0.onesteplite;
 
+import android.app.ActivityOptions;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.LauncherApps;
 import android.content.pm.ShortcutInfo;
 import android.graphics.Bitmap;
@@ -8,8 +10,10 @@ import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.IBinder;
 import android.os.Process;
 import android.util.Base64;
+import de.robv.android.xposed.XposedHelpers;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -74,8 +78,13 @@ final class DesktopContactShortcuts {
     }
 
     static boolean launch(Context context, String key) {
+        return launch(context,key,null);
+    }
+
+    static boolean launch(Context context,String key,String text) {
         Bundle input = new Bundle();
         input.putString("key", key);
+        if(text!=null)input.putString("wechat_text",text);
         Bundle result = context.getContentResolver().call(URI, ContentProtocol.OPEN_WECHAT_SHORTCUT, null, input);
         return result != null && result.getBoolean("opened");
     }
@@ -113,8 +122,10 @@ final class DesktopContactShortcuts {
                 var candidates=pinned(launcher,pkg,id,LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED_BY_ANY_LAUNCHER);
                 if(ids.size()>=MAX_ROWS || candidates==null
                         || candidates.stream().noneMatch(row->eligible(row) && id.equals(row.getId())))return reply;
-                ids.add(id);
-                launcher.pinShortcuts(pkg,List.copyOf(ids),Process.myUserHandle());
+                if(!PACKAGE.equals(pkg) || !retainPinnedWechatShortcut(context,id)){
+                    ids.add(id);
+                    launcher.pinShortcuts(pkg,List.copyOf(ids),Process.myUserHandle());
+                }
             }else if(!retain && ids.remove(id)){
                 launcher.pinShortcuts(pkg,List.copyOf(ids),Process.myUserHandle());
             }
@@ -127,6 +138,79 @@ final class DesktopContactShortcuts {
             }
         }catch(RuntimeException unavailable){ /* The ROM can reject retaining another desktop's pin. */ }
         return reply;
+    }
+
+    private static boolean retainPinnedWechatShortcut(Context context,String id) {
+        try {
+            IBinder service=shortcutService();
+            if(service==null)return false;
+            Object lock=XposedHelpers.getObjectField(service,"mLock");
+            String owner=context.getPackageName();
+            int user=Process.myUid()/100000;
+            synchronized(lock){
+                Object candidate=XposedHelpers.callMethod(service,"getShortcutInfoLocked",
+                        user,owner,PACKAGE,id,user,true);
+                if(!(candidate instanceof ShortcutInfo shortcut) || !eligible(shortcut)
+                        || !shortcut.isPinned() || !PACKAGE.equals(shortcut.getPackage())
+                        || !id.equals(shortcut.getId()))return false;
+                Object launcher=XposedHelpers.callMethod(service,"getLauncherShortcutsLocked",owner,user,user);
+                Object existing=XposedHelpers.callMethod(launcher,"getPinnedShortcutIds",PACKAGE,user);
+                if(existing instanceof java.util.Set<?> ids && (ids.contains(id) || ids.size()>=MAX_ROWS))return false;
+                // The public launcher API ignores floating shortcuts pinned only by another launcher.
+                XposedHelpers.callMethod(launcher,"addPinnedShortcut",PACKAGE,user,id,true);
+                XposedHelpers.callMethod(launcher,"scheduleSave");
+                return true;
+            }
+        }catch(ReflectiveOperationException | RuntimeException | LinkageError unavailable){
+            return false;
+        }
+    }
+
+    private static IBinder shortcutService() throws ClassNotFoundException {
+        Object binder=XposedHelpers.callStaticMethod(Class.forName("android.os.ServiceManager"),"getService","shortcut");
+        return binder instanceof IBinder service
+                && service.getClass().getName().equals("com.android.server.pm.ShortcutService")?service:null;
+    }
+
+    private static boolean openWechatText(Context context,String id,String text) {
+        if(text.isEmpty() || text.length()>32768)return false;
+        try {
+            IBinder service=shortcutService();
+            if(service==null)return false;
+            int user=Process.myUid()/100000;
+            Intent[] launches;
+            synchronized(XposedHelpers.getObjectField(service,"mLock")){
+                Object candidate=XposedHelpers.callMethod(service,"getShortcutInfoLocked",
+                        user,context.getPackageName(),PACKAGE,id,user,true);
+                if(!(candidate instanceof ShortcutInfo row) || !eligible(row) || !row.isPinned()
+                        || !PACKAGE.equals(row.getPackage()) || !id.equals(row.getId()))return false;
+                // Replay only package-bound launch intents published by WeChat.
+                Intent[] intents=row.getIntents();
+                if(intents==null || intents.length==0 || intents.length>8)return false;
+                launches=new Intent[intents.length];
+                for(int i=0;i<intents.length;i++){
+                    Intent intent=intents[i];
+                    if(intent==null || intent.getSelector()!=null)return false;
+                    String target=intent.getComponent()==null?intent.getPackage():intent.getComponent().getPackageName();
+                    if(!PACKAGE.equals(target))return false;
+                    launches[i]=new Intent(intent);
+                }
+            }
+            launches[0].addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            launches[launches.length-1].putExtra("wechat_text",text);
+            ClassLoader loader=service.getClass().getClassLoader();
+            Class<?> atm=XposedHelpers.findClass("com.android.server.wm.ActivityTaskManagerInternal",loader);
+            Class<?> locals=XposedHelpers.findClass("com.android.server.LocalServices",loader);
+            Object manager=XposedHelpers.callStaticMethod(locals,"getService",atm);
+            Bundle options=ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle();
+            int result=(Integer)XposedHelpers.callMethod(manager,"startActivitiesAsPackage",
+                    PACKAGE,null,user,launches,options);
+            return Boolean.TRUE.equals(XposedHelpers.callStaticMethod(android.app.ActivityManager.class,
+                    "isStartResultSuccessful",result));
+        }catch(ReflectiveOperationException | RuntimeException | LinkageError unavailable){
+            return false;
+        }
     }
 
     private static List<ShortcutInfo> pinned(LauncherApps launcher,String pkg,String id,int flags) {
@@ -260,6 +344,11 @@ final class DesktopContactShortcuts {
         if(pkg==null)return result;
         try {
             String id=shortcutId(key);
+            String text=input.getString("wechat_text");
+            if(text!=null){
+                result.putBoolean("opened",PACKAGE.equals(pkg) && openWechatText(context,id,text));
+                return result;
+            }
             LauncherApps launcher = context.getSystemService(LauncherApps.class);
             List<ShortcutInfo> items=pinned(launcher,pkg,id,LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED_BY_ANY_LAUNCHER);
             if (items == null || items.stream().noneMatch(item -> eligible(item) && id.equals(item.getId()))) return result;

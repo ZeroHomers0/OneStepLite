@@ -128,10 +128,13 @@ fresh();handler=new Handler();lease.setHandler(handler);lease.setGlobalLock(dc.m
 Window mirror=new Window();mirror.dc=dc;mirror.mAttrs.title="OneStepLiteMirrorLayer";dc.mWmService.mWindowMap.put(new Token(),mirror);
 Window transition=new Window();transition.dc=dc;transition.mAttrs.title="OneStepLiteTransition";dc.mWmService.mWindowMap.put(new Token(),transition);
 Window foreign=new Window();foreign.dc=dc;foreign.mAttrs.title="foreign";dc.mWmService.mWindowMap.put(new Token(),foreign);
+Window panel=new Window();panel.dc=dc;panel.mAttrs.type=WindowTypes.SYSTEM_UI_DIALOG;panel.mAttrs.title="OneStepLiteContentPanel";dc.mWmService.mWindowMap.put(new Token(),panel);
+Window spoof=new Window();spoof.dc=dc;spoof.mAttrs.type=WindowTypes.SYSTEM_UI_DIALOG;spoof.mAttrs.title=panel.mAttrs.title;spoof.mSession.mUid=2000;dc.mWmService.mWindowMap.put(new Token(),spoof);
 main=new Window();main.dc=dc;main.mAttrs.type=1;main.mActivityRecord=new Activity();main.onScreen=true;dc.mWmService.mWindowMap.put(new Token(),main);
 synchronized(dc.mWmService.mGlobalLock){lease.holdOpeningMainForLock(dc);}
 check(main.surface.alpha==0&&win.surface.alpha==0&&mirror.surface.alpha==0&&transition.surface.alpha==0,"sleep must not leave chrome visible after main disappears");
 check(foreign.surface.alpha==1,"unrelated overlay must not join workspace sleep hold");
+check(panel.surface.alpha==0&&spoof.surface.alpha==1,"first lock transaction hides only the owned content panel");
 check(!WindowIdentity.ownsHost(mirror,dc)&&WindowIdentity.ownsChrome(mirror,dc),"mirror ownership must never authorize a retained Host lease");
 win.surface.alpha=mirror.surface.alpha=transition.surface.alpha=1;XposedBridge.rootHook.run(null);
 check(win.surface.alpha==0&&mirror.surface.alpha==0&&transition.surface.alpha==0,"native prepare cannot reveal held workspace chrome on the next sleep frame");
@@ -143,6 +146,7 @@ check(win.surface.alpha==0&&mirror.surface.alpha==0&&transition.surface.alpha==0
 final Window sleepingMain=main;
 synchronized(dc.mWmService.mGlobalLock){lease.finishAuthenticatedRelease(dc,transaction,true,true,true,()->{throw new AssertionError("workspace reveal became fullscreen");},()->{check(win.surface.alpha==0&&sleepingMain.surface.alpha==0,"geometry restoration must happen before group reveal");});}
 check(win.surface.alpha==1&&mirror.surface.alpha==1&&transition.surface.alpha==1&&main.surface.alpha==1,"wake reveals main and all own chrome in one transaction");
+check(panel.surface.alpha==0,"unlock must not revive the old content panel");
 // A privacy alpha belongs to the buffer child, never to WindowContainer's parent.
 for(int cycle=0;cycle<3;cycle++){
  fresh();handler=new Handler();lease.setHandler(handler);lease.setGlobalLock(dc.mWmService.mGlobalLock);

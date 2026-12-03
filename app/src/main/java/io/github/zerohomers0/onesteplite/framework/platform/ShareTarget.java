@@ -5,6 +5,8 @@ import android.graphics.drawable.Drawable;
 
 /** Worker-loaded share metadata keeps package lookups and icon decoding off pointer callbacks. */
 final class ShareTarget {
+    // Preserve existing share-bar selections.
+    private static final String WECHAT_TEXT_KEY="unavailable-wechat-contact:";
     final ComponentName component;
     final String label;
     final Drawable icon;
@@ -23,4 +25,11 @@ final class ShareTarget {
         this.key=key;
     }
     String key(){return key;}
+    static String wechatTextKey(String shortcutKey){return WECHAT_TEXT_KEY+shortcutKey;}
+    static boolean isWechatTextKey(String key){return key.startsWith(WECHAT_TEXT_KEY);}
+    static String wechatTextShortcut(ComponentName target){
+        String route=target.getClassName();
+        return "com.tencent.mm".equals(target.getPackageName()) && isWechatTextKey(route)
+                ?route.substring(WECHAT_TEXT_KEY.length()):null;
+    }
 }

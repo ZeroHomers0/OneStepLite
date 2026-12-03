@@ -106,7 +106,7 @@ final class ShortcutSettingsContent extends LinearLayout {
         for(ShareTarget target:targets) {
             int type;
             if(applications)type=target.key().startsWith("contact-shortcut:")?2:1;
-            else if(target.key().startsWith("unavailable-wechat-contact:")
+            else if(ShareTarget.isWechatTextKey(target.key())
                     || target.component.getClassName().contains("#conversation:"))type=1;
             else type=ContentProtocol.MODULE.equals(target.component.getPackageName())?3:2;
             if((category==0 || type==category) && target.label.toLowerCase(java.util.Locale.ROOT).contains(query))

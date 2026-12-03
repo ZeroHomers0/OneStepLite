@@ -7,6 +7,19 @@ import de.robv.android.xposed.XposedHelpers;
 final class PassBlurCoordinates {
     private Object display;
     private SurfaceControl surface;
+    private Object panelDisplay;
+    private Object panel;
+
+    Object panel(Object owner) {
+        return panelDisplay == owner ? panel : null;
+    }
+
+    boolean updatePanel(Object owner, Object focusedPanel, boolean departingPanelShown) {
+        Object previous = panel(owner);
+        panel = focusedPanel != null ? focusedPanel : departingPanelShown ? previous : null;
+        panelDisplay = panel == null ? null : owner;
+        return (previous == null) != (panel == null);
+    }
 
     boolean stage(Object owner, Object transaction, float scale, float x, float y) {
         if (owner == null || transaction == null || !Float.isFinite(scale)
@@ -30,8 +43,10 @@ final class PassBlurCoordinates {
         }
         if (display != owner || surface == null
                 || !Boolean.TRUE.equals(XposedHelpers.callMethod(surface, "isValid"))) return false;
-        XposedHelpers.callMethod(transaction, "setMatrix", surface, scale, 0f, 0f, scale);
-        XposedHelpers.callMethod(transaction, "setPosition", surface, x, y);
+        boolean physical = panel(owner) != null;
+        float hintScale = physical ? 1f : scale;
+        XposedHelpers.callMethod(transaction, "setMatrix", surface, hintScale, 0f, 0f, hintScale);
+        XposedHelpers.callMethod(transaction, "setPosition", surface, physical ? 0f : x, physical ? 0f : y);
         // Keep this process-owned handle at identity after exit. Releasing it
         // before the borrowed transaction commits can discard the final reset.
         // System-server death releases the handle with its compositor client.

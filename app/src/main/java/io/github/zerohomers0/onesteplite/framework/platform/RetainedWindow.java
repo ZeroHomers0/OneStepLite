@@ -186,8 +186,10 @@ final class RetainedWindow {
         if (window != null || lockHoldDisplay == display) return;
         long lease = ++lockHoldGeneration;
         lockHoldDisplay = display;
-        for (Object main : ((Map<?, ?>) XposedHelpers.getObjectField(service, "mWindowMap")).values())
+        for (Object main : ((Map<?, ?>) XposedHelpers.getObjectField(service, "mWindowMap")).values()) {
+            if (WindowIdentity.ownsContentPanel(main, display)) holdWorkspaceChrome(main, display);
             holdOpeningMain(main, display, true);
+        }
         // Keep the hook armed even if a replacement client surface has not yet
         // appeared. Its first prepareSurfaces must also be hidden.
         heldUntil = 0; // Screen-off transitions can exceed the old 500 ms budget.
@@ -320,15 +322,18 @@ final class RetainedWindow {
 
     /** The Host, its TaskView children, and separate mirror/transition windows leave together. */
     private void holdWorkspaceChrome(Object current, Object display) {
-        if (!WindowIdentity.ownsChrome(current, display)) return;
+        boolean transientPanel = WindowIdentity.ownsContentPanel(current, display);
+        if (!transientPanel && !WindowIdentity.ownsChrome(current, display)) return;
         Object surface=optionalCall(current,"getSurfaceControl");
         if (surface==null || !Boolean.TRUE.equals(optionalCall(surface,"isValid"))) return;
-        heldChrome.put(surface,current);
+        // SystemUI dismisses this transient window. Unlock never restores its old surface.
+        heldChrome.put(surface,transientPanel?null:current);
         XposedHelpers.callMethod(XposedHelpers.callMethod(current,"getPendingTransaction"),"setAlpha",surface,0f);
     }
 
     private void releaseChrome(Object transaction) {
         for (java.util.Map.Entry<Object,Object> entry : heldChrome.entrySet()) {
+            if (entry.getValue()==null) continue;
             if (!Boolean.TRUE.equals(optionalCall(entry.getKey(),"isValid"))) continue;
             // This is the WindowContainer parent, not the client buffer whose alpha
             // WindowStateAnimator derives from LayoutParams. Copying privacy alpha=0

@@ -31,6 +31,10 @@ final class WindowIdentity {
         return owns(window, display, 2);
     }
 
+    static boolean ownsContentPanel(Object window, Object display) {
+        return owns(window, display, 3);
+    }
+
     /** Host and transition-cover windows may receive a DROP on behalf of a promoted task. */
     static boolean ownsDropRelay(Object window,Object display) {
         return ownsHost(window,display) || ownsTransitionInput(window,display);
@@ -64,11 +68,13 @@ final class WindowIdentity {
             if (XposedHelpers.callMethod(window, "getDisplayContent") != display) return false;
             WindowManager.LayoutParams attrs = (WindowManager.LayoutParams)
                     XposedHelpers.getObjectField(window, "mAttrs");
-            if (attrs.type != (scope==2 ? WindowTypes.SYSTEM_UI_DIALOG : WindowTypes.APPLICATION_OVERLAY)
+            if (attrs.type != (scope>=2 ? WindowTypes.SYSTEM_UI_DIALOG : WindowTypes.APPLICATION_OVERLAY)
                     || !Packages.SYSTEM_UI.equals(attrs.packageName)
                     || (attrs.flags & WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED) != 0) return false;
             String title = String.valueOf(attrs.getTitle());
-            if (scope==2) {
+            if (scope==3) {
+                if (!"OneStepLiteContentPanel".equals(title)) return false;
+            } else if (scope==2) {
                 if (!"OneStepLiteContentPanel".equals(title)
                         && !"OneStepLitePortalSource".equals(title) && !SHARE_RECEIVER_TITLE.equals(title)) return false;
             } else if (!"WorkspaceHost".equals(title) && (scope!=1

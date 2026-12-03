@@ -421,7 +421,7 @@ final class ShareWorkspace extends FrameLayout {
             if(view instanceof ShareTargetButton)((ShareTargetButton)view).setDragHovered(hit);
             if(hit){hovered=target.component;hint.accept(target.label);}
         }
-        if (hovered == null) hint.accept(unavailable);
+        if(hovered==null)hint.accept(unavailable);
         long now=android.os.SystemClock.uptimeMillis();
         if(hovered!=null && !hovered.equals(previous) && now-lastFeedback>=90){lastFeedback=now;
             performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);}
@@ -446,6 +446,8 @@ final class ShareWorkspace extends FrameLayout {
 
     private boolean drop(DragEvent event, ComponentName target) {
         if(dropped)return false;
+        String wechatShortcut=ShareTarget.wechatTextShortcut(target);
+        if(wechatShortcut!=null)return dropWechatText(event,wechatShortcut);
         try {
             SharePayload payload=new SharePayload(event.getClipData());transferClip=payload.clip;
             if(IMAGE_TEXT.equals(target))return recognizeDrop(event,payload);
@@ -482,6 +484,21 @@ final class ShareWorkspace extends FrameLayout {
             dropped=false;finishDelivery(generation);message("无法交付内容，原内容保留");return false;
         }
     }
+    private boolean dropWechatText(DragEvent event,String shortcut) {
+        ClipDescription description=event.getClipDescription();
+        ClipData data=event.getClipData();
+        if(description==null || description.getMimeTypeCount()==0
+                || !"text/plain".equals(description.getMimeType(0)) || data==null || data.getItemCount()==0)return false;
+        CharSequence text=data.getItemAt(0).getText();
+        if(text==null || text.length()==0 || text.length()>32768)return false;
+        try {
+            dropped=DesktopContactShortcuts.launch(getContext(),shortcut,text.toString());
+            if(dropped)return true;
+        }catch(RuntimeException unavailable){ /* Keep the source when the shortcut cannot launch. */ }
+        message("无法把文字交给此微信联系人");
+        return false;
+    }
+
     private void prepareDelivery(ComponentName target,Intent intent,DropPermissionContract grant,int token,int owner) {
         android.os.IBinder callback=receipt.token;
         WORKER.execute(()->{

@@ -60,7 +60,7 @@ class ConversationShareCompat{static List<ShareTarget> load(Context c,ClipDescri
 class ContactShareTargets{
  static ShareTarget unavailable;
  static List<ShareTarget> load(Context c,ClipDescription d,int n){return List.of();}
- static List<ShareTarget> unavailableInEditor(Context c,Iterable<ShareTarget> available){
+ static List<ShareTarget> wechatText(Context c,Iterable<ShareTarget> available){
   return unavailable==null?List.of():List.of(unavailable);
  }
 }
@@ -107,11 +107,20 @@ var matches=ShareTargetCatalog.queryMatches(c,types,1);int before=c.pm.exactText
 ShareTargetCatalog.loadForDrag(c,types,1,matches);
 check(c.pm.exactTextQueries==before,"share rail reuses the exact queries used for small-window packages");
 ContentAccessCompat.saved="";check(ShareTargetCatalog.load(c,types,1,false).isEmpty(),"explicit empty configuration stays empty");
-ContactShareTargets.unavailable=new ShareTarget(new ComponentName("com.tencent.mm",""),"Imported contact",null,false,
-        "Unavailable","unavailable-wechat-contact:test");
+ContactShareTargets.unavailable=new ShareTarget(new ComponentName("com.tencent.mm",ShareTarget.wechatTextKey("test")),"Imported contact",null,true,
+        "Drop text",ShareTarget.wechatTextKey("test"));
 check(ShareTargetCatalog.load(c,types,1,true).contains(ContactShareTargets.unavailable)
         && !ShareTargetCatalog.load(c,types,1,false).contains(ContactShareTargets.unavailable),
-        "imported contacts without a route appear only in settings");
+        "imported contact can be enabled in the manual editor");
+ContentAccessCompat.saved=new QuickAppOrder.Configuration(QuickAppOrder.Mode.MANUAL,
+        List.of(ContactShareTargets.unavailable.key()),List.of()).encode();
+check(ShareTargetCatalog.load(c,types,1,false).contains(ContactShareTargets.unavailable)
+        && "test".equals(ShareTarget.wechatTextShortcut(ContactShareTargets.unavailable.component)),"manual pin exposes WeChat text drop");
+ContentAccessCompat.saved=new QuickAppOrder.Configuration(QuickAppOrder.Mode.AUTOMATIC,List.of(),List.of()).encode();
+check(ShareTargetCatalog.load(c,types,1,false).contains(ContactShareTargets.unavailable),
+        "automatic ordering includes the imported text target");
+check(!ShareTargetCatalog.load(c,imageType,1,false).contains(ContactShareTargets.unavailable),
+        "legacy WeChat contact route excludes images");
 ContactShareTargets.unavailable=null;
 ShortcutSettingsClient.ranking="module/drag_operation_edit\\nmodule/drag_operation_image_search";
 var manual=new QuickAppOrder.Configuration(QuickAppOrder.Mode.MANUAL,

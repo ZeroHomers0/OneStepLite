@@ -159,6 +159,21 @@ final class ZoomTransactions {
         }
         // 动画会改变真实 state；让调度器丢弃旧的 lastAttempt，避免之后“恢复原值”被当成重复请求吞掉。
         target.dispatch.invalidateLastAttempt();
+        if (plan.scale == 1f && plan.offsetY == 0f && plan.offsetX == 0f) {
+            synchronized (target.globalLock) {
+                if (sZoomTarget == target && owner.handsOffLandscapeExit(target)) {
+                    try {
+                        // Let the physical rotation capture the still-shrunk frame and
+                        // apply fullscreen geometry in the same WM handoff.
+                        applyDisplayZoomLocked(target, 1f, 0f, 0f);
+                        log("fullscreen landscape exit handed off to native rotation");
+                        return;
+                    } catch (Throwable failure) {
+                        log("landscape exit handoff unavailable: " + failure);
+                    }
+                }
+            }
+        }
         if (zoomAnimInterpolator == null) {
             // Must stay identical to WorkspaceHost.playWorkspaceFade: the Host chrome is
             // excluded from display magnification, so any curve difference shows up

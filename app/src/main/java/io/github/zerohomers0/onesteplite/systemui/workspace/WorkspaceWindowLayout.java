@@ -88,8 +88,12 @@ final class WorkspaceWindowLayout {
             int saved = canvas.save();
             android.graphics.RectF main = host.windowPresentation.workspaceMainHole();
             canvas.clipOutRect(main);
+            float sideOffset = host.mainSide.sideOffset();
+            boolean movingRows = host.sideRows.isScrolling() || host.sideRows.isCompacting();
             WorkspaceDividers.draw(canvas, host.layout, HyperOsStyle.dp(host.ctx, 1f),
-                    host.workspaceAlpha, divider, host.mainSide.sideOffset(), host.sideRows.isScrolling());
+                    host.workspaceAlpha, divider, sideOffset, movingRows);
+            if (movingRows && !host.layout.tabletLandscape)
+                host.sideRows.drawMovingDividers(canvas, divider, sideOffset);
             canvas.restoreToCount(saved);
 
         }
@@ -217,7 +221,6 @@ final class WorkspaceWindowLayout {
         host.root.setOnDragListener((view, event) -> {
             Object source=event.getLocalState();
             if(source instanceof SideReorderDrag drag)return host.sideInteraction.onSideReorderDrag(view,event,drag);
-            if(source instanceof QuickApp app)return host.sideInteraction.onQuickAppDrag(view,event,app);
             return host.contentDrag.onWindowContentDrag(event);
         });
         host.chrome.refreshQuickApps();
@@ -251,6 +254,13 @@ final class WorkspaceWindowLayout {
                     host.displays.scheduleDisplayGeometryRefresh();
                     Display display = host.displayManager == null ? null
                             : host.displayManager.getDisplay(Display.DEFAULT_DISPLAY);
+                    if (display != null && host.scene == WorkspaceHost.SUSPENDING
+                            && host.workspaceExiting && host.workspaceAnimator != null
+                            && host.screenW < host.screenH && (display.getRotation() & 1) != 0) {
+                        // The physical rotation now owns presentation. Finish the portrait
+                        // chrome motion through its usual completion callback.
+                        host.workspaceAnimator.end();
+                    }
                     boolean displayOn = display != null && display.getState() == Display.STATE_ON;
                     // USER_PRESENT can precede STATE_ON while screenOn was already set by
                     // the broadcast. Re-run the idempotent transition so retained privacy

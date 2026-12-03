@@ -32,8 +32,7 @@ final class WorkspaceZoomSession {
         }
         HostEntry.sHostZoomed=on;
         StatusBarSampling.geometryChanged();
-        if (on) HotZoneGesture.suspend();
-        else HotZoneGesture.raiseAll();
+        HotZoneGesture.raiseAll();
     }
 
     private String zoomOnCommand() {

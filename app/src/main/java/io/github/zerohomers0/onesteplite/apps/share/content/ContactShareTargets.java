@@ -11,7 +11,7 @@ import java.util.List;
 final class ContactShareTargets {
     private ContactShareTargets(){}
 
-    static List<ShareTarget> unavailableInEditor(Context context,Iterable<ShareTarget> available) {
+    static List<ShareTarget> wechatText(Context context,Iterable<ShareTarget> available) {
         var matched=new java.util.HashSet<String>();
         for(ShareTarget target:available) {
             if(!DesktopContactShortcuts.PACKAGE.equals(target.component.getPackageName()))continue;
@@ -26,10 +26,11 @@ final class ContactShareTargets {
         if(stored==null)return List.of();
         var rows=new ArrayList<ShareTarget>();
         for(var entry:stored) {
-            var component=new android.content.ComponentName(DesktopContactShortcuts.PACKAGE,"");
+            String key=ShareTarget.wechatTextKey(entry.key());
+            var component=new android.content.ComponentName(DesktopContactShortcuts.PACKAGE,key);
             rows.add(new ShareTarget(component,entry.label(),
-                    DesktopContactShortcuts.contactIcon(context,entry.icon(),null,entry.label()),false,
-                    "微信未提供此联系人的拖曳分享入口","unavailable-wechat-contact:"+entry.key()));
+                    DesktopContactShortcuts.contactIcon(context,entry.icon(),null,entry.label()),true,
+                    "松手将文字交给微信",key));
         }
         return rows;
     }

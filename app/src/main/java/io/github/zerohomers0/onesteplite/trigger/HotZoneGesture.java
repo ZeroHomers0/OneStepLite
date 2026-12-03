@@ -48,6 +48,7 @@ public final class HotZoneGesture {
     private long generation;
     private long entryContext;
     private int admittedEntryGesture;
+    private boolean admittedExit;
     private boolean bottomPilfered;
     private boolean bottomUnbatched;
     private Object batchingReceiver;
@@ -143,9 +144,6 @@ public final class HotZoneGesture {
         if (!e.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)
                 || !Integer.valueOf(0).equals(XposedHelpers.callMethod(e, "getDisplayId"))) return;
         if(action==MotionEvent.ACTION_DOWN)bottomDownTime=e.getEventTime();
-        if(WorkspaceWindowLayout.hostSceneActive()){
-            generation++;swipe.reset();bottomSwipe.reset();bottomPilfered=false;restoreBatching();return;
-        }
         if(action==MotionEvent.ACTION_UP)refreshDisplay();
         retainEarlyBottomIntent(e);
         if(action==MotionEvent.ACTION_DOWN)beginGesture(e);
@@ -160,7 +158,8 @@ public final class HotZoneGesture {
     private void retainEarlyBottomIntent(MotionEvent e){
         if(e.getActionMasked()!=MotionEvent.ACTION_MOVE || bottomPilfered
                 || admittedEntryGesture!=WorkspaceOptions.BOTTOM_CENTER_OUTWARD
-                || selectedEntryGesture!=admittedEntryGesture || WorkspaceWindowLayout.hostSceneActive()
+                || selectedEntryGesture!=admittedEntryGesture
+                || WorkspaceWindowLayout.hostSceneActive()!=admittedExit
                 || !bottomSwipe.canRetain(e.getPointerId(0),e.getPointerCount(),e.getRawX(),e.getRawY(),
                         e.getEventTime(),bottomIntentPx,bottomVerticalPx))return;
         if(!pilferPointers()){reset();return;}
@@ -168,18 +167,23 @@ public final class HotZoneGesture {
         log("bottom entry retained before state queries; "+bottomSwipe.progress(e.getRawX(),e.getRawY(),e.getEventTime()));
     }
     private void beginGesture(MotionEvent e){
-        refreshDisplay();reset();
+        reset();
         float density=context.getResources().getDisplayMetrics().density;
         int cornerPx=Math.round(72f*density);
         int bottomPx=Math.round(8f*density);
         float x=e.getRawX(), y=e.getRawY();
+        if(selectedEntryGesture==WorkspaceOptions.STATUS_BAR_INWARD && (y<0 || y>=cornerPx))return;
+        refreshDisplay();
         boolean corner=y>=0 && y<cornerPx && (x<cornerPx || x>=displaySize.x-cornerPx);
         boolean bottom=selectedEntryGesture==WorkspaceOptions.BOTTOM_CENTER_OUTWARD
                 && y>=displaySize.y-bottomPx && y<=displaySize.y;
         if(!corner && !bottom)return;
         if(!EntryGuard.canOpen(context))return;
         admittedEntryGesture=effectiveEntryGesture();
-        if(!allowsEntry(displaySize,admittedEntryGesture)){
+        admittedExit=WorkspaceWindowLayout.hostSceneActive();
+        if(!(admittedExit
+                ? StatusBar.allowsBottomGesture(displaySize.x,displaySize.y,DeviceProfile.isTablet(context))
+                : allowsEntry(displaySize,admittedEntryGesture))){
             log("corner gesture ignored in landscape or native fullscreen");return;
         }
         entryContext=StatusBar.cornerGestureContext();
@@ -226,19 +230,20 @@ public final class HotZoneGesture {
         if(!EntryGuard.canOpen(context)){reset();return;}
         if(!bottomPilfered && !pilferPointers()){reset();return;}
         long accepted=generation,acceptedDown=bottomDownTime;
+        boolean exiting=admittedExit;
         MAIN.postDelayed(()->{
             if(!enabled || generation!=accepted)return;
             if(admittedEntryGesture==WorkspaceOptions.BOTTOM_CENTER_OUTWARD && lastBottomOpened==acceptedDown)return;
-            if(WorkspaceWindowLayout.hostSceneActive() || !EntryGuard.canOpen(context)){reset();return;}
+            if(WorkspaceWindowLayout.hostSceneActive()!=exiting || !EntryGuard.canOpen(context)){reset();return;}
             Point current=new Point();windows.getDefaultDisplay().getRealSize(current);
             if(current.x!=displaySize.x || current.y!=displaySize.y
                     || windows.getDefaultDisplay().getRotation()!=displayRotation || !keepsEntry(current)){reset();return;}
             generation++;
             boolean mainRight=admittedEntryGesture==WorkspaceOptions.BOTTOM_CENTER_OUTWARD
                     ?bottomSwipe.sign()>0:swipe.sign()>0;
-            WorkspaceHost.setPendingMainSide(mainRight);
+            if(!exiting)WorkspaceHost.setPendingMainSide(mainRight);
             if(admittedEntryGesture==WorkspaceOptions.BOTTOM_CENTER_OUTWARD)lastBottomOpened=acceptedDown;
-            log("gesture mode="+admittedEntryGesture+" -> main="+(mainRight?"right":"left")+" -> open");
+            log("gesture mode="+admittedEntryGesture+(exiting?" -> exit":" -> main="+(mainRight?"right":"left")+" -> open"));
             trigger.run();
         },65L);
         log("entry swipe mode="+admittedEntryGesture+" accepted; pilfered once");
@@ -295,7 +300,8 @@ public final class HotZoneGesture {
     }
 
     private boolean keepsEntry(Point size) {
-        if (effectiveEntryGesture() != admittedEntryGesture) return false;
+        if (effectiveEntryGesture() != admittedEntryGesture
+                || WorkspaceWindowLayout.hostSceneActive()!=admittedExit) return false;
         return admittedEntryGesture == WorkspaceOptions.BOTTOM_CENTER_OUTWARD
                 ? allowsEntry(size, admittedEntryGesture)
                 : StatusBar.keepsCornerGesture(entryContext);

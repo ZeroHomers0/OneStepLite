@@ -17,6 +17,9 @@ drop_start=source.index('    private boolean drop(');drop_end=source.index('{',d
 while depth:
     depth+=(source[drop_end]=='{')-(source[drop_end]=='}');drop_end+=1
 drop_method=source[drop_start:drop_end]
+text_start=source.index('    private boolean dropWechatText(')
+text_end=source.index('    private void prepareDelivery(',text_start)
+wechat_text=source[text_start:text_end]
 if 'queryIntentActivities(intent,0).isEmpty()' in drop_method:
     raise AssertionError('DROP must not silently reject after the target icon was selected')
 java=r'''package io.github.zerohomers0.onesteplite;
@@ -25,13 +28,24 @@ import java.util.function.*;
 public class ShareDropRegression {
  static int checks;static void check(boolean ok,String why){checks++;if(!ok)throw new AssertionError(why);}
  static final class DragEvent {static final int ACTION_DRAG_STARTED=1,ACTION_DRAG_LOCATION=2,ACTION_DROP=3,ACTION_DRAG_ENDED=4,ACTION_DRAG_EXITED=5;
-  final int action;Object local;ClipDescription description=new ClipDescription();boolean result;DragEvent(int action){this.action=action;}
+  final int action;Object local;ClipDescription description=new ClipDescription();ClipData data;boolean result;DragEvent(int action){this.action=action;}
+  ClipData getClipData(){return data;}
   int getAction(){return action;}Object getLocalState(){return local;}ClipDescription getClipDescription(){return description;}boolean getResult(){return result;}}
  static final class ClipDescription {final Map<String,Object> extras=new HashMap<>();String mime="text/plain";
   boolean hasMimeType(String type){return type.equals(mime);}Extras getExtras(){return null;}int getMimeTypeCount(){return 1;}String getMimeType(int i){return mime;}ClipDescription(){}ClipDescription(ClipDescription other){}ClipDescription(String label,String[] types){mime=types[0];}static final class Extras{int getInt(String key,int fallback){return fallback;}String getString(String key){return null;}}}
  static class View {}
  static final class ComponentName {final String pkg;ComponentName(String pkg){this.pkg=pkg;}ComponentName(String pkg,String name){this.pkg=pkg;}public boolean equals(Object o){return o instanceof ComponentName&&pkg.equals(((ComponentName)o).pkg);}public int hashCode(){return pkg.hashCode();}}
- static final class ClipData {}
+ static final class ClipData {
+  final String[] values;
+  ClipData(String... values){this.values=values;}
+  int getItemCount(){return values.length;}
+  Item getItemAt(int index){return new Item(values[index]);}
+  record Item(String value){CharSequence getText(){return value;}}
+ }
+ static final class DesktopContactShortcuts {
+  static String delivered;
+  static boolean launch(Object context,String key,String text){delivered=key+":"+text;return true;}
+ }
  static final class SharePayload {final String mime="text/plain";final List<Object> uris=new ArrayList<>();SharePayload(ClipData c){}}
  static final class ShareTarget {}
  static final class ShareRailOverlay {boolean isOpen(){return false;}}
@@ -59,6 +73,7 @@ public class ShareDropRegression {
   Replay getContext(){return this;}void post(Runnable r){r.run();}boolean performHapticFeedback(int kind){return true;}
 __DRAG__
 __PROMOTED__
+__WECHAT_TEXT__
  }
  public static void main(String[] args){
   Replay selected=new Replay();selected.dragging=true;selected.hovered=new ComponentName("chat");
@@ -67,6 +82,13 @@ __PROMOTED__
   Replay missing=new Replay();missing.dragging=true;
   check(!missing.drag(new DragEvent(DragEvent.ACTION_DROP),null)&&missing.drops==0&&missing.lastMessage!=null,
       "DROP without any selected icon explains why it was rejected");
+  Replay wechat=new Replay();DragEvent text=new DragEvent(DragEvent.ACTION_DROP);
+  text.data=new ClipData("first","second");
+  check(wechat.dropWechatText(text,"contact")&&"contact:first".equals(DesktopContactShortcuts.delivered),
+      "WeChat gets only the first text item on DROP");
+  text.description.mime="image/jpeg";DesktopContactShortcuts.delivered=null;
+  check(!wechat.dropWechatText(text,"contact")&&DesktopContactShortcuts.delivered==null,
+      "image DROP cannot use the WeChat text shortcut");
   Replay ordered=new Replay();ordered.dragging=true;ordered.hovered=new ComponentName("chat");
   ordered.catchment=new ShareDragCatchment(ordered,300,()->true);ordered.handler.delayed.clear();
   DragEvent ended=new DragEvent(DragEvent.ACTION_DRAG_ENDED);ended.result=false;
@@ -94,7 +116,7 @@ __PROMOTED__
       &&promoted.drops==1&&!promoted.lastDeferred,"settled promotion launches immediately");
   System.out.println("Production share DROP checks="+checks+" passed");
 }}
-'''.replace('__DRAG__',drag).replace('__PROMOTED__',accept_promoted)
+'''.replace('__DRAG__',drag).replace('__PROMOTED__',accept_promoted).replace('__WECHAT_TEXT__',wechat_text)
 path=out/'ShareDropRegression.java';path.write_text(java,'utf-8')
 haptic=out/'android/view/HapticFeedbackConstants.java';haptic.parent.mkdir(parents=True,exist_ok=True)
 haptic.write_text('package android.view;public final class HapticFeedbackConstants{public static final int DRAG_START=0;}\n','utf-8')

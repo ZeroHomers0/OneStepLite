@@ -53,10 +53,14 @@ public final class ContentInboxProvider extends ContentProvider {
     private boolean selectedDesktopShortcut(String key) {
         if(key==null)return false;
         for(String kind:java.util.List.of(ShortcutSettingsClient.CONTACTS,ShortcutSettingsClient.MINI_PROGRAMS)){
-            Bundle data=ShortcutSettingsStore.call(getContext(),SettingsProtocol.READ_SHORTCUTS,kind,null);
-            if(QuickAppOrder.decode(data.getString(SettingsProtocol.EXTRA_PINS)).contains(key))return true;
+            if(selectedDesktopShortcut(key,kind))return true;
         }
         return false;
+    }
+
+    private boolean selectedDesktopShortcut(String key,String kind) {
+        Bundle data=ShortcutSettingsStore.call(getContext(),SettingsProtocol.READ_SHORTCUTS,kind,null);
+        return QuickAppOrder.decode(data.getString(SettingsProtocol.EXTRA_PINS)).contains(key);
     }
 
     private void enforceHost() {
@@ -85,6 +89,9 @@ public final class ContentInboxProvider extends ContentProvider {
         if("share_diagnostics".equals(method)){Bundle result=new Bundle();result.putString("events",ShareDiagnostics.snapshot());return result;}
         if(ContentProtocol.OPEN_WECHAT_SHORTCUT.equals(method) &&
                 !selectedDesktopShortcut(extras==null?null:extras.getString("key")))return null;
+        if(ContentProtocol.OPEN_WECHAT_SHORTCUT.equals(method) && extras!=null && extras.containsKey("wechat_text")
+                && (!DesktopContactShortcuts.isWechatKey(extras.getString("key"))
+                    || !selectedDesktopShortcut(extras.getString("key"),ShortcutSettingsClient.CONTACTS)))return null;
         if("conversation_list".equals(method) || ContentProtocol.WECHAT_SHORTCUTS.equals(method)
                 || ContentProtocol.OPEN_WECHAT_SHORTCUT.equals(method))
             return EditorPasteCompat.relay(getContext(),method,extras);

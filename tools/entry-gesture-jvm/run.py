@@ -110,12 +110,12 @@ public class EntryGestureRegression {
   var firstMonitor=InputMonitorCompat.latest;
   HotZoneGesture.suspend();
   check(!HotZoneGesture.isAttached()&&firstMonitor.disposed&&firstMonitor.receiver.disposed,
-    "active workspace releases the monitor and receiver");
+    "explicit suspension releases the monitor and receiver");
   HotZoneGesture.raiseAll();
   var restoredMonitor=InputMonitorCompat.latest;
   HotZoneGesture.raiseAll();
   check(HotZoneGesture.isAttached()&&restoredMonitor!=firstMonitor&&restoredMonitor==InputMonitorCompat.latest,
-    "workspace exit restores exactly one monitor");
+    "resuming the monitor attaches exactly once");
   event(0,540,2459);event(1,700,2459);Handler.drain();
   check(opened==1&&InputMonitorCompat.latest.mInputMonitor.claims==1,"saved bottom choice loads before lazy Host creation");
   WorkspaceSettingsClient.changed.accept(WorkspaceOptions.DEFAULT);
@@ -187,6 +187,12 @@ public class EntryGestureRegression {
    check(opened==1&&InputMonitorCompat.latest.mInputMonitor.claims==1,"MOVE then UP claimed twice "+r);
   }
   reset(0,1080,2460);event(0,20,30);event(2,100,30);WorkspaceHost.active=true;Handler.drain();check(opened==0,"queued opening survived active workspace");
+  reset(0,1080,2460);WorkspaceHost.active=true;fullscreen(true);bar(0,1,2);swipe(false);
+  check(opened==1&&WorkspaceHost.pendingRight==null&&InputMonitorCompat.latest.mInputMonitor.claims==1,"selected corner swipe exits without changing the next layout");
+  reset(0,1080,2460);WorkspaceHost.active=true;HotZoneGesture.setEntryGesture(1);android.provider.Settings.Global.hide=1;
+  swipe(false);untouched("unselected corner while workspace active");
+  event(0,540,2459);event(2,680,2459);event(1,680,2459);Handler.drain();
+  check(opened==1&&WorkspaceHost.pendingRight==null&&InputMonitorCompat.latest.mInputMonitor.claims==1,"selected bottom swipe exits without changing the next layout");
   reset(0,1080,2460);bar(1,1,2);bar(0,2,2);swipe(false);check(opened==1,"unrelated display/nav blocked portrait");
   reset(0,1080,2460);fullscreen(true);fullscreen(false);swipe(false);check(opened==1,"leaving immersive failed to restore entry");
   reset(0,1080,2460);event(0,20,30);event(1,20,30);Handler.drain();untouched("ordinary tap");

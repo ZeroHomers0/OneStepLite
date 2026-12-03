@@ -45,6 +45,20 @@ final class WorkspaceSideRowController {
     boolean isEmpty() { return order.isEmpty(); }
     int size() { return order.size(); }
     boolean isScrolling() { return scrolling; }
+
+    void drawMovingDividers(android.graphics.Canvas canvas, android.graphics.Paint paint, float sideOffset) {
+        WorkspaceLayout layout = workspace.layout;
+        float left = (layout.mainOnRight ? 0 : layout.mainWidth) + sideOffset;
+        float right = left + layout.sideWidth;
+        int save = canvas.save();
+        canvas.clipRect(left, layout.topStrip, right, layout.height);
+        for (Slot slot : workspace.slots) {
+            if (slot == null || !slot.sideShown || slot.sideRow <= 0 || slot.rect == null) continue;
+            float y = slot.rect[1] - layout.gap * .5f;
+            if (y > layout.topStrip && y < layout.height) canvas.drawLine(left, y, right, y, paint);
+        }
+        canvas.restoreToCount(save);
+    }
     boolean isArmed() { return armed; }
     boolean isCaptured() { return captured; }
     boolean isCompacting() { return compacting; }

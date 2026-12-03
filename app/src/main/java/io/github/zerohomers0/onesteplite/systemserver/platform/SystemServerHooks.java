@@ -343,7 +343,8 @@ final class SystemServerHooks {
             WindowManager.LayoutParams attrs=(WindowManager.LayoutParams)XposedHelpers.getObjectField(window,"mAttrs");
             boolean full=InputWindowMagnificationHooks.fullWidthSystemBars()
                     && InputMagnificationPolicy.workspaceSystemBar(attrs.type,attrs.packageName,attrs.getTitle());
-            sMainSystemUiRotation.update(window,sDisplayContent,full?null:app,HostEntry::log);
+            boolean portraitPanel = WindowIdentity.ownsContentPanel(window, sDisplayContent);
+            sMainSystemUiRotation.update(window,sDisplayContent,full || portraitPanel ? null : app,HostEntry::log);
             Object imeApp = sInteractiveImeViewport.update(window, sDisplayContent,
                     DesktopLaunchBridge::ownsTopTask, HostEntry::log);
             sMainImeProcessConfiguration.update(window, sDisplayContent,
@@ -425,30 +426,54 @@ final class SystemServerHooks {
         });
     }
 
-    private static boolean physicalPassBlurPanel(Object display) {
-        if(!InputWindowMagnificationHooks.fullWidthSystemBars()
-                || !android.os.Build.VERSION.INCREMENTAL.startsWith("OS4."))return false;
-        Object focused=XposedHelpers.getObjectField(display,"mCurrentFocus");
-        if(focused==null)return false;
-        var attrs=(WindowManager.LayoutParams)XposedHelpers.getObjectField(focused,"mAttrs");
+    private static boolean physicalPassBlurPanel(Object window, boolean fullWidth) {
+        if(window==null)return false;
+        var attrs=(WindowManager.LayoutParams)XposedHelpers.getObjectField(window,"mAttrs");
         return attrs!=null && InputMagnificationPolicy.physicalPanelSampling(android.os.Build.VERSION.INCREMENTAL,
-                true,attrs.type,attrs.packageName,attrs.getTitle());
+                fullWidth,attrs.type,attrs.packageName,attrs.getTitle());
     }
 
-    private static void installFullWidthPanelSampling(Class<?> display) {
+    private static boolean departingPassBlurPanelShown(Object panel) {
+        if(!physicalPassBlurPanel(panel,false))return false;
+        Object animator=XposedHelpers.getObjectField(panel,"mWinAnimator");
+        return animator!=null && Boolean.TRUE.equals(XposedHelpers.callMethod(animator,"getShown"));
+    }
+
+    private static boolean ownsPanelSampling(Object display) {
+        ZoomTarget target=sZoomTarget;
+        return target!=null && display==sDisplayContent && target.display==display
+                && Thread.holdsLock(target.globalLock);
+    }
+
+    private static void installPanelSampling(Class<?> display) {
         if(android.os.Build.VERSION.INCREMENTAL.startsWith("OS4.")){
             XposedBridge.hookAllMethods(display,"prepareSurfaces",new XC_MethodHook(){
-                private boolean panelSampling;
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
-                    if(p.thisObject!=sDisplayContent)return;
+                    if(!ownsPanelSampling(p.thisObject))return;
                     try {
-                        boolean current=sZoomed && physicalPassBlurPanel(p.thisObject);
-                        if(current==panelSampling)return;
+                        Object focus=sZoomed?XposedHelpers.getObjectField(p.thisObject,"mCurrentFocus"):null;
+                        Object panel=physicalPassBlurPanel(focus,InputWindowMagnificationHooks.fullWidthSystemBars())
+                                ?focus:null;
+                        boolean departing=sZoomed && panel==null
+                                && departingPassBlurPanelShown(sPassBlurCoordinates.panel(p.thisObject));
+                        if(!sPassBlurCoordinates.updatePanel(p.thisObject,panel,departing))return;
                         Object spec=sZoomed?XposedHelpers.getObjectField(p.thisObject,"mMagnificationSpec"):null;
                         stagePassBlurCoordinates(p.thisObject,
-                                XposedHelpers.callMethod(p.thisObject,"getPendingTransaction"),current?null:spec);
-                        panelSampling=current;
+                                XposedHelpers.callMethod(p.thisObject,"getPendingTransaction"),spec);
                     }catch(Throwable unavailable){log("HyperOS 4 panel sampling unavailable: "+unavailable);}
+                }
+
+                @Override protected void afterHookedMethod(MethodHookParam p) {
+                    if(!sZoomed || p.hasThrowable() || !ownsPanelSampling(p.thisObject))return;
+                    try {
+                        Object panel=sPassBlurCoordinates.panel(p.thisObject);
+                        if(physicalPassBlurPanel(panel,false)
+                                && panel!=XposedHelpers.getObjectField(p.thisObject,"mCurrentFocus")
+                                && !departingPassBlurPanelShown(panel)){
+                            // Keep the unit hint in the transaction that hides the shade.
+                            XposedHelpers.callMethod(p.thisObject,"scheduleAnimation");
+                        }
+                    }catch(Throwable unavailable){log("HyperOS 4 panel sampling restore unavailable: "+unavailable);}
                 }
             });
         }
@@ -459,7 +484,7 @@ final class SystemServerHooks {
         try {
             sMainImeProcessConfiguration.install(cl);
             Class<?> display = XposedHelpers.findClass("com.android.server.wm.DisplayContent", cl);
-            installFullWidthPanelSampling(display);
+            installPanelSampling(display);
             installImeDisplayParent(cl, display);
             XposedBridge.hookAllMethods(display, "updateImeInputAndControlTarget", new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam p) {
@@ -572,7 +597,6 @@ final class SystemServerHooks {
                         rememberMagnifiedSurface(container, spec);
                     }
                     @Override public void stagePassBlur(Object display, Object transaction, Object spec) {
-                        if(display==sDisplayContent && spec!=null && physicalPassBlurPanel(display))spec=null;
                         stagePassBlurCoordinates(display, transaction, spec);
                     }
                 };

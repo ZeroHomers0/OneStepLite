@@ -136,8 +136,15 @@ final class ContentPanel {
         if(owner!=CurrentUser.id()) { selection.reset();selecting=false;owner=CurrentUser.id(); }
         Context windowContext = context.createDisplayContext(anchor.getDisplay())
                 .createWindowContext(WindowTypes.SYSTEM_UI_DIALOG, null);
-        Context themed=new android.view.ContextThemeWrapper(windowContext,HyperOsStyle.dark(context)
+        var themed=new android.view.ContextThemeWrapper(windowContext,HyperOsStyle.dark(context)
                 ?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert);
+        var portrait = new android.content.res.Configuration();
+        portrait.orientation = android.content.res.Configuration.ORIENTATION_PORTRAIT;
+        var physical = windowContext.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+        float density = windowContext.getResources().getDisplayMetrics().density;
+        portrait.screenWidthDp = Math.round(Math.min(physical.width(), physical.height()) / density);
+        portrait.screenHeightDp = Math.round(Math.max(physical.width(), physical.height()) / density);
+        themed.applyOverrideConfiguration(portrait);
         dialog = new WorkspaceDialog(themed,()->{
             if(preview!=null)closePreview();else if(selecting)finishSelection();else close();});
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -248,7 +255,7 @@ final class ContentPanel {
     }
 
     private TextView label(String text) {
-        TextView view = new TextView(context);
+        TextView view = new TextView(shell.getContext());
         view.setText(text);
         view.setTextSize(12);
         view.setTextColor(HyperOsStyle.textPrimary(context));
@@ -483,9 +490,10 @@ final class ContentPanel {
         shell.clearStatus();
         if(tab==0 || tab==1)timeHeading(entry.addedAt);
         entries.put(entry.key,entry);
+        Context panelContext=shell.getContext();
         View view;
         if(tab==2) {
-            ClipboardRow row=new ClipboardRow(context,entry);
+            ClipboardRow row=new ClipboardRow(panelContext,entry);
             row.setActions(()->!selecting && !dragging && entries.get(entry.key)==entry,
                     entry.text==null?null:()->{
                         if(!selecting && !dragging && entries.get(entry.key)==entry)textPreview(entry);
@@ -494,9 +502,9 @@ final class ContentPanel {
                     });
             view=row;
         } else if(tab==1 && entry.uri!=null) {
-            view=new RecentFileRow(context,entry);
+            view=new RecentFileRow(panelContext,entry);
         } else if(entry.thumbnail!=null) {
-            ImageView image=new ImageView(context);image.setImageBitmap(entry.thumbnail);
+            ImageView image=new ImageView(panelContext);image.setImageBitmap(entry.thumbnail);
             android.graphics.drawable.GradientDrawable shape=new android.graphics.drawable.GradientDrawable();
             shape.setColor(HyperOsStyle.controlFill(context,false));shape.setCornerRadius(dp(8));
             image.setBackground(shape);image.setClipToOutline(true);
@@ -520,7 +528,7 @@ final class ContentPanel {
         boolean list=tab!=0;
         params.columnSpec=GridLayout.spec(GridLayout.UNDEFINED,list?3:1);
         params.width=list?contentWidth:imageSize;
-        params.height=list?ContentRowStyle.height(context):imageSize;
+        params.height=list?ContentRowStyle.height(panelContext):imageSize;
         if(list)params.setMargins(0,0,0,dp(6));else params.setMargins(dp(1),dp(1),dp(1),dp(1));
         grid.addView(view,params);tiles.put(entry.key,view);if(!batchEntries)refreshSelection();
     }
@@ -734,16 +742,17 @@ final class ContentPanel {
     private void preview(ContentEntry entry) {
         if(tab==1)return;
         if(entry.uri==null || !entry.mime.startsWith("image/")) {textPreview(entry);return;}
-        ImageView image=new ImageView(context);image.setImageBitmap(entry.thumbnail);
+        Context panelContext=shell.getContext();
+        ImageView image=new ImageView(panelContext);image.setImageBitmap(entry.thumbnail);
         image.setAdjustViewBounds(true);image.setContentDescription("图片预览，长按拖曳分享");
         image.setOnLongClickListener(v->beginEntry(v,entry));
-        LinearLayout body=new LinearLayout(context);body.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout body=new LinearLayout(panelContext);body.setOrientation(LinearLayout.VERTICAL);
         WorkspacePopupStyle.decorate(body,null);body.addView(image,new LinearLayout.LayoutParams(-1,0,1));
         WorkspacePopupStyle.heading(body,"图片预览",this::closePreview);
         TextView recognize=label("识别文字");recognize.setGravity(Gravity.CENTER);
         WorkspacePopupStyle.styleAction(recognize,false);
         recognize.setOnClickListener(v->recognize(entry,recognize));
-        LinearLayout actions=new LinearLayout(context);actions.addView(recognize,WorkspacePopupStyle.actionCell(context));body.addView(actions);
+        LinearLayout actions=new LinearLayout(panelContext);actions.addView(recognize,WorkspacePopupStyle.actionCell(panelContext));body.addView(actions);
         showPreview(body);
         previewImageView=image;
         final Dialog window=preview;
@@ -769,7 +778,7 @@ final class ContentPanel {
     }
 
     private void textPreview(ContentEntry entry) {
-        WordSelectionPane body=new WordSelectionPane(context,entry.text==null?entry.label:entry.text,
+        WordSelectionPane body=new WordSelectionPane(shell.getContext(),entry.text==null?entry.label:entry.text,
                 (view,text)->begin(view,ClipData.newPlainText("选中文字",text)),this::closePreview);
         showPreview(body);
     }

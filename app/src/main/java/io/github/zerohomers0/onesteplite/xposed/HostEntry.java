@@ -366,6 +366,10 @@ public class HostEntry {
         rotations.endFixedMainRotationLocked(display);
     }
 
+    boolean handsOffLandscapeExit(ZoomTarget target) {
+        return sZoomed && !sKeyguardZoom.blocked() && rotations.handsOffLandscapeExit(target.display);
+    }
+
     static void publishMainUiConfiguration(Object app) {
         SystemServerHooks.publishMainUiConfiguration(app);
     }

@@ -59,6 +59,9 @@ public class ZoomAnimationRegression {
  static ZoomTarget sZoomTarget;static String sZoomAnimKey;static ValueAnimator sZoomAnimator;
  static PathInterpolator zoomAnimInterpolator;static boolean sZoomFrameApply;
  static float sZoomScale=1,sZoomOffset,sZoomOffsetX;static int writes,checks;
+ boolean landscapeExit;
+ final ZoomAnimationRegression owner=this;
+ boolean handsOffLandscapeExit(ZoomTarget target){return landscapeExit;}
  static void log(String s){}
  void applyDisplayZoomLocked(ZoomTarget t,float scale,float y,float x){
   check(Thread.holdsLock(t.globalLock),"real WM global lock retained");writes++;
@@ -80,6 +83,12 @@ public class ZoomAnimationRegression {
   check(exit.delay==0&&exit.seek==100&&Math.abs(sZoomScale-.9f)<.001,"late delivery catches up from the actual in-flight state");
   first.end();check(sZoomAnimator==exit&&Math.abs(sZoomScale-.9f)<.001,"cancelled entry cannot write old frames or finish over exit");
   exit.end();check(sZoomScale==1&&sZoomOffset==0&&sZoomOffsetX==0&&sZoomAnimator==null,"exit reaches real full-screen transform");
+  t=fresh();sZoomScale=.747f;sZoomOffset=606;h.landscapeExit=true;
+  h.startZoomAnimation(t,new ZoomAnimCommand.Plan(1,0,0,300,1032),"landscape-exit");
+  check(sZoomAnimator==null&&writes==1&&sZoomScale==1&&sZoomOffset==0,
+      "native landscape rotation owns the only animated exit");
+  h.startZoomAnimation(t,new ZoomAnimCommand.Plan(1,0,0,300,1032),"landscape-exit");
+  check(writes==1,"duplicate exit transport does not replay landscape handoff");h.landscapeExit=false;
   t=fresh();h.startZoomAnimation(t,new ZoomAnimCommand.Plan(.7f,606,0,300),"phone");
   check(sZoomAnimator.delay==0&&sZoomAnimator.seek==0,"old phone command retains its original start behavior");
   t=fresh();h.startZoomAnimation(t,new ZoomAnimCommand.Plan(.7f,606,0,300,1),"late");
