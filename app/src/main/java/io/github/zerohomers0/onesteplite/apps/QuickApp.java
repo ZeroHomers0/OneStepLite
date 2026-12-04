@@ -110,7 +110,7 @@ final class QuickApp {
                 if(entry==null)continue;
                 String pkg=DesktopContactShortcuts.publisher(key);
                 if(pkg==null)continue;
-                Drawable icon=contacts.contains(key)?DesktopContactShortcuts.contactIcon(context,entry.icon(),null,entry.label())
+                Drawable icon=(contacts.contains(key) || entry.wechatContact())?DesktopContactShortcuts.contactIcon(context,entry.icon(),null,entry.label())
                         :DesktopContactShortcuts.shortcutIcon(context,entry);
                 entries.add(new QuickApp(entry.label(),new ComponentName(pkg,""),icon,null,key));
             }

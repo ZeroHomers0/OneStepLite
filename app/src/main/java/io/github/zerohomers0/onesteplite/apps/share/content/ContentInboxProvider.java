@@ -40,17 +40,20 @@ public final class ContentInboxProvider extends ContentProvider {
         String key=input==null?null:input.getString("key");
         if(DesktopContactShortcuts.publisher(key)==null)return null;
         boolean retain=ContentProtocol.RETAIN_DESKTOP_SHORTCUT.equals(method);
-        if(retain!=selectedDesktopShortcut(key))return null;
+        boolean snapshotOnly=retain && input.getBoolean(ContentProtocol.EXTRA_SNAPSHOT_ONLY);
+        if(!snapshotOnly && retain!=selectedDesktopShortcut(key))return null;
         var owners=getContext().createDeviceProtectedStorageContext()
                 .getSharedPreferences("desktop_shortcut_retention",Context.MODE_PRIVATE);
         if(!retain)DesktopContactShortcuts.removeSnapshot(getContext(),key);
         if(!retain && !owners.getBoolean(key,false))return null;
         Bundle request=new Bundle();request.putString("key",key);
+        request.putBoolean(ContentProtocol.EXTRA_SNAPSHOT_ONLY,snapshotOnly);
         Bundle reply=EditorPasteCompat.relay(getContext(),method,request);
         if(retain){
             if(reply==null)reply=new Bundle();
-            boolean saved=DesktopContactShortcuts.saveSnapshot(getContext(),key,
-                    reply.getBundle(ContentProtocol.EXTRA_SHORTCUT_SNAPSHOT));
+            Bundle snapshot=reply.getBundle(ContentProtocol.EXTRA_SHORTCUT_SNAPSHOT);
+            boolean saved=DesktopContactShortcuts.saveSnapshot(getContext(),key,snapshot);
+            if(snapshot!=null && !saved)android.util.Log.i(Tags.PROBE,"desktop shortcut snapshot persistence failed");
             reply.remove(ContentProtocol.EXTRA_SHORTCUT_SNAPSHOT);
             reply.putBoolean("retained",saved || DesktopContactShortcuts.readSnapshot(getContext(),key)!=null);
         }
@@ -71,10 +74,13 @@ public final class ContentInboxProvider extends ContentProvider {
             Bundle saved=DesktopContactShortcuts.readSnapshot(getContext(),key);
             if(shown.containsKey(key)){
                 if(saved==null)saveLiveDesktopShortcut(key);
+                else if(!shown.get(key).containsKey("wechatContact"))
+                    shown.get(key).putBoolean("wechatContact",saved.getBoolean("wechatContact"));
             }else if(saved!=null){
                 Bundle row=new Bundle();
                 row.putString("key",key);
                 row.putString("label",saved.getString("label"));
+                row.putBoolean("wechatContact",saved.getBoolean("wechatContact"));
                 row.putParcelable("icon",saved.getParcelable("icon",android.graphics.Bitmap.class));
                 shown.put(key,row);
             }
@@ -99,7 +105,8 @@ public final class ContentInboxProvider extends ContentProvider {
         if(DesktopContactShortcuts.publisher(key)==null || !selectedDesktopShortcut(key))return null;
         String text=input.getString(ContentProtocol.EXTRA_WECHAT_TEXT);
         if(text!=null && (!DesktopContactShortcuts.isWechatKey(key) || !DesktopContactShortcuts.validWechatText(text)
-                || !selectedDesktopShortcut(key,ShortcutSettingsClient.CONTACTS)))return null;
+                || (!selectedDesktopShortcut(key,ShortcutSettingsClient.CONTACTS)
+                        && !isVerifiedWechatContact(key))))return null;
         Bundle request=new Bundle();
         request.putString("key",key);
         if(text!=null)request.putString(ContentProtocol.EXTRA_WECHAT_TEXT,text);
@@ -109,6 +116,11 @@ public final class ContentInboxProvider extends ContentProvider {
         if(text!=null && reply!=null && reply.getBoolean("opened"))
             ShortcutSettingsStore.recordShare(getContext(),ShareTarget.wechatTextKey(key));
         return reply;
+    }
+
+    private boolean isVerifiedWechatContact(String key) {
+        Bundle saved=DesktopContactShortcuts.readSnapshot(getContext(),key);
+        return saved!=null && saved.getBoolean("wechatContact");
     }
 
     private boolean selectedDesktopShortcut(String key) {

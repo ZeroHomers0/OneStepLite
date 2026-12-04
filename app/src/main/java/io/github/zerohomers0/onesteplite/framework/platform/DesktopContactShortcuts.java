@@ -109,7 +109,13 @@ final class DesktopContactShortcuts {
     }
 
     static boolean retain(Context context,String key) {
-        return requestRetention(context,key,true);
+        Bundle input=new Bundle();
+        input.putString("key",key);
+        input.putBoolean(ContentProtocol.EXTRA_SNAPSHOT_ONLY,true);
+        try {
+            Bundle reply=context.getContentResolver().call(URI,ContentProtocol.RETAIN_DESKTOP_SHORTCUT,null,input);
+            return reply!=null && reply.getBoolean("retained");
+        }catch(RuntimeException unavailable){return false;}
     }
 
     static boolean requestRetention(Context context,String key,boolean retain) {
@@ -202,7 +208,11 @@ final class DesktopContactShortcuts {
                 Object candidate=null;
                 try {
                     Object userState=XposedHelpers.callMethod(service,"getUserShortcutsLocked",user);
-                    Object packageState=XposedHelpers.callMethod(userState,"getPackageShortcutsIfExists",pkg);
+                    Object packageState;
+                    try { packageState=XposedHelpers.callMethod(userState,"getPackageShortcutsIfExists",pkg); }
+                    catch(NoSuchMethodError unavailable) {
+                        packageState=XposedHelpers.callMethod(userState,"getPackageShortcuts",pkg);
+                    }
                     if(packageState!=null)candidate=XposedHelpers.callMethod(packageState,"findShortcutById",id);
                 }catch(RuntimeException | LinkageError unavailable){ /* Try the service-level accessor. */ }
                 if(candidate==null)candidate=XposedHelpers.callMethod(service,"getShortcutInfoLocked",
@@ -216,11 +226,19 @@ final class DesktopContactShortcuts {
 
     private static Bundle snapshot(Context context,LauncherApps launcher,String key,String pkg,String id) {
         ShortcutInfo row=publishedShortcut(context,pkg,id);
-        if(row==null)return null;
+        if(row==null){
+            android.util.Log.i(Tags.PROBE,"desktop shortcut snapshot unavailable: publication");
+            return null;
+        }
         Intent[] launches=packageIntents(pkg,row.getIntents());
         String signer=signer(context,pkg);
-        if(launches==null || signer==null)return null;
+        if(launches==null || signer==null){
+            android.util.Log.i(Tags.PROBE,"desktop shortcut snapshot unavailable: "
+                    +(launches==null?"launch intents":"publisher signature"));
+            return null;
+        }
         Bundle saved=description(launcher,row,key);
+        saved.putBoolean("wechatContact",PACKAGE.equals(pkg) && isWechatContact(launches));
         saved.putString("signer",signer);
         saved.putParcelableArray("intents",launches);
         return saved;
@@ -328,9 +346,9 @@ final class DesktopContactShortcuts {
             String key=shortcutKey(shortcut);
             if(publisher(key)==null || selected!=null && !selected.contains(key))continue;
             Bundle row=description(launcher,shortcut,key);
-            if(PACKAGE.equals(shortcut.getPackage()) && selected==null){
+            if(PACKAGE.equals(shortcut.getPackage())){
                 ShortcutInfo published=publishedShortcut(context,PACKAGE,shortcut.getId());
-                row.putBoolean("wechatContact",published!=null && isWechatContact(published.getIntents()));
+                if(published!=null)row.putBoolean("wechatContact",isWechatContact(published.getIntents()));
             }
             rows.add(row);
             if (rows.size() == MAX_ROWS) break;
@@ -405,6 +423,9 @@ final class DesktopContactShortcuts {
             if(saved==null || pkg==null || !key.equals(saved.getString("key"))
                     || saved.getString("signer")==null
                     || packageIntents(pkg,saved.getParcelableArray("intents",Intent.class))==null)return null;
+            if(!saved.containsKey("wechatContact"))
+                saved.putBoolean("wechatContact",PACKAGE.equals(pkg)
+                        && isWechatContact(saved.getParcelableArray("intents",Intent.class)));
             byte[] icon=saved.getByteArray("icon_png");
             if(icon!=null && icon.length<=16*1024)
                 saved.putParcelable("icon",android.graphics.BitmapFactory.decodeByteArray(icon,0,icon.length));

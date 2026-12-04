@@ -325,21 +325,20 @@ final class WorkspaceSettingsPage extends FrameLayout {
     private void addDesktopShortcut(String kind,String key) {
         ScrollView owner=scroll;
         WECHAT_WORKER.execute(()->{
+            boolean retained=DesktopContactShortcuts.retain(activity,key);
             boolean saved=false;
             try {
                 var keys=new java.util.LinkedHashSet<>(QuickAppOrder.decode(ShortcutSettingsClient.read(activity,kind)));
                 keys.add(key);
-                saved=Boolean.TRUE.equals(ShortcutSettingsClient.write(activity,kind,QuickAppOrder.encode(keys)));
+                saved=retained && Boolean.TRUE.equals(ShortcutSettingsClient.write(activity,kind,QuickAppOrder.encode(keys)));
             }catch(RuntimeException unavailable){ /* Preserve existing entries. */ }
             boolean complete=saved;
-            boolean retained=saved && DesktopContactShortcuts.retain(activity,key);
             activity.runOnUiThread(()->{
                 if(scroll!=owner || !isAttachedToWindow())return;
                 if(complete){
                     show(screen,false);
-                    if(!retained)Toast.makeText(activity,"已导入，但未能保存独立启动记录，请暂时保留桌面图标",Toast.LENGTH_LONG).show();
                 }
-                else Toast.makeText(activity,"无法导入，最多添加 5 项",Toast.LENGTH_SHORT).show();
+                else Toast.makeText(activity,retained?"无法导入，最多添加 5 项":"无法保存独立启动记录，请保留桌面图标后重试",Toast.LENGTH_LONG).show();
             });
         });
     }
@@ -369,6 +368,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
         pendingWechatImport=null;
         if(desktop!=null){
             pendingWechatImport=new Bundle();
+            pendingWechatImport.putString("kind",kind);
             pendingWechatImport.putLong("deadline",android.os.SystemClock.elapsedRealtime()+SettingsProtocol.CONTACT_IMPORT_TIMEOUT_MS);
             pendingWechatImport.putStringArrayList("keys",new java.util.ArrayList<>(
                     desktop.stream().map(DesktopContactShortcuts.Entry::key).toList()));
@@ -395,8 +395,8 @@ final class WorkspaceSettingsPage extends FrameLayout {
             if(added.size()!=1)return;
             activity.runOnUiThread(()->{
                 if(scroll==original && isAttachedToWindow() && !activity.isFinishing())
-                    addDesktopShortcut(added.get(0).wechatContact()?SettingsProtocol.KEY_KIND_CONTACT_SHORTCUTS
-                            :SettingsProtocol.KEY_KIND_MINI_PROGRAMS,added.get(0).key());
+                    addDesktopShortcut(pending.getString("kind",SettingsProtocol.KEY_KIND_CONTACT_SHORTCUTS),
+                            added.get(0).key());
             });
         });
     }

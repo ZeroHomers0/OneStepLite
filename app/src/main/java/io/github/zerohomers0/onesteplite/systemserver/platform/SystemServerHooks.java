@@ -474,7 +474,12 @@ final class SystemServerHooks {
                         Object panel=physicalPassBlurPanel(focus,physical)
                                 ?focus:null;
                         if(physical && panel==null)panel=openingPassBlurShade(p.thisObject);
-                        boolean departing=physical && panel==null
+                        boolean closed=sPassBlurCoordinates.panelClosed(p.thisObject);
+                        if(closed && panel==null && !departingPassBlurPanelShown(
+                                sPassBlurCoordinates.panel(p.thisObject)))
+                            sPassBlurCoordinates.setPanelClosed(p.thisObject,false);
+                        if(closed)panel=null;
+                        boolean departing=physical && !closed && panel==null
                                 && departingPassBlurPanelShown(sPassBlurCoordinates.panel(p.thisObject));
                         boolean restore=sPassBlurCoordinates.takePanelRestore(p.thisObject);
                         boolean changed=sPassBlurCoordinates.updatePanel(p.thisObject,panel,departing);

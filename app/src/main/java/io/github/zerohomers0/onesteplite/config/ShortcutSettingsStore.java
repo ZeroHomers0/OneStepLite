@@ -100,12 +100,18 @@ final class ShortcutSettingsStore {
         String key=contactImportKey;
         contactImportKey=null;contactImportToken=null;contactImportDeadline=0;
         String kind=contactImportKind;contactImportKind=null;
+        if(!DesktopContactShortcuts.retain(context,key)){
+            Bundle failure=new Bundle();
+            failure.putBoolean("retained",false);
+            return failure;
+        }
         String saved=call(context,SettingsProtocol.READ_SHORTCUTS,kind,null).getString(SettingsProtocol.EXTRA_PINS);
         var entries=new java.util.LinkedHashSet<String>();
         if(saved!=null && !saved.isEmpty())entries.addAll(List.of(saved.split("\n")));
         entries.add(key);
         Bundle data=new Bundle();data.putString(SettingsProtocol.EXTRA_PINS,String.join("\n",entries));
         Bundle result=call(context,SettingsProtocol.WRITE_SHORTCUTS,kind,data);
+        result.putBoolean("retained",true);
         if(result.getBoolean(SettingsProtocol.EXTRA_SAVED))result.putString(SettingsProtocol.EXTRA_IMPORTED_SHORTCUT,key);
         return result;
     }

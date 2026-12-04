@@ -21,11 +21,16 @@ final class ContactShareTargets {
         var missing=QuickAppOrder.decode(ShortcutSettingsClient.read(context,ShortcutSettingsClient.CONTACTS))
                 .stream().filter(DesktopContactShortcuts::isWechatKey).filter(key->!matched.contains(key))
                 .limit(SettingsProtocol.MAX_CONTACT_SHORTCUTS).toList();
-        if(missing.isEmpty())return List.of();
-        var stored=DesktopContactShortcuts.read(context,missing);
+        var keys=new java.util.LinkedHashSet<>(missing);
+        keys.addAll(QuickAppOrder.decode(ShortcutSettingsClient.read(context,ShortcutSettingsClient.MINI_PROGRAMS))
+                .stream().filter(DesktopContactShortcuts::isWechatKey).filter(key->!matched.contains(key))
+                .limit(SettingsProtocol.MAX_CONTACT_SHORTCUTS).toList());
+        if(keys.isEmpty())return List.of();
+        var stored=DesktopContactShortcuts.read(context,List.copyOf(keys));
         if(stored==null)return List.of();
         var rows=new ArrayList<ShareTarget>();
         for(var entry:stored) {
+            if(!missing.contains(entry.key()) && !entry.wechatContact())continue;
             String key=ShareTarget.wechatTextKey(entry.key());
             var component=new android.content.ComponentName(DesktopContactShortcuts.PACKAGE,key);
             rows.add(new ShareTarget(component,entry.label(),

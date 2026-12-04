@@ -31,11 +31,23 @@ final class ZoomBridgeReceiver extends BroadcastReceiver {
         else if(DesktopLaunchBridge.PREPARE_TOP.equals(action))handleDesktopPrepare(intent);
         else if(DesktopLaunchBridge.ACTION.equals(action))handleDesktopUpdate(intent);
         else if(Actions.ZOOM_LEASE.equals(action))handleLease(intent);
+        else if(Actions.PANEL_SAMPLING.equals(action))handlePanelSampling(intent.getBooleanExtra("closed",false));
         else if(Actions.FULLSCREEN_EXIT.equals(action))FullscreenExitController.request(context,service,intent,HostEntry::log);
         else if(Actions.TRANSFER_TOUCH.equals(action))
             SideTouchTransfer.transfer(intent,()->sZoomTarget,()->sZoomScale,HostEntry::log);
         else handleZoom(intent);
     }
+    private void handlePanelSampling(boolean closed) {
+        ZoomTarget target=sZoomTarget;
+        if(target==null || !android.os.Build.VERSION.INCREMENTAL.startsWith("OS4."))return;
+        target.handler.post(()->{synchronized(target.globalLock){
+            if(target!=sZoomTarget || target.display!=sDisplayContent || !sZoomed
+                    || !InputWindowMagnificationHooks.fullWidthSystemBars())return;
+            sPassBlurCoordinates.setPanelClosed(target.display,closed);
+            XposedHelpers.callMethod(target.display,"scheduleAnimation");
+        }});
+    }
+
     private void handleLease(Intent intent){
         Bundle lease=intent.getBundleExtra(WorkspaceContract.EXTRA_LEASE);
         IBinder token=lease==null?null:lease.getBinder("host");

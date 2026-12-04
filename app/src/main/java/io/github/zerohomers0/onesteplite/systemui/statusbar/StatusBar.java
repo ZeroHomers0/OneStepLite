@@ -28,6 +28,7 @@ final class StatusBar {
     private static boolean nativeTopAppHidesStatusBar;
     private static boolean nativeTransientStatusBar;
     private static boolean nativePanelExpanded;
+    private static Boolean controlCenterSamplingClosed;
     private static long cornerContext;
     private static WeakReference<Object> nativeControlCenter = new WeakReference<>(null);
     private static WeakReference<Object> nativeShadeContext = new WeakReference<>(null);
@@ -88,6 +89,7 @@ final class StatusBar {
                         }
                         @Override protected void afterHookedMethod(MethodHookParam p) {
                             nativePanelChanged();
+                            if(nativePanelExpanded)publishPanelSampling(false);
                         }
                     });
         } catch(Throwable error) {
@@ -98,17 +100,49 @@ final class StatusBar {
                     "com.miui.systemui.controlcenter.ControlCenterImpl", loader), new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam p) {
                     nativeControlCenter = new WeakReference<>(p.thisObject);
+                    controlCenterSamplingClosed=null;
                 }
             });
             String delegate = "com.miui.systemui.controlcenter.container.ControlCenterExpandControllerDelegate";
             for (String method : new String[]{"onExpansionChanged", "onBlurRatioChanged", "onVisibleChanged"}) {
                 XposedHelpers.findAndHookMethod(delegate, loader, method,
                         "onVisibleChanged".equals(method) ? boolean.class : float.class, new XC_MethodHook() {
-                    @Override protected void afterHookedMethod(MethodHookParam p) { nativePanelChanged(); }
+                    @Override protected void afterHookedMethod(MethodHookParam p) {
+                        nativePanelChanged();
+                        updateControlCenterSampling();
+                    }
                 });
             }
         } catch (Throwable error) {
             XposedBridge.log("OneStepLite: native control-center swap observer unavailable: " + error);
+        }
+    }
+
+    private static void updateControlCenterSampling() {
+        if (!android.os.Build.VERSION.INCREMENTAL.startsWith("OS4.")) return;
+        Object center=nativeControlCenter.get();
+        if(center==null)return;
+        try {
+            Object controller=XposedHelpers.callMethod(center,"getExpandController");
+            boolean closed=!Boolean.TRUE.equals(XposedHelpers.callMethod(center,"getExpanded"))
+                    && ((Number)XposedHelpers.callMethod(controller,"getExpansion")).floatValue()==0f
+                    && ((Number)XposedHelpers.callMethod(controller,"getBlurRatio")).floatValue()==0f
+                    && Boolean.FALSE.equals(XposedHelpers.callMethod(controller,"getVisible"));
+            Boolean previous=controlCenterSamplingClosed;
+            controlCenterSamplingClosed=closed;
+            if(previous!=null && previous!=closed)publishPanelSampling(closed);
+        }catch(RuntimeException | LinkageError unavailable){ /* WM visibility remains the fallback. */ }
+    }
+
+    private static void publishPanelSampling(boolean closed) {
+        if (!android.os.Build.VERSION.INCREMENTAL.startsWith("OS4.")) return;
+        Object context=nativeShadeContext.get();
+        if(!(context instanceof android.content.Context sender))return;
+        try {
+            sender.sendBroadcast(new android.content.Intent(Actions.PANEL_SAMPLING)
+                    .setPackage("android").putExtra("closed",closed));
+        }catch(RuntimeException unavailable){
+            XposedBridge.log("OneStepLite: panel sampling signal unavailable: "+unavailable.getClass().getSimpleName());
         }
     }
 

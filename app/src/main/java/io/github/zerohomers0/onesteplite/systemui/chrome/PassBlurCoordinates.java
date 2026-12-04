@@ -10,6 +10,16 @@ final class PassBlurCoordinates {
     private Object panelDisplay;
     private Object panel;
     private Object panelRestoreDisplay;
+    private Object closedPanelDisplay;
+
+    void setPanelClosed(Object owner, boolean closed) {
+        closedPanelDisplay = closed ? owner : null;
+        if (closed) queuePanelRestore(owner);
+    }
+
+    boolean panelClosed(Object owner) {
+        return closedPanelDisplay == owner;
+    }
 
     Object panel(Object owner) {
         return panelDisplay == owner ? panel : null;

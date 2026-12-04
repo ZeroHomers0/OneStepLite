@@ -27,14 +27,9 @@ public final class WorkspaceSettingsProvider extends ContentProvider {
             if(uid/100000!=Process.myUid()/100000 || !ownsPackage(uid,Packages.LAUNCHER))
                 throw new SecurityException("Only the same-user launcher can import contacts");
             if(SettingsProtocol.CLAIM_CONTACT_IMPORT.equals(method))return ShortcutSettingsStore.claimContactImport(arg);
-            Bundle result=ShortcutSettingsStore.finishContactImport(getContext(),arg);
-            String key=result==null?null:result.getString(SettingsProtocol.EXTRA_IMPORTED_SHORTCUT);
-            if(key!=null){
-                long identity=Binder.clearCallingIdentity();
-                try{result.putBoolean("retained",DesktopContactShortcuts.retain(getContext(),key));}
-                finally{Binder.restoreCallingIdentity(identity);}
-            }
-            return result;
+            long identity=Binder.clearCallingIdentity();
+            try{return ShortcutSettingsStore.finishContactImport(getContext(),arg);}
+            finally{Binder.restoreCallingIdentity(identity);}
         }
         boolean allowed = uid == Process.myUid() || uid == Process.SYSTEM_UID;
         if (!allowed) allowed = isSystemUi(uid);

@@ -31,6 +31,7 @@ final class SystemServerZoomBridge {
             BroadcastReceiver receiver = new ZoomBridgeReceiver(context,service);
             IntentFilter filter = new IntentFilter(Actions.ZOOM);
             filter.addAction(Actions.ZOOM_LEASE);
+            filter.addAction(Actions.PANEL_SAMPLING);
             filter.addAction(LiveSwapZoomProtocol.APPLY);
             filter.addAction(UnlockHandoff.RELEASE);
             filter.addAction(RetainedWindow.ACTION);
