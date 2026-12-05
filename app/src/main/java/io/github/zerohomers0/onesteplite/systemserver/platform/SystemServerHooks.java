@@ -524,12 +524,35 @@ final class SystemServerHooks {
                         || sPassBlurCoordinates.panel(target.display)!=null)return;
                 sPassBlurCoordinates.queuePanelRestore(target.display);
                 XposedHelpers.callMethod(target.display,"scheduleAnimation");
+                refreshDesktopPassBlur(target.display);
             }
         };
         // A second traversal can be merged into the first pending frame. Wait for the
         // compositor to commit before scheduling a separate publication.
         if(!TransactionCompat.addCommittedListener(transaction,target.handler::post,schedule))
             target.handler.post(schedule);
+    }
+
+    private static void refreshDesktopPassBlur(Object display) {
+        try {
+            Object controller=XposedHelpers.getObjectField(display,"mWallpaperController");
+            Object desktop=XposedHelpers.getObjectField(controller,"mWallpaperTarget");
+            if(desktop==null)return;
+            var attrs=(WindowManager.LayoutParams)XposedHelpers.getObjectField(desktop,"mAttrs");
+            if(attrs==null || !Packages.LAUNCHER.equals(attrs.packageName))return;
+            Object animator=XposedHelpers.getObjectField(desktop,"mWinAnimator");
+            if(animator==null)return;
+            // On HyperOS 4 this is the client's VRI surface. WindowState's surface
+            // is the container and has no client PassBlur texture to refresh.
+            Object surface=XposedHelpers.getObjectField(animator,"mSurfaceControl");
+            if(!(surface instanceof android.view.SurfaceControl client) || !client.isValid())return;
+            try(android.view.SurfaceControl.Transaction tx=new android.view.SurfaceControl.Transaction()){
+                XposedHelpers.callMethod(tx,"setForceRefresh",client,120);
+                tx.apply();
+            }
+        }catch(RuntimeException | LinkageError unavailable){
+            log("HyperOS 4 desktop client blur refresh unavailable: "+unavailable.getClass().getSimpleName());
+        }
     }
 
     private void installMainSystemUiRotation(ClassLoader cl) {
