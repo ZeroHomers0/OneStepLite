@@ -11,6 +11,7 @@ final class PassBlurCoordinates {
     private Object panel;
     private Object panelRestoreDisplay;
     private Object closedPanelDisplay;
+    private long panelRevision;
 
     void setPanelClosed(Object owner, boolean closed) {
         closedPanelDisplay = closed ? owner : null;
@@ -29,7 +30,12 @@ final class PassBlurCoordinates {
         Object previous = panel(owner);
         panel = focusedPanel != null ? focusedPanel : departingPanelShown ? previous : null;
         panelDisplay = panel == null ? null : owner;
+        if (previous != panel) panelRevision++;
         return (previous == null) != (panel == null);
+    }
+
+    long panelRevision() {
+        return panelRevision;
     }
 
     void queuePanelRestore(Object owner) {

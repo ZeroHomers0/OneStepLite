@@ -11,8 +11,9 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/** System time/date broadcasts avoid a background timer and follow timezone changes. */
+/** Refreshes at minute boundaries while visible and follows system time changes. */
 final class WorkspaceClock extends View {
+    private static final long MINUTE_MS=60_000L;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final android.graphics.Typeface TIME_FACE=android.graphics.Typeface.create("sans-serif-medium",0);
     private static final android.graphics.Typeface DATE_FACE=android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD);
@@ -33,15 +34,18 @@ final class WorkspaceClock extends View {
         wallpaper=bitmap;wallpaperWidth=width;wallpaperHeight=height;invalidate();
     }
     private final BroadcastReceiver ticks=new BroadcastReceiver(){
-        @Override public void onReceive(Context c,Intent i){refresh();}
+        @Override public void onReceive(Context c,Intent i){refreshAtMinuteBoundary();}
     };
+    private final Runnable minuteTick=this::refreshAtMinuteBoundary;
     WorkspaceClock(Context context){super(context);refresh();}
     void setShowLunar(boolean show){if(showLunar==show)return;showLunar=show;refresh();}
     void setShowTime(boolean show){if(showTime==show)return;showTime=show;updateVisibility();refresh();}
     void setShowDate(boolean show){if(showDate==show)return;showDate=show;updateVisibility();refresh();}
     private void updateVisibility(){setVisibility(showTime||showDate?VISIBLE:INVISIBLE);}
     private void refresh(){
-        Date now=new Date();
+        refresh(new Date());
+    }
+    private void refresh(Date now){
         time=new SimpleDateFormat("HH:mm",Locale.CHINA).format(now);
         date=new SimpleDateFormat("M月d日  EEEE",Locale.CHINA).format(now);
         lunar="";
@@ -64,11 +68,20 @@ final class WorkspaceClock extends View {
     private void startTicks(){
         if(!ticksEnabled||registered||!isAttachedToWindow()||!isShown()
                 ||getWindowVisibility()!=View.VISIBLE)return;
-        IntentFilter f=new IntentFilter(Intent.ACTION_TIME_TICK);f.addAction(Intent.ACTION_TIME_CHANGED);
+        IntentFilter f=new IntentFilter(Intent.ACTION_TIME_CHANGED);
         f.addAction(Intent.ACTION_TIMEZONE_CHANGED);f.addAction(Intent.ACTION_DATE_CHANGED);f.addAction(Intent.ACTION_LOCALE_CHANGED);
         getContext().registerReceiver(ticks,f,Context.RECEIVER_NOT_EXPORTED);registered=true;
+        refreshAtMinuteBoundary();
+    }
+    private void refreshAtMinuteBoundary(){
+        removeCallbacks(minuteTick);
+        if(!registered)return;
+        long now=System.currentTimeMillis();
+        refresh(new Date(now));
+        postDelayed(minuteTick,MINUTE_MS-Math.floorMod(now,MINUTE_MS));
     }
     private void stopTicks(){
+        removeCallbacks(minuteTick);
         if(!registered)return;
         getContext().unregisterReceiver(ticks);registered=false;
     }
@@ -77,7 +90,7 @@ final class WorkspaceClock extends View {
         if(enabled)startTicks();else stopTicks();
     }
     @Override protected void onAttachedToWindow(){
-        super.onAttachedToWindow();refresh();startTicks();
+        super.onAttachedToWindow();startTicks();
     }
     @Override protected void onVisibilityChanged(View changedView,int visibility){
         super.onVisibilityChanged(changedView,visibility);

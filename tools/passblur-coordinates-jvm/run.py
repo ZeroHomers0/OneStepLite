@@ -71,9 +71,11 @@ public class PassBlurCoordinatesRegression {
   ok(openingPassBlurShade(d)==null,"hidden unfocused shade does not change the hint");
   d.policy.shade.visible=true;
   var shade=openingPassBlurShade(d);var panel=new Tx();
+  long beforePanel=lease.panelRevision();
   ok(shade==d.policy.shade,"visible shade is found before focus changes");
   ok(lease.updatePanel(d,shade,false)&&lease.stage(d,panel,.7f,273,606,true)
       &&panel.scale==1&&panel.x==0&&panel.y==0,"shade publishes identity without changing the input tuple");
+  ok(lease.panelRevision()!=beforePanel,"opening invalidates a previous desktop restore");
   ok(!lease.updatePanel(d,null,true)&&lease.panel(d)==shade&&lease.stage(d,panel,.75f,38,83,true)
       &&panel.scale==1,"focus can leave before the shade surface");
   ok(lease.stage(d,panel,.75f,38,83,false)&&panel.scale==.75f&&panel.x==38&&panel.y==83
@@ -81,7 +83,9 @@ public class PassBlurCoordinatesRegression {
   ok(lease.updatePanel(d,null,false)&&lease.stage(d,panel,.75f,38,83,true)
       &&panel.scale==.75f&&panel.x==38&&panel.y==83,"restore latest hint after surface retirement");
   var center=new Panel();
+  long afterDismissal=lease.panelRevision();
   ok(lease.updatePanel(d,center,false),"control center owns the hint on entry");
+  ok(lease.panelRevision()!=afterDismissal,"reopening invalidates the dismissed panel's delayed restore");
   ok(!lease.updatePanel(d,null,departingPassBlurPanelShown(center))
       &&lease.stage(d,panel,.75f,38,83,true)&&panel.scale==1,"control center retains identity after losing focus while shown");
   center.mWinAnimator=false;

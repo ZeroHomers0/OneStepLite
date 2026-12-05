@@ -488,8 +488,8 @@ final class SystemServerHooks {
                         Object transaction=XposedHelpers.callMethod(p.thisObject,"getPendingTransaction");
                         boolean staged=sPassBlurCoordinates.stage(p.thisObject,transaction,
                                 sZoomed?sZoomScale:1f,sZoomed?sZoomOffsetX:0f,sZoomed?sZoomOffset:0f,physical);
-                        if(staged && changed && physical && sPassBlurCoordinates.panel(p.thisObject)==null)
-                            schedulePanelSamplingRestore(sZoomTarget,transaction);
+                        if(staged && physical && sPassBlurCoordinates.panel(p.thisObject)==null)
+                            schedulePanelSamplingRestore(sZoomTarget);
                     }catch(Throwable unavailable){log("HyperOS 4 panel sampling unavailable: "+unavailable);}
                 }
 
@@ -511,20 +511,22 @@ final class SystemServerHooks {
         }
     }
 
-    private static void schedulePanelSamplingRestore(ZoomTarget target, Object transaction) {
-        Runnable schedule=()->{
+    private static void schedulePanelSamplingRestore(ZoomTarget target) {
+        long panelRevision=sPassBlurCoordinates.panelRevision();
+        // The panel and display use different compositor transactions. Publish again after
+        // the panel's final blur frame can no longer overwrite the desktop sampling coordinates.
+        target.handler.postDelayed(()->{
             synchronized(target.globalLock){
                 if(!ownsPanelSampling(target.display) || sZoomTarget!=target || !sZoomed
                         || !InputWindowMagnificationHooks.fullWidthSystemBars()
+                        || sPassBlurCoordinates.panelRevision()!=panelRevision
                         || sPassBlurCoordinates.panel(target.display)!=null)return;
-                sPassBlurCoordinates.queuePanelRestore(target.display);
-                XposedHelpers.callMethod(target.display,"scheduleAnimation");
+                try(android.view.SurfaceControl.Transaction tx=new android.view.SurfaceControl.Transaction()){
+                    if(sPassBlurCoordinates.stage(target.display,tx,sZoomScale,sZoomOffsetX,sZoomOffset,true))
+                        tx.apply();
+                }catch(Throwable unavailable){log("HyperOS 4 desktop sampling restore unavailable: "+unavailable);}
             }
-        };
-        // A second traversal can be merged into the first pending frame. Wait for the
-        // compositor to commit before scheduling a separate publication.
-        if(!TransactionCompat.addCommittedListener(transaction,target.handler::post,schedule))
-            target.handler.post(schedule);
+        },350L);
     }
 
     private void installMainSystemUiRotation(ClassLoader cl) {
