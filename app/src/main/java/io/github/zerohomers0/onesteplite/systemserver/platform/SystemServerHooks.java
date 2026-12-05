@@ -524,11 +524,26 @@ final class SystemServerHooks {
                         || sPassBlurCoordinates.panel(target.display)!=null)return;
                 try(android.view.SurfaceControl.Transaction tx=new android.view.SurfaceControl.Transaction()){
                     ShellCompat.call(target.display,"reapplyMagnificationSpec",tx);
+                    refreshLauncherPassBlur(target.display,tx);
                     tx.apply();
                     log("HyperOS 4 desktop magnification replayed after panel exit");
                 }catch(Throwable unavailable){log("HyperOS 4 desktop sampling restore unavailable: "+unavailable);}
             }
         },350L);
+    }
+
+    private static void refreshLauncherPassBlur(Object display, android.view.SurfaceControl.Transaction tx) {
+        Object focus=XposedHelpers.getObjectField(display,"mCurrentFocus");
+        if(focus==null)return;
+        var attrs=(WindowManager.LayoutParams)XposedHelpers.getObjectField(focus,"mAttrs");
+        if(attrs==null || !Packages.LAUNCHER.equals(attrs.packageName))return;
+        try {
+            Object surface=XposedHelpers.callMethod(focus,"getSurfaceControl");
+            if(surface instanceof android.view.SurfaceControl launcher && launcher.isValid())
+                XposedHelpers.callMethod(tx,"setForceRefresh",launcher,120);
+        }catch(RuntimeException | LinkageError unavailable){
+            log("HyperOS 4 launcher blur refresh unavailable: "+unavailable.getClass().getSimpleName());
+        }
     }
 
     private void installMainSystemUiRotation(ClassLoader cl) {
