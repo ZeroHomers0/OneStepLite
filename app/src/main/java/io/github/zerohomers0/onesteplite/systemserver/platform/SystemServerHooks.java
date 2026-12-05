@@ -493,8 +493,10 @@ final class SystemServerHooks {
                         Object transaction=XposedHelpers.callMethod(p.thisObject,"getPendingTransaction");
                         boolean staged=sPassBlurCoordinates.stage(p.thisObject,transaction,
                                 sZoomed?sZoomScale:1f,sZoomed?sZoomOffsetX:0f,sZoomed?sZoomOffset:0f,physical);
-                        if(staged && changed && physical && sPassBlurCoordinates.panel(p.thisObject)==null)
-                            schedulePanelSamplingRestore(sZoomTarget,transaction);
+                        if(staged && physical && sPassBlurCoordinates.panel(p.thisObject)==null){
+                            if(changed)schedulePanelSamplingRestore(sZoomTarget,transaction);
+                            else if(restore)scheduleDesktopWallpaperResample(sZoomTarget,transaction);
+                        }
                     }catch(Throwable unavailable){log("HyperOS 4 panel sampling unavailable: "+unavailable);}
                 }
 
@@ -524,7 +526,6 @@ final class SystemServerHooks {
                         || sPassBlurCoordinates.panel(target.display)!=null)return;
                 sPassBlurCoordinates.queuePanelRestore(target.display);
                 XposedHelpers.callMethod(target.display,"scheduleAnimation");
-                refreshDesktopPassBlur(target.display);
             }
         };
         // A second traversal can be merged into the first pending frame. Wait for the
@@ -533,26 +534,26 @@ final class SystemServerHooks {
             target.handler.post(schedule);
     }
 
-    private static void refreshDesktopPassBlur(Object display) {
-        try {
-            Object controller=XposedHelpers.getObjectField(display,"mWallpaperController");
-            Object desktop=XposedHelpers.getObjectField(controller,"mWallpaperTarget");
-            if(desktop==null)return;
-            var attrs=(WindowManager.LayoutParams)XposedHelpers.getObjectField(desktop,"mAttrs");
-            if(attrs==null || !Packages.LAUNCHER.equals(attrs.packageName))return;
-            Object animator=XposedHelpers.getObjectField(desktop,"mWinAnimator");
-            if(animator==null)return;
-            // On HyperOS 4 this is the client's VRI surface. WindowState's surface
-            // is the container and has no client PassBlur texture to refresh.
-            Object surface=XposedHelpers.getObjectField(animator,"mSurfaceControl");
-            if(!(surface instanceof android.view.SurfaceControl client) || !client.isValid())return;
-            try(android.view.SurfaceControl.Transaction tx=new android.view.SurfaceControl.Transaction()){
-                XposedHelpers.callMethod(tx,"setForceRefresh",client,120);
-                tx.apply();
+    private static void scheduleDesktopWallpaperResample(ZoomTarget target,Object transaction) {
+        long generation=topWorkspaceGeneration;
+        TransactionCompat.addCommittedListener(transaction,target.handler::post,()->{
+            try {
+                synchronized(target.globalLock){
+                    if(!ownsPanelSampling(target.display) || !sZoomed || generation!=topWorkspaceGeneration
+                            || !InputWindowMagnificationHooks.fullWidthSystemBars()
+                            || sPassBlurCoordinates.panel(target.display)!=null || sWmsContext==null)return;
+                    Object controller=XposedHelpers.getObjectField(target.display,"mWallpaperController");
+                    Object desktop=XposedHelpers.getObjectField(controller,"mWallpaperTarget");
+                    if(desktop==null)return;
+                    var attrs=(WindowManager.LayoutParams)XposedHelpers.getObjectField(desktop,"mAttrs");
+                    if(attrs==null || !Packages.LAUNCHER.equals(attrs.packageName))return;
+                }
+                sWmsContext.sendBroadcast(new android.content.Intent(Actions.DESKTOP_WALLPAPER_RESAMPLE)
+                        .setPackage(Packages.SYSTEM_UI));
+            }catch(RuntimeException | LinkageError unavailable){
+                log("HyperOS 4 desktop wallpaper resample unavailable: "+unavailable.getClass().getSimpleName());
             }
-        }catch(RuntimeException | LinkageError unavailable){
-            log("HyperOS 4 desktop client blur refresh unavailable: "+unavailable.getClass().getSimpleName());
-        }
+        });
     }
 
     private void installMainSystemUiRotation(ClassLoader cl) {

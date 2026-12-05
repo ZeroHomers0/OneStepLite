@@ -150,7 +150,12 @@ public static void main(String[]args)throws Exception {
  check(Canvas.source==wallpaper&&Canvas.tint==0x26ffffff&&themedSurface.posts==2,"light theme redraws the same bitmap with a light tint");
  themed.replaceWallpaper(wallpaper,0x26ffffff);
  check(themedSurface.posts==2,"unchanged theme and bitmap do not post another buffer");
+ themed.redrawWallpaper();
+ check(themedSurface.posts==3&&Canvas.source==wallpaper&&Canvas.tint==0x26ffffff,
+       "an explicit sampling refresh posts the same wallpaper and tint");
  themed.close();
+ themed.redrawWallpaper();
+ check(themedSurface.posts==3,"a retired wallpaper cannot post another buffer");
  System.out.println("actual wallpaper lease and same-transaction visibility checks="+checks+" passed");
 }}
 '''.replace('BACKGROUND', background).replace('ENSURE', ensure).replace('CALL_CROPS', ','.join(side_crops)).replace('STRIP',method_in(live_geometry, '    static Rect liveSideStrip('))

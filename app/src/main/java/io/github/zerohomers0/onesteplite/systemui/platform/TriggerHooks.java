@@ -57,6 +57,9 @@ final class TriggerHooks {
                     if(RetainedWindow.READY.equals(action)) {
                         WorkspaceSystemEvents.onRetainedNativeReady(intent.getLongExtra(WorkspaceContract.EXTRA_GENERATION,0));return;
                     }
+                    if(Actions.DESKTOP_WALLPAPER_RESAMPLE.equals(action)) {
+                        WorkspaceSystemEvents.onDesktopWallpaperResample();return;
+                    }
                     if(WorkspaceHost.TOP_TASK_STATE_ACTION.equals(action)) {
                         WorkspaceTopPresentationController.onTopTaskState(intent);return;
                     }
@@ -70,6 +73,7 @@ final class TriggerHooks {
             filter.addAction(WorkspaceHost.LANDSCAPE_MODE_ACTION);
             filter.addAction(WorkspaceHost.TOP_TASK_STATE_ACTION);
             filter.addAction(RetainedWindow.READY);
+            filter.addAction(Actions.DESKTOP_WALLPAPER_RESAMPLE);
             context.registerReceiver(receiver, filter, android.Manifest.permission.WRITE_SECURE_SETTINGS,
                     null, android.content.Context.RECEIVER_EXPORTED);
             log.accept("broadcast trigger armed: TOGGLE / DEBUG");

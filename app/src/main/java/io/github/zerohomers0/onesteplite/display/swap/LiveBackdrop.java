@@ -104,6 +104,15 @@ final class LiveBackdrop implements AutoCloseable {
     void replaceWallpaper(Bitmap wallpaper, int tint) {
         if (closed || producer == null || wallpaper == null || wallpaper.isRecycled()
                 || (renderedWallpaper == wallpaper && renderedTint == tint)) return;
+        drawWallpaper(wallpaper,tint);
+    }
+
+    boolean redrawWallpaper() {
+        return !closed && producer!=null && renderedWallpaper!=null && !renderedWallpaper.isRecycled()
+                && drawWallpaper(renderedWallpaper,renderedTint);
+    }
+
+    private boolean drawWallpaper(Bitmap wallpaper,int tint) {
         try {
             Canvas canvas = producer.lockCanvas(null);
             try {
@@ -114,10 +123,11 @@ final class LiveBackdrop implements AutoCloseable {
             }
         } catch (RuntimeException unavailable) {
             log.accept("live wallpaper refresh: " + unavailable);
-            return;
+            return false;
         }
         renderedWallpaper=wallpaper;
         renderedTint=tint;
+        return true;
     }
 
     void stage(Object tx, boolean finishing, boolean rollback, boolean flip) {

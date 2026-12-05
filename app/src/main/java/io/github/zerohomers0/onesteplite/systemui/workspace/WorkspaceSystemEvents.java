@@ -43,6 +43,14 @@ final class WorkspaceSystemEvents {
         if (h != null) h.main.post(h.keyguard::leaveKeyguardPrivacy);
     }
 
+    static void onDesktopWallpaperResample() {
+        WorkspaceHost h=WorkspaceHost.currentInstance();
+        if(h!=null && h.scene==WorkspaceHost.ACTIVE && h.zoomed && h.screenOn && !h.keyguardLocked
+                && h.workspaceOptions.fullWidthSystemBars && h.workspaceBackdrop!=null
+                && h.workspaceBackdrop.redrawWallpaper())
+            WorkspaceHost.log("desktop wallpaper sampling received a new backing buffer");
+    }
+
     static void onRetainedNativeReady(long generation) {
         WorkspaceHost h=WorkspaceHost.currentInstance();if(h==null)return;
         h.main.post(()->{
