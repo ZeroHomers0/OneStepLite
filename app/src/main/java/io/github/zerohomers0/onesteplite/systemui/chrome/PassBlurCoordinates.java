@@ -65,7 +65,7 @@ final class PassBlurCoordinates {
         if (display != owner || surface == null
                 || !Boolean.TRUE.equals(XposedHelpers.callMethod(surface, "isValid"))) return false;
         // Magnification can reapply while the display traversal still remembers the previous mode.
-        boolean physical = fullWidth && panel(owner) != null && !launcherBelowPanel(owner);
+        boolean physical = fullWidth && panel(owner) != null;
         float hintScale = physical ? 1f : scale;
         XposedHelpers.callMethod(transaction, "setMatrix", surface, hintScale, 0f, 0f, hintScale);
         XposedHelpers.callMethod(transaction, "setPosition", surface, physical ? 0f : x, physical ? 0f : y);
@@ -75,13 +75,4 @@ final class PassBlurCoordinates {
         return true;
     }
 
-    private static boolean launcherBelowPanel(Object display) {
-        try {
-            // Panel focus moves to SystemUI, while the underlying activity stays focused for WM.
-            Object app = XposedHelpers.getObjectField(display, "mFocusedApp");
-            return app != null && Packages.LAUNCHER.equals(XposedHelpers.getObjectField(app, "packageName"));
-        } catch (RuntimeException | LinkageError unavailable) {
-            return false;
-        }
-    }
 }
