@@ -8,6 +8,8 @@ opening=hooks[hooks.index('    private static Object openingPassBlurShade('):
               hooks.index('    private static boolean ownsPanelSampling(')]
 departing=hooks[hooks.index('    private static boolean departingPassBlurPanelShown('):
                 hooks.index('    private static boolean isPassBlurNotificationShade(')]
+panel_surface=hooks[hooks.index('    private static boolean passBlurPanelHasSurface('):
+                    hooks.index('    private static boolean departingPassBlurPanelShown(')]
 files={
 'android/view/SurfaceControl.java':r"""package android.view;
 public class SurfaceControl {
@@ -26,6 +28,7 @@ public class XposedHelpers {
  public static Object getObjectField(Object o,String name){
   try{return o.getClass().getField(name).get(o);}catch(Exception e){throw new RuntimeException(e);}
  }
+ public static boolean getBooleanField(Object o,String name){return (Boolean)getObjectField(o,name);}
  public static Object newInstance(Class<?> c,Object...args){try{return c.getConstructor().newInstance();}catch(Exception e){throw new RuntimeException(e);}}
  public static Object callMethod(Object o,String name,Object...args){
   for(var m:o.getClass().getMethods())if(m.getName().equals(name)&&m.getParameterCount()==args.length)
@@ -38,10 +41,11 @@ import android.view.SurfaceControl;
 public class PassBlurCoordinatesRegression {
  __OPENING__
  __DEPARTING__
+ __PANEL_SURFACE__
  static boolean isPassBlurNotificationShade(Object window){return window instanceof Shade;}
  static boolean physicalPassBlurPanel(Object window,boolean fullWidth){return fullWidth && window instanceof Panel;}
  static class RetainedWindow {static boolean surfaceShown(Object animator){return (Boolean)animator;}}
- public static class Panel {public Boolean mWinAnimator=true;}
+ public static class Panel {public Boolean mWinAnimator=true;public boolean mHasSurface=true;}
  public static class Shade {boolean visible;public boolean isVisible(){return visible;}}
  public static class Policy {final Shade shade=new Shade();public Object getNotificationShade(){return shade;}}
  static int checks;static void ok(boolean v,String why){checks++;if(!v)throw new AssertionError(why);}
@@ -81,10 +85,12 @@ public class PassBlurCoordinatesRegression {
   ok(lease.updatePanel(d,null,false)&&lease.stage(d,panel,.75f,38,83,true)
       &&panel.scale==.75f&&panel.x==38&&panel.y==83,"restore latest hint after surface retirement");
   var center=new Panel();
+  ok(passBlurPanelHasSurface(center,true),"a presented panel can use physical coordinates");
   ok(lease.updatePanel(d,center,false),"control center owns the hint on entry");
   ok(!lease.updatePanel(d,null,departingPassBlurPanelShown(center))
       &&lease.stage(d,panel,.75f,38,83,true)&&panel.scale==1,"control center retains identity after losing focus while shown");
-  center.mWinAnimator=false;
+  center.mHasSurface=false;
+  ok(!passBlurPanelHasSurface(center,true),"stale panel focus cannot keep physical coordinates after surface removal");
   ok(lease.updatePanel(d,null,departingPassBlurPanelShown(center))
       &&lease.stage(d,panel,.75f,38,83,true)&&panel.scale==.75f&&panel.x==38&&panel.y==83,
       "control center restores workspace coordinates when its surface retires");
@@ -101,7 +107,8 @@ public class PassBlurCoordinatesRegression {
   System.out.println("production passblur coordinate checks="+checks+" passed");
  }
 }""".replace('__OPENING__',opening.replace('XposedHelpers.', 'de.robv.android.xposed.XposedHelpers.'))
-    .replace('__DEPARTING__',departing.replace('XposedHelpers.', 'de.robv.android.xposed.XposedHelpers.'))}
+    .replace('__DEPARTING__',departing.replace('XposedHelpers.', 'de.robv.android.xposed.XposedHelpers.'))
+    .replace('__PANEL_SURFACE__',panel_surface.replace('XposedHelpers.', 'de.robv.android.xposed.XposedHelpers.'))}
 for n,text in files.items():
  p=out/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text,encoding='utf-8')
 production=package_dir(root)/'PassBlurCoordinates.java'

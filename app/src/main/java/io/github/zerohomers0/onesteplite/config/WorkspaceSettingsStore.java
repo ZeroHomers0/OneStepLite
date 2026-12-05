@@ -41,9 +41,6 @@ final class WorkspaceSettingsStore {
     }
 
     static boolean write(Context context, WorkspaceOptions options) {
-        if (options.entryGesture != read(context).entryGesture
-                && !EntryGesturePolicy.canSelect(options.entryGesture,
-                        EntryGestureSettings.lineHidden(context))) return false;
         boolean saved = preferences(context).edit().remove("hidden_buttons").putBoolean(LUNAR, options.showLunar)
                 .putBoolean(TIME, options.showTime).putBoolean(DATE, options.showDate)
                 .putInt(THEME,options.themeMode).putInt(SWAP, options.swapMode).putInt(ENTRY_GESTURE, options.entryGesture)

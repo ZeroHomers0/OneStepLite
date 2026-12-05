@@ -433,8 +433,13 @@ final class SystemServerHooks {
                 fullWidth,attrs.type,attrs.packageName,attrs.getTitle());
     }
 
+    private static boolean passBlurPanelHasSurface(Object window, boolean fullWidth) {
+        return physicalPassBlurPanel(window,fullWidth)
+                && XposedHelpers.getBooleanField(window,"mHasSurface");
+    }
+
     private static boolean departingPassBlurPanelShown(Object panel) {
-        if(!physicalPassBlurPanel(panel,true))return false;
+        if(!physicalPassBlurPanel(panel,true) || !XposedHelpers.getBooleanField(panel,"mHasSurface"))return false;
         Object animator=XposedHelpers.getObjectField(panel,"mWinAnimator");
         return animator!=null && RetainedWindow.surfaceShown(animator);
     }
@@ -471,7 +476,7 @@ final class SystemServerHooks {
                     try {
                         boolean physical=sZoomed && InputWindowMagnificationHooks.fullWidthSystemBars();
                         Object focus=physical?XposedHelpers.getObjectField(p.thisObject,"mCurrentFocus"):null;
-                        Object panel=physicalPassBlurPanel(focus,physical)
+                        Object panel=passBlurPanelHasSurface(focus,physical)
                                 ?focus:null;
                         if(physical && panel==null)panel=openingPassBlurShade(p.thisObject);
                         boolean closed=sPassBlurCoordinates.panelClosed(p.thisObject);
@@ -499,7 +504,7 @@ final class SystemServerHooks {
                     try {
                         Object panel=sPassBlurCoordinates.panel(p.thisObject);
                         if(physicalPassBlurPanel(panel,true)
-                                && panel!=XposedHelpers.getObjectField(p.thisObject,"mCurrentFocus")
+                                && !passBlurPanelHasSurface(XposedHelpers.getObjectField(p.thisObject,"mCurrentFocus"),true)
                                 && openingPassBlurShade(p.thisObject)!=panel
                                 && !departingPassBlurPanelShown(panel)){
                             // Restore on the traversal after the transaction that hides the panel.

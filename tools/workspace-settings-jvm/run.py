@@ -1,4 +1,4 @@
-"""Exercise real preference migration, snapshots and the system gesture-line gate."""
+"""Exercise real preference migration, snapshots and bottom gesture start bands."""
 import os
 from pathlib import Path
 import subprocess
@@ -59,9 +59,10 @@ public class SettingsRegression {
   check(WorkspaceSettingsStore.write(c,old),"lock option can be disabled");
   c.resolver.notifications=0;
   WorkspaceOptions bottom=old.withEntryGesture(1);
-  check(!WorkspaceSettingsStore.write(c,bottom),"visible line cannot enable bottom");
-  check(c.resolver.notifications==0&&WorkspaceSettingsStore.read(c).entryGesture==0,"rejected selection does not persist or notify");
+  check(WorkspaceSettingsStore.write(c,bottom),"visible line allows bottom swipe selection");
+  check(c.resolver.notifications==1&&WorkspaceSettingsStore.read(c).entryGesture==1,"visible-line selection persists and notifies");
   Settings.Global.hidden=1;
+  c.resolver.notifications=0;
   check(WorkspaceSettingsStore.write(c,bottom),"hidden line allows selection");
   check(c.resolver.notifications==1,"saved selection notifies live host");
   WorkspaceOptions decoded=WorkspaceSettingsStore.decode(WorkspaceSettingsStore.bundle(WorkspaceSettingsStore.read(c)));
@@ -102,19 +103,20 @@ public class SettingsRegression {
   check(WorkspaceSettingsStore.write(c,decoded.withParkMainOnLaunch(false)),"automatic collection can be disabled");
   check(!WorkspaceSettingsStore.decode(WorkspaceSettingsStore.bundle(WorkspaceSettingsStore.read(c))).parkMainOnLaunch,"disabled collection survives reload");
   Settings.Global.hidden=0;
-  check(EntryGesturePolicy.effectiveMode(decoded.entryGesture,EntryGestureSettings.lineHidden(c))==0,"line reappears uses original corner");
-  check(WorkspaceSettingsStore.write(c,decoded.withShowLunar(false)),"other settings still save while bottom blocked");
-  check(WorkspaceSettingsStore.read(c).entryGesture==1,"runtime fallback does not overwrite choice");
-  check(WorkspaceSettingsStore.write(c,decoded.withEntryGesture(0)),"corner can always be selected");
-  check(WorkspaceSettingsStore.write(c,decoded.withEntryGesture(2)),"bottom-corner mode can be saved with visible gesture line");
-  check(WorkspaceSettingsStore.decode(WorkspaceSettingsStore.bundle(WorkspaceSettingsStore.read(c))).entryGesture==2,
-        "bottom-corner selection survives snapshot and reload");
-  check(EntryGesturePolicy.effectiveMode(2,false)==2,"visible line keeps bottom corners active");
+  check(EntryGestureSettings.bottomEdgePx(c,2f)==32,"visible line uses a wider start band");
+  check(WorkspaceSettingsStore.write(c,decoded.withShowLunar(false)),"other settings still save with visible line");
+  check(WorkspaceSettingsStore.read(c).entryGesture==1,"the gesture-line change preserves bottom swipe");
+  check(WorkspaceSettingsStore.write(c,decoded.withEntryGesture(0)),"status bar can always be selected");
+  c.prefs.values.put("entry_gesture",2);
+  check(WorkspaceSettingsStore.read(c).entryGesture==1,"persisted bottom-corner preference migrates");
+  Bundle legacyGesture=new Bundle();legacyGesture.putInt("entry_gesture",2);
+  check(WorkspaceSettingsStore.decode(legacyGesture).entryGesture==1,"legacy provider snapshot migrates");
   Settings.Global.hidden=2;
-  check(!WorkspaceSettingsStore.write(c,bottom),"unknown line state does not enable");
+  check(EntryGestureSettings.bottomEdgePx(c,2f)==32,"unrecognized line state uses visible band");
   Settings.Global.hidden=1;Settings.Global.fail=true;
-  check(!WorkspaceSettingsStore.write(c,bottom),"failed system read does not enable");
+  check(EntryGestureSettings.bottomEdgePx(c,2f)==32,"failed setting read uses visible band");
   Settings.Global.fail=false;
+  check(EntryGestureSettings.bottomEdgePx(c,2f)==16,"hidden line retains original start band");
   c.prefs.commit=false;
   int notifications=c.resolver.notifications;
   check(!WorkspaceSettingsStore.write(c,bottom),"commit failure is reported");
@@ -167,7 +169,7 @@ for name, body in files.items():
     path.write_text(body, encoding='utf-8')
     paths.append(str(path))
 paths += [str(src / name) for name in [
-    'WorkspaceOptions.java', 'WorkspaceSettingsStore.java', 'EntryGesturePolicy.java',
+    'WorkspaceOptions.java', 'WorkspaceSettingsStore.java',
     'EntryGestureSettings.java', 'Actions.java', 'WorkspaceContract.java', 'ProtocolVersion.java', 'SettingsProtocol.java', 'Packages.java']]
 jdk = Path(os.environ['ONESTEPLITE_JAVA_BIN'])
 subprocess.run([str(jdk / 'javac.exe'), '-encoding', 'UTF-8', '--release', '17', '-d', str(out), *paths], check=True)

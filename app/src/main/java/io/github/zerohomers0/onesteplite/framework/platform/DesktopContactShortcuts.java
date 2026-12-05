@@ -174,7 +174,7 @@ final class DesktopContactShortcuts {
         try {
             IBinder service=shortcutService();
             if(service==null)return false;
-            Object lock=XposedHelpers.getObjectField(service,"mLock");
+            Object lock=shortcutServiceLock(service);
             String owner=context.getPackageName();
             int user=Process.myUid()/100000;
             synchronized(lock){
@@ -199,12 +199,20 @@ final class DesktopContactShortcuts {
         return type.isInstance(service)?service:null;
     }
 
+    private static Object shortcutServiceLock(IBinder service) {
+        try {
+            return XposedHelpers.getObjectField(service,"mServiceLock");
+        }catch(NoSuchFieldError olderFramework){
+            return XposedHelpers.getObjectField(service,"mLock");
+        }
+    }
+
     private static ShortcutInfo publishedShortcut(Context context,String pkg,String id) {
         try {
             IBinder service=shortcutService();
             if(service==null)return null;
             int user=Process.myUid()/100000;
-            synchronized(XposedHelpers.getObjectField(service,"mLock")){
+            synchronized(shortcutServiceLock(service)){
                 Object candidate=null;
                 try {
                     Object userState=XposedHelpers.callMethod(service,"getUserShortcutsLocked",user);
@@ -284,7 +292,10 @@ final class DesktopContactShortcuts {
                 ShortcutInfo row=publishedShortcut(context,pkg,id);
                 launches=row==null?null:packageIntents(pkg,row.getIntents());
             }
-            if(launches==null)return false;
+            if(launches==null){
+                android.util.Log.i(Tags.PROBE,"desktop shortcut launch unavailable: launch record");
+                return false;
+            }
             launches[0].addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             if(text!=null && !isWechatContact(launches))return false;
             int user=Process.myUid()/100000;
@@ -298,14 +309,16 @@ final class DesktopContactShortcuts {
                     ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle();
             int result;
             try {
-                result=(Integer)XposedHelpers.callMethod(manager,"startActivitiesAsPackage",
-                        null,pkg,null,user,launches,options);
-            }catch(NoSuchMethodError olderFramework){
-                result=(Integer)XposedHelpers.callMethod(manager,"startActivitiesAsPackage",
-                        pkg,null,user,launches,options);
+                result=(Integer)atm.getMethod("startActivitiesAsPackage",IBinder.class,String.class,
+                        String.class,int.class,Intent[].class,Bundle.class)
+                        .invoke(manager,null,pkg,null,user,launches,options);
+            }catch(NoSuchMethodException olderFramework){
+                result=(Integer)atm.getMethod("startActivitiesAsPackage",String.class,String.class,
+                        int.class,Intent[].class,Bundle.class).invoke(manager,pkg,null,user,launches,options);
             }
             boolean opened=Boolean.TRUE.equals(XposedHelpers.callStaticMethod(android.app.ActivityManager.class,
                     "isStartResultSuccessful",result));
+            if(!opened)android.util.Log.i(Tags.PROBE,"desktop shortcut launch rejected: "+result);
             if(opened && text!=null){
                 // The pinned WeChat entry opens the conversation without a message payload.
                 context.getSystemService(android.content.ClipboardManager.class).setPrimaryClip(
@@ -313,6 +326,9 @@ final class DesktopContactShortcuts {
             }
             return opened;
         }catch(ReflectiveOperationException | RuntimeException | LinkageError unavailable){
+            Throwable cause=unavailable.getCause();
+            android.util.Log.i(Tags.PROBE,"desktop shortcut launch unavailable: "+unavailable.getClass().getSimpleName()
+                    +(cause==null?"":" / "+cause.getClass().getSimpleName()));
             return false;
         }
     }

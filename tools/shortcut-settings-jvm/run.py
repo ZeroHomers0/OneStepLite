@@ -34,6 +34,7 @@ class BackgroundExecutor {static void execute(Runnable task){task.run();}}''',
 'android/os/Bundle.java': '''package android.os;import java.util.*;public class Bundle {
 private final Map<String,Object> data=new HashMap<>();public Bundle(){}public void putString(String k,String v){data.put(k,v);}public void putInt(String k,int v){data.put(k,v);}public int getInt(String k,int fallback){return (Integer)data.getOrDefault(k,fallback);}
 public String getString(String k){return (String)data.get(k);}public void putBoolean(String k,boolean v){data.put(k,v);}
+public boolean containsKey(String k){return data.containsKey(k);}
 public void putBundle(String k,Bundle b){data.put(k,b);}public Bundle getBundle(String k){return (Bundle)data.get(k);}
 public void putParcelable(String k,Object v){data.put(k,v);}public <T>T getParcelable(String k,Class<T> c){return c.cast(data.get(k));}
 public void putStringArrayList(String k,ArrayList<String> v){data.put(k,v);}public ArrayList<String> getStringArrayList(String k){return (ArrayList<String>)data.get(k);}
@@ -206,7 +207,8 @@ def member(signature):
 provider_methods = '\n'.join(member(name) for name in [
     '    private synchronized Bundle desktopShortcutRows(',
     '    private void saveLiveDesktopShortcut(',
-    '    private synchronized Bundle openDesktopShortcut('])
+    '    private synchronized Bundle openDesktopShortcut(',
+    '    private boolean isVerifiedWechatContact('])
 files['io/github/zerohomers0/onesteplite/DesktopSnapshotRegression.java'] = '''
 package io.github.zerohomers0.onesteplite;
 import android.content.Context;

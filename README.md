@@ -1,5 +1,7 @@
 # OneStepLite
 
+> **维护状态**　项目已停止维护。源码与已发布的版本继续保留。
+
 OneStepLite 是面向小米 HyperOS 的 LSPosed 多任务模块。工作区包含一个主窗和三个真实小窗，平板横屏最多显示四个小窗。可以边看视频、网页或聊天，边切换任务或拖曳分享。
 
 [![Build](https://github.com/ZeroHomers0/OneStepLite/actions/workflows/build.yml/badge.svg)](https://github.com/ZeroHomers0/OneStepLite/actions/workflows/build.yml)
@@ -12,7 +14,7 @@ OneStepLite 是面向小米 HyperOS 的 LSPosed 多任务模块。工作区包�
 1. 准备 ARM64、Android 14 或更新版本的设备，取得 Root 并安装设备可用的 LSPosed 兼容框架。项目主要适配小米 HyperOS，既有真机验证环境为 Android 17 / HyperOS 4。
 2. 安装正式 APK。在 LSPosed 启用模块并重启。现代版在 APK 中声明固定作用域。旧版请按管理器显示的推荐作用域启用。
 3. 从状态栏左侧或右侧向中间滑动，打开工作区。首次配置可从系统设置里的「OneStepLite」进入。
-4. 可在「窗口与操作 → 打开工作区的手势」选择「底角斜向上滑」，保留导航指示条，从屏幕左下角或右下角斜向内上滑。选择「底部向外滑」时，需先在系统设置中隐藏导航指示条。工作区打开后，再做一次当前手势即可退出。
+4. 在「打开工作区的手势」里可选择「底部向外滑」，从屏幕底部向左或向右滑。导航指示条显示和隐藏时均可使用。工作区打开后，再做一次当前手势即可退出。
 
 「系统桌面」作用域用于让主窗与桌面、最近任务之间的动画平滑过渡圆角。
 

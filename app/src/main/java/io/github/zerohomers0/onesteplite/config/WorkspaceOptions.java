@@ -6,10 +6,11 @@ final class WorkspaceOptions {
     static final int FIXED_MAIN = 1;
     static final int STATUS_BAR_INWARD = 0;
     static final int BOTTOM_CENTER_OUTWARD = 1;
-    static final int BOTTOM_CORNER_INWARD = 2;
+    private static final int LEGACY_BOTTOM_CORNER_INWARD = 2;
 
     static int normalizeEntryGesture(int mode) {
-        return mode == BOTTOM_CENTER_OUTWARD || mode == BOTTOM_CORNER_INWARD ? mode : STATUS_BAR_INWARD;
+        return mode == BOTTOM_CENTER_OUTWARD || mode == LEGACY_BOTTOM_CORNER_INWARD
+                ? BOTTOM_CENTER_OUTWARD : STATUS_BAR_INWARD;
     }
     // Stored values from the original landscape choices.
     static final int VIDEO_TURNED = 1;

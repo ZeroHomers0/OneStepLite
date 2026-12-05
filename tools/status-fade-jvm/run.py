@@ -22,6 +22,9 @@ files = {
  public void end(){step(1);ended=true;for(var l:listeners)l.onAnimationEnd(this);}public void cancel(){cancelled=true;for(var l:listeners)l.onAnimationCancel(this);for(var l:listeners)l.onAnimationEnd(this);}
  public static ValueAnimator latest(){return all.get(all.size()-1);}
 }''',
+'android/os/Build.java': 'package android.os;public class Build {public static class VERSION {public static final String INCREMENTAL="test";}}',
+'android/content/Context.java': 'package android.content;public class Context {public void sendBroadcast(Intent intent){}}',
+'android/content/Intent.java': 'package android.content;public class Intent {public Intent(String action){}public Intent setPackage(String pkg){return this;}public Intent putExtra(String key,boolean value){return this;}}',
 'android/os/Looper.java': 'package android.os;public class Looper {static final Looper main=new Looper();public static Looper myLooper(){return main;}}',
 'android/os/Message.java': 'package android.os;public class Message {public int what,arg1,arg2;public Object obj;}',
 'de/robv/android/xposed/XC_MethodHook.java': 'package de.robv.android.xposed;public class XC_MethodHook {public static class MethodHookParam {public Object[] args;public Object thisObject;public boolean hasThrowable(){return false;}} public class Unhook {public void unhook(){}} protected void beforeHookedMethod(MethodHookParam p) throws Throwable {} protected void afterHookedMethod(MethodHookParam p) throws Throwable {}}',
@@ -127,5 +130,6 @@ for name, body in files.items():
     paths.append(str(p))
 jdk = Path(os.environ["ONESTEPLITE_JAVA_BIN"])
 subprocess.run([str(jdk / 'javac.exe'), '-encoding', 'UTF-8', '--release', '17', '-d', str(out),
-                str(src / 'WindowRootsCompat.java'),str(src / 'StatusBar.java'), str(src / 'SwapStatusBarLease.java'), str(src / 'SwapPanelLease.java'), *paths], check=True)
+                str(src / 'Actions.java'), str(src / 'WindowRootsCompat.java'), str(src / 'StatusBar.java'),
+                str(src / 'SwapStatusBarLease.java'), str(src / 'SwapPanelLease.java'), *paths], check=True)
 subprocess.run([str(jdk / 'java.exe'), '-cp', str(out), 'io.github.zerohomers0.onesteplite.StatusFadeRegression'], check=True)
