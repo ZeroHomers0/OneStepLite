@@ -195,23 +195,22 @@ public class EntryGestureRegression {
   check(opened==1&&WorkspaceHost.pendingRight==null&&InputMonitorCompat.latest.mInputMonitor.claims==1,"selected bottom swipe exits without changing the next layout");
   for(int sign:new int[]{1,-1})for(boolean active:new boolean[]{false,true}) {
    reset(0,1080,2460);HotZoneGesture.setEntryGesture(2);WorkspaceHost.active=active;
-   float start=sign>0?12:1068;
-   event(0,start,2450);event(2,start+sign*10,2440);
-   untouched("short bottom-corner diagonal stays native");
-   event(2,start+sign*40,2410);event(1,start+sign*62,2390);Handler.drain();
-   check(opened==1&&InputMonitorCompat.latest.mInputMonitor.claims==1,"visible line permits a single bottom-corner toggle");
-   check(java.util.Objects.equals(WorkspaceHost.pendingRight,active?null:sign>0),"bottom-corner side or exit");
-   check(InputMonitorCompat.latest.receiver.batching,"bottom corner restores input batching");
+   event(0,540,2447);event(2,540+sign,2447);
+   untouched("short gesture-line movement stays native");
+   event(2,540+sign*80,2447);event(1,540+sign*110,2447);Handler.drain();
+   check(opened==1&&InputMonitorCompat.latest.mInputMonitor.claims==1,"legacy mode migrates to bottom swipe on visible line");
+   check(java.util.Objects.equals(WorkspaceHost.pendingRight,active?null:sign>0),"visible-line bottom side or exit");
+   check(InputMonitorCompat.latest.receiver.batching,"bottom swipe restores input batching");
   }
-  reset(0,1080,2460);HotZoneGesture.setEntryGesture(2);
-  event(0,540,2450);event(2,625,2365);event(1,625,2365);Handler.drain();
-  untouched("centre navigation gesture stays native");
-  reset(0,1080,2460);HotZoneGesture.setEntryGesture(2);
-  event(0,12,2450);event(2,12,2400);event(2,55,2390);event(1,55,2390);Handler.drain();
-  untouched("straight upward navigation cannot become a bottom-corner swipe");
-  reset(0,1080,2460);HotZoneGesture.setEntryGesture(2);
-  event(0,12,2450);event(2,70,2450);event(1,70,2400);Handler.drain();
-  untouched("horizontal navigation cannot become a bottom-corner swipe");
+  reset(0,1080,2460);HotZoneGesture.setEntryGesture(1);
+  event(0,540,2450);event(2,575,2415);event(1,625,2365);Handler.drain();
+  untouched("diagonal system navigation stays native");
+  reset(0,1080,2460);HotZoneGesture.setEntryGesture(1);
+  event(0,540,2450);event(2,540,2400);event(2,583,2390);event(1,583,2390);Handler.drain();
+  untouched("straight upward navigation stays native");
+  reset(0,1080,2460);HotZoneGesture.setEntryGesture(1);
+  event(0,12,2450);event(2,52,2410);event(1,100,2360);Handler.drain();
+  untouched("retired bottom-corner diagonal stays native");
   reset(0,1080,2460);bar(1,1,2);bar(0,2,2);swipe(false);check(opened==1,"unrelated display/nav blocked portrait");
   reset(0,1080,2460);fullscreen(true);fullscreen(false);swipe(false);check(opened==1,"leaving immersive failed to restore entry");
   reset(0,1080,2460);event(0,20,30);event(1,20,30);Handler.drain();untouched("ordinary tap");
@@ -242,8 +241,9 @@ public class EntryGestureRegression {
   for(boolean left:new boolean[]{true,false}) {
    float end=left?400:680;
    reset(0,1080,2460);HotZoneGesture.setEntryGesture(1);
-   event(0,540,2459);event(1,end,2459);Handler.drain();untouched("visible gesture line blocks bottom");
-   swipe(false);check(opened==1,"visible line falls back to original corner");
+   swipe(false);untouched("visible line does not switch to the status bar");
+   event(0,540,2446);event(1,end,2446);Handler.drain();
+   check(opened==1,"visible gesture line admits a terminal outward swipe");
    reset(0,1080,2460);HotZoneGesture.setEntryGesture(1);android.provider.Settings.Global.hide=1;
    event(0,540,2459);event(2,end,2459);event(1,end,2459);Handler.drain();
    check(opened==1&&InputMonitorCompat.latest.mInputMonitor.claims==1,"bottom outward claims once "+left);
@@ -258,7 +258,7 @@ public class EntryGestureRegression {
    if(scenario==0)android.provider.Settings.Global.fail=true;
    if(scenario==1)panel(true);
    if(scenario==2)EntryGuard.open=false;
-   event(0,scenario==3?-1:540,scenario==4?2100:2459);
+   event(0,scenario==3?-1:540,scenario==0||scenario==4?2100:scenario==5?2446:2459);
    if(scenario==5)android.provider.Settings.Global.hide=0;
    if(scenario==6)HotZoneGesture.setEntryGesture(0);
    if(scenario==7)ctx.wm.display.rotation=1;
@@ -271,7 +271,7 @@ public class EntryGestureRegression {
   }
   reset(0,1080,2460);HotZoneGesture.setEntryGesture(1);android.provider.Settings.Global.hide=1;
   event(0,540,2459);event(2,700,2459);android.provider.Settings.Global.hide=0;Handler.drain();
-  check(opened==0,"queued bottom opening cancelled after line reappears");
+  check(opened==1,"admitted bottom swipe survives a gesture-line change");
   reset(0,1080,2460);HotZoneGesture.setEntryGesture(1);android.provider.Settings.Global.hide=1;
   event(0,540,2459);event(2,700,2459);HotZoneGesture.setEntryGesture(0);Handler.drain();
   check(opened==0,"queued bottom opening cancelled after mode change");
@@ -365,7 +365,8 @@ public class EntryGestureRegression {
    if(gate==4)panel(true);
    if(gate==5)android.os.SystemClock.now=replayDown+1000;
    HotZoneGesture.completeBottomReplay(1,replayDown,replayDown+200);
-   untouched("replay validates gate "+gate);
+   if(gate==0)check(opened==1,"native replay supports the visible gesture line");
+   else untouched("replay validates gate "+gate);
   }
   System.out.println("actual entry spy/native observer checks="+checks+" passed");
  }
@@ -375,7 +376,7 @@ paths=[]
 for name, text in files.items():
     p=out/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text,encoding='utf-8');paths.append(str(p))
 paths += [str(src/n) for n in ['CornerSwipe.java','BottomCenterSwipe.java','WorkspaceOptions.java',
-          'EntryGesturePolicy.java','EntryGestureSettings.java','HotZoneGesture.java','Actions.java','Tags.java','RoutineLog.java','ModuleLog.java',
+          'EntryGestureSettings.java','HotZoneGesture.java','Actions.java','Tags.java','RoutineLog.java','ModuleLog.java',
           'DiagnosticsProtocol.java','DiagnosticEvent.java','DiagnosticSnapshot.java','DiagnosticJournal.java','DiagnosticRuntime.java','DiagnosticLogSignals.java']]
 subprocess.run([str(jdk/'javac.exe'),'-encoding','UTF-8','--release','17','-cp',str(out),'-d',str(out),*paths],check=True)
 subprocess.run([str(jdk/'java.exe'),'-cp',str(out),'io.github.zerohomers0.onesteplite.EntryGestureRegression'],check=True)

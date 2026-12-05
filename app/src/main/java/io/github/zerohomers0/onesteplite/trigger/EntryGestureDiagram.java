@@ -33,30 +33,17 @@ final class EntryGestureDiagram extends View {
         canvas.drawLine(109,39,125,39,paint);canvas.drawLine(161,39,171,39,paint);
         paint.setColor(accent);paint.setAlpha(35);
         boolean bottom=mode==WorkspaceOptions.BOTTOM_CENTER_OUTWARD;
-        boolean bottomCorners=mode==WorkspaceOptions.BOTTOM_CORNER_INWARD;
-        if(bottomCorners){
-            rect.set(103,158,123,179);canvas.drawRoundRect(rect,4,4,paint);
-            rect.set(157,158,177,179);canvas.drawRoundRect(rect,4,4,paint);
-        }else{
-            rect.set(103,bottom?160:31,177,bottom?179:51);
-            canvas.drawRoundRect(rect,4,4,paint);
-        }
+        rect.set(103,bottom?160:31,177,bottom?179:51);
+        canvas.drawRoundRect(rect,4,4,paint);
         paint.setAlpha(255);
-        if(bottomCorners){
-            int left=canvas.save();
-            canvas.rotate(-45,109,171);swipe(canvas,109,171,138);
-            canvas.restoreToCount(left);
-            int right=canvas.save();
-            canvas.rotate(45,171,171);swipe(canvas,171,171,142);
-            canvas.restoreToCount(right);
-        }else if(bottom) {
+        if(bottom) {
             swipe(canvas,136,170,110);swipe(canvas,144,170,170);
         } else {
             swipe(canvas,106,41,132);swipe(canvas,174,41,148);
         }
         paint.setStyle(Paint.Style.FILL);paint.setColor(outline);paint.setTextSize(11);
         paint.setTextAlign(Paint.Align.CENTER);
-        canvas.drawText(bottomCorners?"左右下角斜向内上滑":bottom?"底部向左或向右滑":"状态栏两侧向中间滑",140,201,paint);
+        canvas.drawText(bottom?"底部向左或向右滑":"状态栏两侧向中间滑",140,201,paint);
         canvas.restoreToCount(save);
     }
 

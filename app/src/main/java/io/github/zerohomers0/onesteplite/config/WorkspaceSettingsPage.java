@@ -36,13 +36,6 @@ final class WorkspaceSettingsPage extends FrameLayout {
     private final ShortcutManagementPage.Warmup shortcutWarmup=new ShortcutManagementPage.Warmup();
     private Bundle shortcutDraft;
     private Bundle pendingWechatImport;
-    private final android.database.ContentObserver gestureObserver =
-            new android.database.ContentObserver(new android.os.Handler(android.os.Looper.getMainLooper())) {
-        @Override public void onChange(boolean selfChange) {
-            if (screen == HOME || screen == GESTURE) show(screen, false);
-        }
-    };
-    private boolean gestureObserverRegistered;
     private int screen;
     private ScrollView scroll;
     private LinearLayout content;
@@ -164,8 +157,7 @@ final class WorkspaceSettingsPage extends FrameLayout {
         WorkspaceOptions options = WorkspaceSettingsStore.read(activity);
         section("常用");
         LinearLayout common = card();
-        menu(common, "打开工作区的手势", gestureLabel(options.entryGesture)
-                +(EntryGesturePolicy.canSelect(options.entryGesture,EntryGestureSettings.lineHidden(activity))?"":" · 暂用状态栏"), () -> show(GESTURE, true));
+        menu(common, "打开工作区的手势", gestureLabel(options.entryGesture), () -> show(GESTURE, true));
         divider(common);
         menu(common, "主窗与小窗交换", WorkspaceOptions.modeLabel(options.swapMode), () -> show(SWAP, true));
         add(common, 0, 12);
@@ -646,54 +638,24 @@ final class WorkspaceSettingsPage extends FrameLayout {
     }
 
     private String gestureLabel(int mode) {
-        return switch(mode){
-            case WorkspaceOptions.BOTTOM_CENTER_OUTWARD -> "底部向外滑";
-            case WorkspaceOptions.BOTTOM_CORNER_INWARD -> "底角斜向上滑";
-            default -> "状态栏向内滑";
-        };
+        return mode==WorkspaceOptions.BOTTOM_CENTER_OUTWARD?"底部向外滑":"状态栏向内滑";
     }
 
     private void gesture() {
-        WorkspaceOptions options = WorkspaceSettingsStore.read(activity);
-        boolean lineHidden = EntryGestureSettings.lineHidden(activity);
-        int selected = options.entryGesture;
+        int selected=WorkspaceSettingsStore.read(activity).entryGesture;
         entryGestureOption(WorkspaceOptions.STATUS_BAR_INWARD,
-                "状态栏向内滑", "从状态栏左侧或右侧向屏幕中间滑动", selected, true);
-        entryGestureOption(WorkspaceOptions.BOTTOM_CORNER_INWARD,
-                "底角斜向上滑", "从屏幕左下角或右下角斜向内上滑，支持保留系统手势提示线", selected, true);
-        String detail = lineHidden ? "从屏幕底部任意位置向左或向右滑动"
-                : "需先在系统设置中关闭手势提示线";
+                "状态栏向内滑", "从状态栏左侧或右侧向屏幕中间滑动", selected);
         entryGestureOption(WorkspaceOptions.BOTTOM_CENTER_OUTWARD,
-                "底部向外滑", detail, selected, lineHidden);
+                "底部向外滑", "从屏幕底部向左或向右滑动，手势提示线可显示或隐藏", selected);
         previewNote("选择后自动保存。工作区打开后，再做一次当前手势即可退出。");
     }
 
-    private void entryGestureOption(int mode,String label,String detail,int selectedMode,boolean enabled) {
-        diagramOption(label,detail,selectedMode==mode,enabled,
+    private void entryGestureOption(int mode,String label,String detail,int selectedMode) {
+        diagramOption(label,detail,selectedMode==mode,true,
                 new EntryGestureDiagram(activity,mode,secondary,dark?0xff353840:0xffe9e9e9,BLUE),()->{
-                    if(!EntryGesturePolicy.canSelect(mode,EntryGestureSettings.lineHidden(activity)))
-                        Toast.makeText(activity,"请先关闭系统手势提示线",Toast.LENGTH_SHORT).show();
-                    else persist(WorkspaceSettingsStore.read(activity).withEntryGesture(mode));
+                    persist(WorkspaceSettingsStore.read(activity).withEntryGesture(mode));
                     show(GESTURE,false);
                 });
-    }
-
-    @Override protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        try {
-            activity.getContentResolver().registerContentObserver(
-                    android.provider.Settings.Global.getUriFor(EntryGestureSettings.HIDE_GESTURE_LINE),
-                    false, gestureObserver);
-            gestureObserverRegistered=true;
-        } catch (RuntimeException unavailable) { /* Selection and runtime still check live state. */ }
-    }
-
-    @Override protected void onDetachedFromWindow() {
-        if(gestureObserverRegistered)try{
-            activity.getContentResolver().unregisterContentObserver(gestureObserver);
-        }catch(RuntimeException unavailable){ /* The resolver may already be gone during teardown. */}
-        gestureObserverRegistered=false;
-        super.onDetachedFromWindow();
     }
 
     private boolean persist(WorkspaceOptions options) {

@@ -45,7 +45,8 @@ public class PassBlurCoordinatesRegression {
  public static class Shade {boolean visible;public boolean isVisible(){return visible;}}
  public static class Policy {final Shade shade=new Shade();public Object getNotificationShade(){return shade;}}
  static int checks;static void ok(boolean v,String why){checks++;if(!v)throw new AssertionError(why);}
- public static class Display{int id;final Policy policy=new Policy();Display(int id){this.id=id;}public int getDisplayId(){return id;}public Policy getDisplayPolicy(){return policy;}}
+ public static class App {public final String packageName;App(String name){packageName=name;}}
+ public static class Display{int id;public App mFocusedApp;final Policy policy=new Policy();Display(int id){this.id=id;}public int getDisplayId(){return id;}public Policy getDisplayPolicy(){return policy;}}
  public static class Tx {
   SurfaceControl surface;float scale,x,y;int matrix,position;
   public void setMatrix(SurfaceControl s,float a,float b,float c,float d){surface=s;scale=a;matrix++;ok(a==d&&b==0&&c==0,"uniform coordinates");}
@@ -71,11 +72,13 @@ public class PassBlurCoordinatesRegression {
   ok(openingPassBlurShade(d)==null,"hidden unfocused shade does not change the hint");
   d.policy.shade.visible=true;
   var shade=openingPassBlurShade(d);var panel=new Tx();
-  long beforePanel=lease.panelRevision();
   ok(shade==d.policy.shade,"visible shade is found before focus changes");
   ok(lease.updatePanel(d,shade,false)&&lease.stage(d,panel,.7f,273,606,true)
       &&panel.scale==1&&panel.x==0&&panel.y==0,"shade publishes identity without changing the input tuple");
-  ok(lease.panelRevision()!=beforePanel,"opening invalidates a previous desktop restore");
+  d.mFocusedApp=new App(Packages.LAUNCHER);
+  ok(lease.stage(d,panel,.7f,273,606,true)&&panel.scale==.7f&&panel.x==273&&panel.y==606,
+      "the full-width shade cannot replace the launcher wallpaper sampling coordinates");
+  d.mFocusedApp=new App("example.app");
   ok(!lease.updatePanel(d,null,true)&&lease.panel(d)==shade&&lease.stage(d,panel,.75f,38,83,true)
       &&panel.scale==1,"focus can leave before the shade surface");
   ok(lease.stage(d,panel,.75f,38,83,false)&&panel.scale==.75f&&panel.x==38&&panel.y==83
@@ -83,9 +86,7 @@ public class PassBlurCoordinatesRegression {
   ok(lease.updatePanel(d,null,false)&&lease.stage(d,panel,.75f,38,83,true)
       &&panel.scale==.75f&&panel.x==38&&panel.y==83,"restore latest hint after surface retirement");
   var center=new Panel();
-  long afterDismissal=lease.panelRevision();
   ok(lease.updatePanel(d,center,false),"control center owns the hint on entry");
-  ok(lease.panelRevision()!=afterDismissal,"reopening invalidates the dismissed panel's delayed restore");
   ok(!lease.updatePanel(d,null,departingPassBlurPanelShown(center))
       &&lease.stage(d,panel,.75f,38,83,true)&&panel.scale==1,"control center retains identity after losing focus while shown");
   center.mWinAnimator=false;
@@ -109,6 +110,6 @@ public class PassBlurCoordinatesRegression {
 for n,text in files.items():
  p=out/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text,encoding='utf-8')
 production=package_dir(root)/'PassBlurCoordinates.java'
-jdk=Path(os.environ['ONESTEPLITE_JAVA_BIN']);java=[str(out/n) for n in files]+[str(production)]
+jdk=Path(os.environ['ONESTEPLITE_JAVA_BIN']);java=[str(out/n) for n in files]+[str(production),str(package_dir(root)/'Packages.java')]
 subprocess.run([str(jdk/'javac.exe'),'-encoding','UTF-8','--release','17','-d',str(out),*java],check=True)
 subprocess.run([str(jdk/'java.exe'),'-cp',str(out),'io.github.zerohomers0.onesteplite.PassBlurCoordinatesRegression'],check=True)

@@ -68,10 +68,6 @@ final class BottomReplayInput {
                     handler.post(() -> { if (source == receiver) motion(sample); });
                 }
             });
-            context.getContentResolver().registerContentObserver(Settings.Global.getUriFor("hide_gesture_line"),
-                    false, new ContentObserver(handler) {
-                        @Override public void onChange(boolean changed) { reconcile(); }
-                    });
             context.getContentResolver().registerContentObserver(Settings.Global.getUriFor(ZoomProtocol.SETTINGS_KEY),
                     false, new ContentObserver(handler) {
                         @Override public void onChange(boolean changed) { reconcile(); }
@@ -92,7 +88,7 @@ final class BottomReplayInput {
     private boolean allowed() {
         String zoom = Settings.Global.getString(context.getContentResolver(), ZoomProtocol.SETTINGS_KEY);
         return selected == WorkspaceOptions.BOTTOM_CENTER_OUTWARD
-                && EntryGestureSettings.lineHidden(context) && EntryGuard.canOpen(context)
+                && EntryGuard.canOpen(context)
                 && zoom != null && zoom.matches(".*\\|1(?:\\.0+)? 0 0");
     }
 
@@ -135,7 +131,7 @@ final class BottomReplayInput {
             if (e.action == MotionEvent.ACTION_DOWN) {
                 downTime = e.time;
                 swipe.down(e.pointer, e.count, e.x, e.y, e.time, size.x, size.y, rotation,
-                        Math.round(8f * density));
+                        EntryGestureSettings.bottomEdgePx(context,density));
             } else if (e.action == MotionEvent.ACTION_MOVE || e.action == MotionEvent.ACTION_UP) {
                 if (swipe.move(e.pointer, e.count, e.x, e.y, e.time, size.x, size.y, rotation,
                         Math.round(58f * density), Math.round(24f * density))) {

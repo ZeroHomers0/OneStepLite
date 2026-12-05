@@ -3,16 +3,18 @@ package io.github.zerohomers0.onesteplite;
 import android.content.Context;
 import android.provider.Settings;
 
-/** Reads the system gesture-line flag that gates the bottom-centre entry gesture. */
+/** Adjusts the bottom start band to include the visible system gesture line. */
 final class EntryGestureSettings {
-    static final String HIDE_GESTURE_LINE = "hide_gesture_line";
+    static final float MAX_BOTTOM_EDGE_DP = 16f;
     private EntryGestureSettings() {}
 
-    static boolean lineHidden(Context context) {
+    static int bottomEdgePx(Context context, float density) {
+        boolean hidden = false;
         try {
-            return Settings.Global.getInt(context.getContentResolver(), HIDE_GESTURE_LINE, 0) == 1;
+            hidden = Settings.Global.getInt(context.getContentResolver(), "hide_gesture_line", 0) == 1;
         } catch (RuntimeException unavailable) {
-            return false;
+            // Treat an unavailable flag as a visible gesture line.
         }
+        return Math.round((hidden ? 8f : MAX_BOTTOM_EDGE_DP) * density);
     }
 }

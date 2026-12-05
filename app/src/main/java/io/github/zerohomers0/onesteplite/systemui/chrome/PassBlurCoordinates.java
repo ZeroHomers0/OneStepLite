@@ -11,7 +11,6 @@ final class PassBlurCoordinates {
     private Object panel;
     private Object panelRestoreDisplay;
     private Object closedPanelDisplay;
-    private long panelRevision;
 
     void setPanelClosed(Object owner, boolean closed) {
         closedPanelDisplay = closed ? owner : null;
@@ -30,12 +29,7 @@ final class PassBlurCoordinates {
         Object previous = panel(owner);
         panel = focusedPanel != null ? focusedPanel : departingPanelShown ? previous : null;
         panelDisplay = panel == null ? null : owner;
-        if (previous != panel) panelRevision++;
         return (previous == null) != (panel == null);
-    }
-
-    long panelRevision() {
-        return panelRevision;
     }
 
     void queuePanelRestore(Object owner) {
@@ -71,7 +65,7 @@ final class PassBlurCoordinates {
         if (display != owner || surface == null
                 || !Boolean.TRUE.equals(XposedHelpers.callMethod(surface, "isValid"))) return false;
         // Magnification can reapply while the display traversal still remembers the previous mode.
-        boolean physical = fullWidth && panel(owner) != null;
+        boolean physical = fullWidth && panel(owner) != null && !launcherBelowPanel(owner);
         float hintScale = physical ? 1f : scale;
         XposedHelpers.callMethod(transaction, "setMatrix", surface, hintScale, 0f, 0f, hintScale);
         XposedHelpers.callMethod(transaction, "setPosition", surface, physical ? 0f : x, physical ? 0f : y);
@@ -79,5 +73,15 @@ final class PassBlurCoordinates {
         // before the borrowed transaction commits can discard the final reset.
         // System-server death releases the handle with its compositor client.
         return true;
+    }
+
+    private static boolean launcherBelowPanel(Object display) {
+        try {
+            // Panel focus moves to SystemUI, while the underlying activity stays focused for WM.
+            Object app = XposedHelpers.getObjectField(display, "mFocusedApp");
+            return app != null && Packages.LAUNCHER.equals(XposedHelpers.getObjectField(app, "packageName"));
+        } catch (RuntimeException | LinkageError unavailable) {
+            return false;
+        }
     }
 }
