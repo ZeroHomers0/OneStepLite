@@ -513,17 +513,19 @@ final class SystemServerHooks {
 
     private static void schedulePanelSamplingRestore(ZoomTarget target) {
         long panelRevision=sPassBlurCoordinates.panelRevision();
-        // The panel and display use different compositor transactions. Publish again after
-        // the panel's final blur frame can no longer overwrite the desktop sampling coordinates.
+        // The panel and display use different compositor transactions. Replay the current
+        // native transform after the panel's last blur frame has settled.
         target.handler.postDelayed(()->{
             synchronized(target.globalLock){
                 if(!ownsPanelSampling(target.display) || sZoomTarget!=target || !sZoomed
+                        || sZoomAnimator!=null || sKeyguardZoom.sleeping()
                         || !InputWindowMagnificationHooks.fullWidthSystemBars()
                         || sPassBlurCoordinates.panelRevision()!=panelRevision
                         || sPassBlurCoordinates.panel(target.display)!=null)return;
                 try(android.view.SurfaceControl.Transaction tx=new android.view.SurfaceControl.Transaction()){
-                    if(sPassBlurCoordinates.stage(target.display,tx,sZoomScale,sZoomOffsetX,sZoomOffset,true))
-                        tx.apply();
+                    ShellCompat.call(target.display,"reapplyMagnificationSpec",tx);
+                    tx.apply();
+                    log("HyperOS 4 desktop magnification replayed after panel exit");
                 }catch(Throwable unavailable){log("HyperOS 4 desktop sampling restore unavailable: "+unavailable);}
             }
         },350L);
