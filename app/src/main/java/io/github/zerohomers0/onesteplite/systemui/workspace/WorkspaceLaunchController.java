@@ -2,14 +2,11 @@ package io.github.zerohomers0.onesteplite;
 
 import android.app.ActivityOptions;
 import android.app.PendingIntent;
-import android.content.ComponentName;
 import android.content.Intent;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.SystemClock;
-import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 

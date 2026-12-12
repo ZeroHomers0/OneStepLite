@@ -18,9 +18,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
@@ -30,11 +27,7 @@ final class InputTrace {
     static final String ACTION = Actions.TRACE_INPUT;
     private static final InputTraceGate GATE = new InputTraceGate();
     private static final StringBuilder LINES = new StringBuilder();
-    private static final ScheduledExecutorService TIMER = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread thread = new Thread(r, "onesteplite-input-trace-deadline");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private static java.util.concurrent.ScheduledFuture<?> deadline;
     private static File output;
     private static Context context;
     private static KeyguardManager keyguard;
@@ -83,12 +76,12 @@ final class InputTrace {
         output = new File(dir, (inServer ? "wm-" : "ui-") + now + ".txt");
         line("ARM uptime=" + now + " bootId=" + bootId() + " pid=" + android.os.Process.myPid()
                 + " epochMillis=" + System.currentTimeMillis() + " elapsedRealtime=" + SystemClock.elapsedRealtime()
-                + " generation=" + ticket + " duration=6000 maxLines=128 numeric-only=true");
+                + " generation=" + ticket + " duration=" + InputTraceGate.DURATION_MS + " maxLines=128 numeric-only=true");
         if (loader != null) {
             if (inServer) hookSystemServer(loader);
             else hookSystemUi(loader);
         }
-        TIMER.schedule(() -> finish(ticket), InputTraceGate.DURATION_MS, TimeUnit.MILLISECONDS);
+        deadline = BackgroundExecutor.schedule(() -> finish(ticket), InputTraceGate.DURATION_MS);
     }
 
     private static synchronized boolean active() {
@@ -130,6 +123,8 @@ final class InputTrace {
 
     private static synchronized void finish(long ticket) {
         if (!GATE.stop(ticket)) return;
+        if (deadline != null) deadline.cancel(false);
+        deadline = null;
         File destination = output;
         output = null;
         context = null;

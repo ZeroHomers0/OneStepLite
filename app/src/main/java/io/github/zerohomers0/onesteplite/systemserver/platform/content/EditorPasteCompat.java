@@ -25,18 +25,6 @@ final class EditorPasteCompat {
     private static IBinder host;
     private static final Binder REGISTRY=new Binder();
     private EditorPasteCompat(){}
-    static boolean available(Context context) {
-        try{return context.getContentResolver().call(android.net.Uri.parse(ContentProtocol.ROOT_URI),"paste_status",null,null)!=null;}
-        catch(RuntimeException unavailable){return false;}
-    }
-    static boolean paste(Context context,String text) {
-        try {
-            Bundle state=context.getContentResolver().call(android.net.Uri.parse(ContentProtocol.ROOT_URI),"paste_status",null,null);
-            if(state==null)return false;state.putString("text",text);
-            Bundle reply=context.getContentResolver().call(android.net.Uri.parse(ContentProtocol.ROOT_URI),"paste_commit",null,state);
-            return reply!=null && reply.getBoolean("accepted");
-        }catch(RuntimeException unavailable){android.util.Log.w(Tags.PROBE,"clipboard editor paste unavailable",unavailable);return false;}
-    }
     static Bundle relay(Context context,String method,Bundle input) {
         if(Binder.getCallingUid()/100000!=android.os.Process.myUid()/100000)throw new SecurityException("Different paste user");
         if("paste_register".equals(method)) {

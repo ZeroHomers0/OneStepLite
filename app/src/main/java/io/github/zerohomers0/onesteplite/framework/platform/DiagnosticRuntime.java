@@ -56,16 +56,6 @@ final class DiagnosticRuntime {
         event(0L, stage, result, 0, DiagnosticsProtocol.Code.NONE);
     }
 
-    static void event(DiagnosticsProtocol.Stage stage, DiagnosticsProtocol.Result result,
-            DiagnosticsProtocol.Code code) {
-        event(0L, stage, result, 0, code);
-    }
-
-    static void event(DiagnosticsProtocol.Stage stage, DiagnosticsProtocol.Result result,
-            int durationMillis) {
-        event(0L, stage, result, durationMillis, DiagnosticsProtocol.Code.NONE);
-    }
-
     static void event(long operation, DiagnosticsProtocol.Stage stage,
             DiagnosticsProtocol.Result result, int durationMillis) {
         event(operation, stage, result, durationMillis, DiagnosticsProtocol.Code.NONE);

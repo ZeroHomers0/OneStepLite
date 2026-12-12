@@ -128,6 +128,6 @@ def run(root, out, jdk, trace_source=None):
     subprocess.run([str(jdk / 'javac.exe'), '-encoding', 'UTF-8', '--release', '17', '-d', str(folder),
                     *(str(folder / name) for name in files),
                     str(trace_source or production / 'InputTrace.java'),
-                    *(str(production / name) for name in ('InputTraceGate.java', 'Actions.java', 'WindowTypes.java'))], check=True)
+                    *(str(production / name) for name in ('InputTraceGate.java', 'Actions.java', 'WindowTypes.java', 'BackgroundExecutor.java'))], check=True)
     subprocess.run([str(jdk / 'java.exe'), '-Dtrace.output=' + str(folder), '-cp', str(folder),
                     'io.github.zerohomers0.onesteplite.RuntimeTraceRegression'], check=True)

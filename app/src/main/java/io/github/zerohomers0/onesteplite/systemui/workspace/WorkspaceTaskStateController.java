@@ -33,7 +33,6 @@ final class WorkspaceTaskStateController {
     }
 
     static void setLegacyTaskInfoCallbacks(boolean value) { legacyTaskInfoCallbacks = value; }
-    static boolean legacyTaskInfoCallbacks() { return legacyTaskInfoCallbacks; }
 
     private void trimTaskWindowStatesLocked() {
         if (taskWindowStates.size() <= MAX_TASK_STATES) return;

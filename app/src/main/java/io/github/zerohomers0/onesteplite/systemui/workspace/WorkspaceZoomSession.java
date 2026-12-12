@@ -30,7 +30,6 @@ final class WorkspaceZoomSession {
             host.unlockGeometryGraceUntil = 0L;
             host.unlockGeometryGraceEpoch = -1L;
         }
-        HostEntry.sHostZoomed=on;
         StatusBarSampling.geometryChanged();
         HotZoneGesture.raiseAll();
     }

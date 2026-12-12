@@ -273,7 +273,6 @@ systemui/workspace -> task
 systemui/workspace -> task/platform
 systemui/workspace -> trigger
 systemui/workspace -> workspace
-systemui/workspace -> xposed
 task -> core
 task -> display/swap
 task -> policy

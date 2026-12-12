@@ -121,7 +121,6 @@ public class HostEntry {
     static long sZoomWatchGeneration;
     static volatile Handler sZoomBridgeHandler;
     static final ZoomHostLease sZoomHostLease = new ZoomHostLease(ZoomRuntime::onZoomHostLost);
-    static volatile boolean sHostZoomed;
     static volatile long sUnlockPhysicalShadeGeneration, sUnlockPhysicalShadeUntil;
     static final RetainedWindow sRetainedWindow = new RetainedWindow();
     static volatile String sZoomReadError;

@@ -173,10 +173,6 @@ final class ZoomRuntime {
         }
     }
 
-    static void setHostZoomed(boolean zoomed) {
-        sHostZoomed = zoomed;
-    }
-
     static void installZoomFileObserver() {
         sZoomObserversArmed=ZoomFileObserverHooks.install(
                 observers -> sZoomFileObservers=observers,

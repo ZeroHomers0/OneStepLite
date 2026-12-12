@@ -2,9 +2,8 @@ package io.github.zerohomers0.onesteplite;
 
 import android.util.Log;
 import de.robv.android.xposed.XposedBridge;
-import java.util.function.Consumer;
 
-/** One routing point for routine, warning and compatibility diagnostics. */
+/** One routing point for routine and compatibility diagnostics. */
 final class ModuleLog {
     private static final String TAG = Tags.PROBE;
 
@@ -15,10 +14,6 @@ final class ModuleLog {
         if (!RoutineLog.allow(message)) return;
         DiagnosticLogSignals.observe(scope, message, false);
         logcat(Log.INFO, scope, message, null, false);
-    }
-
-    static void routine(String scope, String message) {
-        info(scope, message);
     }
 
     /** Explicit one-off diagnostics are mirrored to the Xposed log for device-side troubleshooting. */
@@ -32,16 +27,11 @@ final class ModuleLog {
         logcat(Log.ERROR, scope, message, failure, true);
     }
 
-    static Consumer<String> consumer(String scope) {
-        return message -> info(scope, message);
-    }
-
     private static void logcat(int level, String scope, String message, Throwable failure,
             boolean bridge) {
         String line = scope == null || scope.isEmpty() ? message : scope + ": " + message;
         if (line == null) line = "null";
         if (level == Log.ERROR) Log.e(TAG, line, failure);
-        else if (level == Log.WARN) Log.w(TAG, line, failure);
         else Log.i(TAG, line);
         if (!bridge) return;
         try {

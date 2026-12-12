@@ -939,6 +939,13 @@ final class TaskRotationController {
         }
     }
 
+    /** Bind only the transform actually installed by the native operation. */
+    private void recordInstalledRotation(Object activity) {
+        Object state = XposedHelpers.getObjectField(activity, "mFixedRotationTransformState");
+        if (state == null) throw new IllegalStateException("native transform not installed");
+        sTaskRotationTransforms.put(activity, new java.lang.ref.WeakReference<>(state));
+    }
+
     private Boolean applyTopRotationLocked(Object display, Object activity, Object task, String source)
             throws Throwable {
         int desired = resolveTopRotationLocked(display,
@@ -974,9 +981,7 @@ final class TaskRotationController {
         sTaskRotations.put(activity, desired);
         try {
             TopRotation.apply(display, activity, task, desired);
-            Object installed = XposedHelpers.getObjectField(activity, "mFixedRotationTransformState");
-            if (installed == null) throw new IllegalStateException("TOP native rotation not installed");
-            sTaskRotationTransforms.put(activity, new java.lang.ref.WeakReference<>(installed));
+            recordInstalledRotation(activity);
             sTopRotationBounds.put(activity, new Rect(bounds));
             animateTaskRotationLocked(activity,
                     previous == null ? sHeldDisplayRotation : previous, desired);
@@ -1160,50 +1165,47 @@ final class TaskRotationController {
         int overrideOrientation=resolution.overrideOrientation;
         int resolvedRotation=resolution.resolvedRotation;
         int rotation=resolution.taskRotation;
-            boolean transformed = Boolean.TRUE.equals(XposedHelpers.callMethod(
-                    activity, "hasFixedRotationTransform"));
-            Integer existingRotation = sTaskRotations.get(activity);
-            java.lang.ref.WeakReference<Object> lease = sTaskRotationTransforms.get(activity);
-            if (transformed && existingRotation != null && lease != null
-                    && lease.get() != XposedHelpers.getObjectField(
-                    activity, "mFixedRotationTransformState")) {
-                releaseTaskRotationLocked(activity, "native transform owner changed");
-                return Boolean.FALSE;
-            }
-            if (transformed && existingRotation == null) {
-                // Leave a native, in-flight rotation under its original owner's lifecycle.
-                return Boolean.FALSE;
-            }
-            if (!transformed || existingRotation == null || existingRotation != rotation) {
-                if (sTaskRotations.containsKey(activity)
-                        && !releaseTaskRotationLocked(activity, "task direction changed"))
-                    return Boolean.FALSE;
-                if (!sideTask) sFixedRotationApp = activity;
-                sTaskRotations.put(activity, rotation);
-                try {
-                    Object previousApplying=sApplyingSideRotationActivity;
-                    sApplyingSideRotationActivity=sideTask?activity:null;
-                    try{XposedHelpers.callMethod(display,"startFixedRotationTransform",activity,rotation);}
-                    finally{sApplyingSideRotationActivity=previousApplying;}
-                    Object installed = XposedHelpers.getObjectField(
-                            activity, "mFixedRotationTransformState");
-                    if (installed == null) throw new IllegalStateException("native transform not installed");
-                    sTaskRotationTransforms.put(activity, new java.lang.ref.WeakReference<>(installed));
-                    animateTaskRotationLocked(activity,
-                            existingRotation == null ? sHeldDisplayRotation : existingRotation, rotation);
-                } catch (Throwable error) {
-                    releaseTaskRotationLocked(activity, "failed transform cleanup");
-                    throw error;
-                }
-                log("task rotation: task=" + XposedHelpers.callMethod(activity, "getRootTaskId")
-                        + " request=" + overrideOrientation + " resolved=" + resolvedRotation
-                        + " rotationLocked=" + resolution.rotationLocked
-                        + " held=" + sHeldDisplayRotation
-                        + " existing=" + existingRotation + " taskRotation=" + rotation
-                        + " localToken=true source=" + source);
-            } else {
-                if (!sideTask) sFixedRotationApp = activity;
-            }
+        boolean transformed = Boolean.TRUE.equals(XposedHelpers.callMethod(
+                activity, "hasFixedRotationTransform"));
+        Integer existingRotation = sTaskRotations.get(activity);
+        java.lang.ref.WeakReference<Object> lease = sTaskRotationTransforms.get(activity);
+        if (transformed && existingRotation != null && lease != null
+                && lease.get() != XposedHelpers.getObjectField(
+                activity, "mFixedRotationTransformState")) {
+            releaseTaskRotationLocked(activity, "native transform owner changed");
+            return Boolean.FALSE;
+        }
+        if (transformed && existingRotation == null) {
+            // Leave a native, in-flight rotation under its original owner's lifecycle.
+            return Boolean.FALSE;
+        }
+        if (transformed && existingRotation == rotation) {
+            if (!sideTask) sFixedRotationApp = activity;
+            return Boolean.TRUE;
+        }
+        if (sTaskRotations.containsKey(activity)
+                && !releaseTaskRotationLocked(activity, "task direction changed"))
+            return Boolean.FALSE;
+        if (!sideTask) sFixedRotationApp = activity;
+        sTaskRotations.put(activity, rotation);
+        try {
+            Object previousApplying=sApplyingSideRotationActivity;
+            sApplyingSideRotationActivity=sideTask?activity:null;
+            try{XposedHelpers.callMethod(display,"startFixedRotationTransform",activity,rotation);}
+            finally{sApplyingSideRotationActivity=previousApplying;}
+            recordInstalledRotation(activity);
+            animateTaskRotationLocked(activity,
+                    existingRotation == null ? sHeldDisplayRotation : existingRotation, rotation);
+        } catch (Throwable error) {
+            releaseTaskRotationLocked(activity, "failed transform cleanup");
+            throw error;
+        }
+        log("task rotation: task=" + XposedHelpers.callMethod(activity, "getRootTaskId")
+                + " request=" + overrideOrientation + " resolved=" + resolvedRotation
+                + " rotationLocked=" + resolution.rotationLocked
+                + " held=" + sHeldDisplayRotation
+                + " existing=" + existingRotation + " taskRotation=" + rotation
+                + " localToken=true source=" + source);
         return Boolean.TRUE;
     }
 

@@ -6,7 +6,6 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import java.util.Map;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /** Registers native gesture-monitor surfaces so their transform follows the main region. */
 final class NavigationGestureSurfaceHooks {

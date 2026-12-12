@@ -214,27 +214,7 @@ final class WorkspaceCarrierCoordinator {
      * 一部分）；这里在进入一步、快捷启动后、主任务变化时主动清一次。
      */
     void clearMainTaskLeashCrop(int taskId) {
-        if (taskId < 0) return;
-        try {
-            Object organizer = shellOrganizer();
-            if (organizer == null) return;
-            Object leash = ShellCompat.taskLeash(organizer, taskId);
-            if (leash == null || !Boolean.TRUE.equals(XposedHelpers.callMethod(leash, "isValid"))) {
-                return;
-            }
-            Object tx = TransactionCompat.newSurfaceTransaction();
-            try {
-                XposedHelpers.callMethod(tx, "setCrop",
-                        new Class<?>[]{Class.forName("android.view.SurfaceControl"),
-                                android.graphics.Rect.class}, leash, null);
-                XposedHelpers.callMethod(tx, "apply");
-            } finally {
-                try { XposedHelpers.callMethod(tx, "close"); } catch (Throwable ignored) { /* best effort: the platform may already have released this */ }
-            }
-            log.accept("main task leash crop cleared task=" + taskId);
-        } catch (Throwable error) {
-            log.accept("clear main task crop failed task=" + taskId + ": " + error);
-        }
+        restoreMainLeash(taskId, false);
     }
 
     /** 延时清一次主任务 leash 裁切（进入一步/恢复/快捷启动后调用）。 */
@@ -375,6 +355,10 @@ final class WorkspaceCarrierCoordinator {
 
 
     void resetMainTaskLeash(int taskId) {
+        restoreMainLeash(taskId, true);
+    }
+
+    private void restoreMainLeash(int taskId, boolean resetTransform) {
         if (taskId < 0) return;
         try {
             Object organizer = shellOrganizer();
@@ -385,16 +369,11 @@ final class WorkspaceCarrierCoordinator {
             }
             Object tx = TransactionCompat.newSurfaceTransaction();
             try {
-                XposedHelpers.callMethod(tx, "setPosition",
-                        new Class<?>[]{Class.forName("android.view.SurfaceControl"),
-                                float.class, float.class}, leash, 0f, 0f);
-                XposedHelpers.callMethod(tx, "setMatrix",
-                        new Class<?>[]{Class.forName("android.view.SurfaceControl"),
-                                float.class, float.class, float.class, float.class},
-                        leash, 1f, 0f, 0f, 1f);
-                XposedHelpers.callMethod(tx, "setAlpha",
-                        new Class<?>[]{Class.forName("android.view.SurfaceControl"),
-                                float.class}, leash, 1f);
+                if (resetTransform) {
+                    XposedHelpers.callMethod(tx, "setPosition", leash, 0f, 0f);
+                    XposedHelpers.callMethod(tx, "setMatrix", leash, 1f, 0f, 0f, 1f);
+                    XposedHelpers.callMethod(tx, "setAlpha", leash, 1f);
+                }
                 XposedHelpers.callMethod(tx, "setCrop",
                         new Class<?>[]{Class.forName("android.view.SurfaceControl"),
                                 android.graphics.Rect.class}, leash, null);
@@ -402,9 +381,9 @@ final class WorkspaceCarrierCoordinator {
             } finally {
                 try { XposedHelpers.callMethod(tx, "close"); } catch (Throwable ignored) { /* best effort: the platform may already have released this */ }
             }
-            log.accept("main task leash reset task=" + taskId);
+            log.accept((resetTransform ? "main task leash reset task=" : "main task leash crop cleared task=") + taskId);
         } catch (Throwable error) {
-            log.accept("reset main task leash failed task=" + taskId + ": " + error);
+            log.accept((resetTransform ? "reset main task leash" : "clear main task crop") + " failed task=" + taskId + ": " + error);
         }
     }
 }
