@@ -5,14 +5,12 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentUris;
 import android.content.Context;
-import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.provider.MediaStore;
-import android.util.Size;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
@@ -23,11 +21,11 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /** A bounded recent-content popup whose source window survives an active drag. */
 final class ContentPanel {
     private final Context context;
+    private final RecentImagesSource images;
     private final View anchor;
     private final Runnable capture;
     private final java.util.function.Supplier<android.graphics.Rect> bounds;
@@ -135,6 +133,7 @@ final class ContentPanel {
             ClipboardHistory history,Runnable capture) {
         this.anchor = anchor;
         context = anchor.getContext();
+        images = new RecentImagesSource(context);
         this.capture=capture;
         this.bounds = bounds;
         this.history = history;
@@ -251,11 +250,7 @@ final class ContentPanel {
     private java.util.Set<String> scanMediaKeys(int token,int page,java.util.Set<String> hidden,
             CancellationSignal signal) {
         java.util.List<ContentEntry> rows=new java.util.ArrayList<>();
-        try {
-            if(page==1)rows.addAll(RecentFilesSource.load(context,signal,hidden));
-            else readImages(signal,hidden,rows);
-        } catch(RuntimeException unavailable){ /* The mounted rows are still cleared below. */ }
-        if(page==1 && !signal.isCanceled())rows.addAll(inboxRows(token,page,hidden,signal));
+        collectMedia(token,page,hidden,signal,rows);
         java.util.Set<String> keys=new java.util.LinkedHashSet<>();
         for(ContentEntry row:rows)keys.add(row.key);
         return keys;
@@ -309,25 +304,31 @@ final class ContentPanel {
         WORKER.execute(()->readMedia(token,user,page,signal,hidden,refresh,earlyImages));
     }
 
-    private void readMedia(int token,int user,int page,CancellationSignal signal,
-            java.util.Set<String> hidden,boolean refresh,boolean earlyImages) {
-        java.util.List<ContentEntry> rows=new java.util.ArrayList<>();
+    /** Both clearing and rendering must see exactly the same set of records. */
+    private boolean collectMedia(int token,int page,java.util.Set<String> hidden,
+            CancellationSignal signal,java.util.List<ContentEntry> rows) {
         boolean unavailable=false;
         try {
             if(page==1)rows.addAll(RecentFilesSource.load(context,signal,hidden));
-            else readImages(signal,hidden,rows);
-        } catch(RuntimeException denied) {unavailable=true;}
+            else images.load(signal,hidden,rows);
+        } catch(RuntimeException denied) { unavailable=true; }
         if(page==1 && !signal.isCanceled())rows.addAll(inboxRows(token,page,hidden,signal));
+        return unavailable;
+    }
+
+    private void readMedia(int token,int user,int page,CancellationSignal signal,
+            java.util.Set<String> hidden,boolean refresh,boolean earlyImages) {
+        java.util.List<ContentEntry> rows=new java.util.ArrayList<>();
+        boolean unavailable=collectMedia(token,page,hidden,signal,rows);
         if(signal.isCanceled()){releaseRows(rows);return;}
         rows.sort(java.util.Comparator.comparingLong((ContentEntry row)->row.addedAt).reversed());
         if(earlyImages && !rows.isEmpty()){
             publishImagePages(token,user,rows,signal,unavailable);return;
         }
         deduplicateRows(rows,page==0,signal);
-        if(page==0)loadImageThumbnails(rows,signal);
+        if(page==0)images.loadThumbnails(rows,signal,imageSize);
         if(signal.isCanceled()){releaseRows(rows);return;}
-        boolean denied=unavailable;
-        if(!anchor.post(()->applyMedia(token,user,page,rows,refresh,denied)))releaseRows(rows);
+        if(!anchor.post(()->applyMedia(token,user,page,rows,refresh,unavailable)))releaseRows(rows);
     }
 
     private void publishImagePages(int token,int user,java.util.List<ContentEntry> rows,
@@ -350,7 +351,7 @@ final class ContentPanel {
 
     private boolean publishImagePage(int token,int user,java.util.List<ContentEntry> batch,
             CancellationSignal signal,boolean unavailable,boolean first) {
-        loadImageThumbnails(batch,signal);
+        images.loadThumbnails(batch,signal,imageSize);
         if(signal.isCanceled()){releaseRows(batch);return false;}
         boolean posted=anchor.post(()->{
             if(first)applyMedia(token,user,0,batch,false,unavailable);
@@ -359,14 +360,6 @@ final class ContentPanel {
         });
         if(!posted)releaseRows(batch);
         return posted;
-    }
-
-    private void loadImageThumbnails(java.util.List<ContentEntry> rows,CancellationSignal signal) {
-        for(int i=0;i<rows.size() && !signal.isCanceled();i++){
-            ContentEntry entry=rows.get(i);
-            rows.set(i,new ContentEntry(entry.key,entry.label,entry.mime,entry.text,entry.uri,
-                    thumbnail(entry.uri,signal),entry.bytes,entry.addedAt,entry.originalUri));
-        }
     }
 
     private void applyMedia(int token,int user,int page,java.util.List<ContentEntry> rows,
@@ -383,57 +376,6 @@ final class ContentPanel {
                 ?(unavailable?"无法读取系统最近文件":"暂无可访问的最近文件")
                 :(unavailable?"无法读取相册，请检查系统媒体访问权限":"没有可读取的近期图片"));
         restorePosition(token,user);
-    }
-
-    private void readImages(CancellationSignal signal,java.util.Set<String> hidden,
-            java.util.List<ContentEntry> rows) {
-        Bundle args=new Bundle();
-        args.putString(android.content.ContentResolver.QUERY_ARG_SQL_SORT_ORDER,
-                "COALESCE(NULLIF(datetaken, 0), date_added * 1000) DESC, _id DESC");
-        args.putInt(android.content.ContentResolver.QUERY_ARG_LIMIT,60);
-        Uri collection=MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-        try{readImageCollection(collection,collection,args,signal,hidden,rows,true);}
-        catch(IllegalArgumentException | SecurityException unsupported){
-            args.putString(android.content.ContentResolver.QUERY_ARG_SQL_SORT_ORDER,"date_added DESC, _id DESC");
-            try{readImageCollection(collection,collection,args,signal,hidden,rows,true);}
-            catch(IllegalArgumentException | SecurityException missingCaptureTime){
-                try{readImageCollection(collection,collection,args,signal,hidden,rows,false);}
-                catch(IllegalArgumentException | SecurityException denied){ /* Try the Files collection. */ }
-            }
-        }
-        if(!rows.isEmpty() || signal.isCanceled())return;
-        args.putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION,"media_type=1");
-        args.putString(android.content.ContentResolver.QUERY_ARG_SQL_SORT_ORDER,"date_added DESC, _id DESC");
-        readImageCollection(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),collection,args,signal,hidden,rows,false);
-    }
-
-    private void readImageCollection(Uri queryUri,Uri collection,Bundle args,CancellationSignal signal,
-            java.util.Set<String> hidden,java.util.List<ContentEntry> rows,boolean captureTime) {
-        Context app=context.getApplicationContext();
-        String[] columns={
-                MediaStore.Images.Media._ID,MediaStore.Images.Media.MIME_TYPE,
-                MediaStore.Images.Media.DATE_ADDED,MediaStore.Images.Media.SIZE,
-                MediaStore.MediaColumns.RELATIVE_PATH,MediaStore.MediaColumns.IS_PENDING,
-                MediaStore.MediaColumns.IS_TRASHED,MediaStore.Images.Media.DATE_TAKEN};
-        if(!captureTime)columns=java.util.Arrays.copyOf(columns,columns.length-1);
-        try(Cursor cursor=(app==null?context:app).getContentResolver().query(queryUri,columns,args,signal)) {
-            int count=0;
-            while(cursor!=null && cursor.moveToNext() && count++<60 && !signal.isCanceled()) {
-                Uri uri=ContentUris.withAppendedId(collection,cursor.getLong(0));
-                if(hidden.contains(uri.toString()) || cursor.getInt(5)!=0 || cursor.getInt(6)!=0
-                        || MediaStoreImageBridge.isInternalPath(cursor.getString(4)))continue;
-                String mime=cursor.getString(1);
-                long time=captureTime?cursor.getLong(7):0;
-                rows.add(new ContentEntry(uri.toString(),"近期图片",mime==null?"image/*":mime,
-                        null,uri,null,cursor.isNull(3)?-1:cursor.getLong(3),time>0?time:cursor.getLong(2)*1000L));
-            }
-        }
-    }
-
-    private Bitmap thumbnail(Uri uri,CancellationSignal signal) {
-        int side=Math.max(160,Math.min(512,imageSize));
-        try{return context.getContentResolver().loadThumbnail(uri,new Size(side,side),signal);}
-        catch(java.io.IOException | RuntimeException unavailable){return null;}
     }
 
     private void releaseRows(java.util.Collection<ContentEntry> rows) {
@@ -647,7 +589,9 @@ final class ContentPanel {
 
     private void selectEntry(ContentEntry entry) {
         if(!selection.toggle(tab,entry.key))message("一次最多选择32项");
-        refreshSelection();
+        refreshFooter();
+        View tile=tiles.get(entry.key);
+        if(tile!=null)bindSelection(entry.key,tile);
     }
 
     private void openFile(ContentEntry entry) {
@@ -685,7 +629,7 @@ final class ContentPanel {
             Bundle result=context.getContentResolver().call(ContentInboxProvider.ROOT,"list",null,null);
             if(result==null)return entries;
             org.json.JSONArray rows=new org.json.JSONArray(result.getString("rows","[]"));
-            for(int i=0;i<rows.length() && token==generation;i++) {
+            for(int i=0;i<rows.length() && token==generation && (signal==null || !signal.isCanceled());i++) {
                 org.json.JSONObject row=rows.getJSONObject(i);
                 String mime=row.optString("mime","application/octet-stream");
                 if(row.optBoolean("staged") || row.optBoolean("shelf_removed"))continue;
@@ -705,26 +649,34 @@ final class ContentPanel {
         return entries;
     }
 
-    private void refreshSelection() {
+    private void refreshFooter() {
         if(shell!=null){
             int count=selection.keys(tab).size();
             if(selecting)shell.footer("完成 · 已选 "+count+" 项",this::finishSelection);
             else shell.footer("全部清理",entries.isEmpty() || clearingMedia?null:this::clearRecords);
         }
-        for(java.util.Map.Entry<String,View> tile:tiles.entrySet()) {
+    }
+
+    private void refreshSelection() {
+        refreshFooter();
+        tiles.forEach(this::bindSelection);
+    }
+
+    private void bindSelection(String key, View tile) {
+        boolean selected=selection.contains(tab,key);
+        if(selected!=tile.isSelected()) {
             android.graphics.drawable.GradientDrawable mark=null;
-            if(selection.contains(tab,tile.getKey())) {
+            if(selected) {
                 mark=new android.graphics.drawable.GradientDrawable();
-                mark.setStroke(dp(3),HyperOsStyle.CONTROL_ACCENT);mark.setCornerRadius(dp(8));
+                mark.setStroke(dp(3),HyperOsStyle.CONTROL_ACCENT);
+                mark.setCornerRadius(dp(8));
             }
-            tile.getValue().setForeground(mark);
-            boolean selected=selection.contains(tab,tile.getKey());
-            tile.getValue().setSelected(selected);
-            if(tab==0){
-                ContentEntry entry=entries.get(tile.getKey());
-                if(entry!=null)tile.getValue().setContentDescription(
-                        (selected?"已选择，":"")+imageDescription(entry));
-            }
+            tile.setForeground(mark);
+            tile.setSelected(selected);
+        }
+        if(tab==0) {
+            ContentEntry entry=entries.get(key);
+            if(entry!=null)tile.setContentDescription((selected?"已选择，":"")+imageDescription(entry));
         }
     }
 

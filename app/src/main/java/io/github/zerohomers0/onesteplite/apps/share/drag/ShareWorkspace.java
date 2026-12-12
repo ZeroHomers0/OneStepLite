@@ -1,30 +1,21 @@
 package io.github.zerohomers0.onesteplite;
 
-import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.ResolveInfo;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.DragEvent;
-import android.view.Gravity;
 import android.view.View;
-import android.view.Window;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import java.io.Closeable;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.BiConsumer;
@@ -528,27 +519,28 @@ final class ShareWorkspace extends FrameLayout {
         android.os.IBinder callback=receipt.token;
         WORKER.execute(()->{
             try {
-                android.os.Bundle data=new android.os.Bundle();data.putParcelable("intent",intent);data.putBinder("receipt",callback);
-                data.putString("operation",ShareActions.operation(target));if(grant!=null)data.putBinder("grant",grant.token);
-                android.os.Bundle reply=getContext().getContentResolver().call(ContentInboxProvider.ROOT,
-                        grant==null?"prepare_share":"prepare_external",null,data);
-                String capability=reply==null?null:reply.getString("token");if(capability==null)throw new IllegalStateException("Missing delivery capability");
+                String capability=ShareDispatch.prepare(getContext(),target,intent,callback,grant);
                 ShareDiagnostics.event(ShareDiagnostics.Stage.DELIVERY,ShareDiagnostics.Code.READY);
                 handler.post(()->startDelivery(target,capability,grant,token,owner));
             }catch(RuntimeException unavailable){if(grant!=null)grant.close();handler.post(()->failDelivery(token,owner));}
         });
     }
+    private boolean canDispatch(int token,int owner,DropPermissionContract grant) {
+        if(token!=generation || owner!=CurrentUser.id()){
+            if(grant!=null)grant.close();
+            return false;
+        }
+        if(ready.getAsBoolean())return true;
+        failDelivery(token,owner);
+        return false;
+    }
+
     private void startDelivery(ComponentName target,String capability,DropPermissionContract grant,int token,int owner) {
-        if(token!=generation || owner!=CurrentUser.id()){if(grant!=null)grant.close();return;}
-        if(!ready.getAsBoolean()){failDelivery(token,owner);return;}
+        if(!canDispatch(token,owner,grant))return;
         Runnable launch=()->{
-            if(token!=generation || owner!=CurrentUser.id()){if(grant!=null)grant.close();return;}
-            if(!ready.getAsBoolean()){failDelivery(token,owner);return;}
+            if(!canDispatch(token,owner,grant))return;
             try{
-                Intent proxy=new Intent().setComponent(new ComponentName(ContentInboxProvider.MODULE,
-                        ContentImportActivity.class.getName())).putExtra("launch_token",capability)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK|Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
-                getContext().startActivity(proxy);
+                ShareDispatch.launch(getContext(),capability);
                 ShareDiagnostics.event(ShareDiagnostics.Stage.DELIVERY,ShareDiagnostics.Code.STARTED);
                 if(delegatedRead==grant)delegatedRead=null;
             }catch(RuntimeException unavailable){if(grant!=null)grant.close();failDelivery(token,owner,ShareDelivery.Status.OPEN_FAILED);}

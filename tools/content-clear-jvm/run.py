@@ -15,6 +15,7 @@ def member(signature):
 methods='\n'.join(member(s) for s in [
     '    private void clearMediaRecords(',
     '    private java.util.Set<String> scanMediaKeys(',
+    '    private boolean collectMedia(',
 ])
 files={
 'android/os/CancellationSignal.java':'''package android.os;public class CancellationSignal{
@@ -63,7 +64,8 @@ public class ContentClearRegression{
    List<ContentEntry> rows=new ArrayList<>();int count=page==0?1:2;
    for(int i=0;i<count;i++)rows.add(new ContentEntry("inbox:"+page+":"+i));return rows;
   }
-  void readImages(CancellationSignal signal,Set<String> hidden,List<ContentEntry> rows){
+  final Replay images=this;
+  void load(CancellationSignal signal,Set<String> hidden,List<ContentEntry> rows){
    for(int i=0;i<60;i++)rows.add(new ContentEntry("media:"+i));
   }
 __METHODS__

@@ -1,6 +1,5 @@
 package io.github.zerohomers0.onesteplite;
 
-import android.content.ClipData;
 import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.content.Context;
@@ -283,62 +282,41 @@ public final class ContentInboxProvider extends ContentProvider {
     }
 
     static synchronized void append(Context context,JSONArray added) {
-        append(context,added,false);
-    }
-
-    static synchronized void appendCapture(Context context,JSONObject capture) {
-        append(context,new JSONArray().put(capture),true);
-    }
-
-    private static void append(Context context,JSONArray added,boolean capture) {
         JSONArray old=rows(context),all=new JSONArray();
         for(int i=0;i<added.length();i++)all.put(added.optJSONObject(i));
         for(int i=0;i<old.length();i++)all.put(old.optJSONObject(i));
-        java.util.ArrayList<String> evicted=evictForCapacity(context,all,added.length(),capture);
+        java.util.ArrayList<String> evicted=evictForCapacity(context,all,added.length());
         if(!context.getSharedPreferences("content_inbox",Context.MODE_PRIVATE).edit().putString("rows",all.toString()).commit())
             throw new IllegalStateException("Inbox metadata save failed");
         discardEvicted(context,evicted);
     }
 
     /** Evict only unprotected temporary rows; staged shelf items are never removed implicitly. */
-    private static java.util.ArrayList<String> evictForCapacity(Context context,JSONArray rows,int addedCount,boolean capture) {
+    private static java.util.ArrayList<String> evictForCapacity(Context context,JSONArray rows,int addedCount) {
         java.util.ArrayList<String> evicted=new java.util.ArrayList<>();
-        int normal=0,reserved=0;long bytes=0;
+        int normal=0;long bytes=0;
         for(int i=0;i<rows.length();i++) {
             JSONObject row=rows.optJSONObject(i);
-            if(isReservedCapture(row)){reserved++;continue;}
+            if(isReservedCapture(row))continue; // Older versions stored captures in this inbox.
             normal++;if(!row.has("document_uri"))bytes+=file(context,row.optString("id")).length();
         }
-        boolean removeAny=!ContentInboxPolicy.withinInbox(normal,bytes);
+        if(ContentInboxPolicy.withinInbox(normal,bytes))return evicted;
         boolean[] removed=new boolean[rows.length()];
-        if(removeAny) {
-            for(int rank=0;rank<=2;rank++) {
-                for(int i=rows.length()-1;i>=addedCount;i--) {
-                    if(ContentInboxPolicy.withinInbox(normal,bytes))break;
-                    JSONObject row=rows.optJSONObject(i);
-                    if(row==null || removed[i] || ContentInboxPolicy.evictionPriority(
-                            row.optBoolean("staged"),row.optBoolean("shelf_removed"),isReservedCapture(row))!=rank)continue;
-                    removed[i]=true;evicted.add(row.optString("id"));
-                    if(isReservedCapture(row))reserved--;
-                    else {
-                        normal--;
-                        if(!row.has("document_uri"))bytes-=file(context,row.optString("id")).length();
-                    }
-                }
+        for(int rank=0;rank<=2;rank++) {
+            for(int i=rows.length()-1;i>=addedCount;i--) {
                 if(ContentInboxPolicy.withinInbox(normal,bytes))break;
+                JSONObject row=rows.optJSONObject(i);
+                if(row==null || removed[i] || ContentInboxPolicy.evictionPriority(
+                        row.optBoolean("staged"),row.optBoolean("shelf_removed"),isReservedCapture(row))!=rank)continue;
+                removed[i]=true;evicted.add(row.optString("id"));
+                if(!isReservedCapture(row)) {
+                    normal--;
+                    if(!row.has("document_uri"))bytes-=file(context,row.optString("id")).length();
+                }
             }
+            if(ContentInboxPolicy.withinInbox(normal,bytes))break;
         }
-        if(!ContentInboxPolicy.withinInbox(normal,bytes) && capture
-                && ContentInboxPolicy.canReserveCapture(true,reserved)) {
-            JSONObject newest=rows.optJSONObject(0);
-            try{newest.put("capture_reserve",true);}
-            catch(org.json.JSONException invalid){throw new IllegalStateException("Invalid capture record",invalid);}
-            normal--;if(!newest.has("document_uri"))bytes-=file(context,newest.optString("id")).length();reserved++;
-        }
-        if(!ContentInboxPolicy.withinInbox(normal,bytes)) {
-            if(capture)ShareDiagnostics.event(ShareDiagnostics.Stage.IMAGE_STORE,ShareDiagnostics.Code.CAPACITY);
-            throw new CapacityExceeded();
-        }
+        if(!ContentInboxPolicy.withinInbox(normal,bytes))throw new CapacityExceeded();
         for(int i=removed.length-1;i>=0;i--)if(removed[i])rows.remove(i);
         return evicted;
     }

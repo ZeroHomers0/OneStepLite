@@ -16,7 +16,6 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.webkit.WebView;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import org.json.JSONObject;
 
 /** Turns the selected text or the visible image under a deliberate long press into native content. */
