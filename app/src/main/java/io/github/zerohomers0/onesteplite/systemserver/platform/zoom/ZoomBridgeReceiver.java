@@ -2,8 +2,6 @@ package io.github.zerohomers0.onesteplite;
 
 import static io.github.zerohomers0.onesteplite.ZoomRuntime.*;
 
-import static io.github.zerohomers0.onesteplite.ZoomRuntime.*;
-
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;

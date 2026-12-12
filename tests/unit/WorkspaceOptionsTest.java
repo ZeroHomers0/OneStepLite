@@ -30,7 +30,7 @@ public final class WorkspaceOptionsTest {
                 "interaction changes preserve date visibility preference");
         check(!defaults.withShowLunar(false).withSwapMode(1).withEntryGesture(1).showLunar,
                 "interaction changes preserve lunar preference");
-        check(new WorkspaceOptions(0, -1).swapMode == WorkspaceOptions.GROW_IN_PLACE, "invalid mode changed existing behavior");
+        check(defaults.withSwapMode(-1).swapMode == WorkspaceOptions.GROW_IN_PLACE, "invalid mode changed existing behavior");
         for (boolean right : new boolean[]{false, true}) for (int mode : new int[]{0, 1}) {
             WorkspaceOptions options = defaults.withShowLunar(false).withSwapMode(mode);
             check(!options.showLunar, "mode reset date settings");

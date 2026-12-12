@@ -27,11 +27,6 @@ final class ModuleLog {
         logcat(Log.INFO, scope, message, null, true);
     }
 
-    static void warn(String scope, String message) {
-        DiagnosticLogSignals.observe(scope, message, true);
-        logcat(Log.WARN, scope, message, null, true);
-    }
-
     static void error(String scope, String message, Throwable failure) {
         DiagnosticLogSignals.observe(scope, message, true);
         logcat(Log.ERROR, scope, message, failure, true);

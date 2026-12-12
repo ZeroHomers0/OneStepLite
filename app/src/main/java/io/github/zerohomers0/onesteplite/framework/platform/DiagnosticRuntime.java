@@ -48,11 +48,6 @@ final class DiagnosticRuntime {
         return CORRELATION.get();
     }
 
-    static void setSceneGeneration(long generation) {
-        if (generation < 0) return;
-        SCENE.accumulateAndGet(generation, Math::max);
-    }
-
     static void bumpSceneGeneration() {
         SCENE.incrementAndGet();
     }

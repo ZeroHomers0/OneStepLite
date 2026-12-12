@@ -82,12 +82,4 @@ final class WorkspaceMemoryController {
         presentation.wallpaperBackdropDirty(true);
         presentation.wallpaperBackdropRequested(false);
     }
-
-    private void scheduleDormantTrim() {
-        schedule();
-    }
-
-    void cancelDormantTrim() {
-        cancel();
-    }
 }

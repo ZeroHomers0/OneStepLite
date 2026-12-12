@@ -28,16 +28,23 @@ final class WorkspaceSettingsStore {
 
     static WorkspaceOptions read(Context context) {
         SharedPreferences preferences = preferences(context);
-        return new WorkspaceOptions(0, preferences.getInt(SWAP, 0),
-                preferences.getInt(ENTRY_GESTURE, WorkspaceOptions.STATUS_BAR_INWARD),
-                preferences.getBoolean(KEEP_ON_LOCK, false),
-                preferences.getBoolean(SCROLL_SIDE_TASKS, false), preferences.getBoolean(LUNAR, true),
-                preferences.getInt(LANDSCAPE_VIDEO, WorkspaceOptions.VIDEO_TURNED),
-                preferences.getBoolean(HIDE_RECENTS, false),
-                preferences.getBoolean(PARK_MAIN, false),preferences.getInt(THEME,0),
-                preferences.getBoolean(FOLLOW_TOP_BAR_SIDE,true),preferences.getBoolean(DRAG_SHARE,true),
-                preferences.getBoolean(TIME,true),preferences.getBoolean(DATE,true),
-                preferences.getBoolean(FULL_WIDTH_KEYBOARD,false),preferences.getBoolean(FULL_WIDTH_SYSTEM_BARS,false));
+        var options = new WorkspaceOptions.Builder();
+        options.swapMode = preferences.getInt(SWAP, 0);
+        options.entryGesture = preferences.getInt(ENTRY_GESTURE, WorkspaceOptions.STATUS_BAR_INWARD);
+        options.keepOnLock = preferences.getBoolean(KEEP_ON_LOCK, false);
+        options.scrollSideTasks = preferences.getBoolean(SCROLL_SIDE_TASKS, false);
+        options.showLunar = preferences.getBoolean(LUNAR, true);
+        options.landscapeVideo = preferences.getInt(LANDSCAPE_VIDEO, WorkspaceOptions.VIDEO_TURNED);
+        options.hideSideRecents = preferences.getBoolean(HIDE_RECENTS, false);
+        options.parkMainOnLaunch = preferences.getBoolean(PARK_MAIN, false);
+        options.themeMode = preferences.getInt(THEME,0);
+        options.followTopBarSide = preferences.getBoolean(FOLLOW_TOP_BAR_SIDE,true);
+        options.dragShareEnabled = preferences.getBoolean(DRAG_SHARE,true);
+        options.showTime = preferences.getBoolean(TIME,true);
+        options.showDate = preferences.getBoolean(DATE,true);
+        options.fullWidthKeyboard = preferences.getBoolean(FULL_WIDTH_KEYBOARD,false);
+        options.fullWidthSystemBars = preferences.getBoolean(FULL_WIDTH_SYSTEM_BARS,false);
+        return options.build();
     }
 
     static boolean write(Context context, WorkspaceOptions options) {
@@ -91,14 +98,22 @@ final class WorkspaceSettingsStore {
         if (bundle == null) throw new IllegalArgumentException("Settings provider returned no snapshot");
         int protocol=bundle.getInt(WorkspaceContract.EXTRA_PROTOCOL_VERSION,ProtocolVersion.CURRENT);
         if(!ProtocolVersion.compatible(protocol))throw new IllegalArgumentException("Unsupported settings protocol");
-        return new WorkspaceOptions(0, bundle.getInt(SWAP, 0),
-                bundle.getInt(ENTRY_GESTURE, WorkspaceOptions.STATUS_BAR_INWARD),
-                bundle.getBoolean(KEEP_ON_LOCK, false), bundle.getBoolean(SCROLL_SIDE_TASKS, false), bundle.getBoolean(LUNAR, true),
-                bundle.getInt(LANDSCAPE_VIDEO, WorkspaceOptions.VIDEO_TURNED),
-                bundle.getBoolean(HIDE_RECENTS, false),
-                bundle.getBoolean(PARK_MAIN, false),bundle.getInt(THEME,0),
-                bundle.getBoolean(FOLLOW_TOP_BAR_SIDE,true),bundle.getBoolean(DRAG_SHARE,true),
-                bundle.getBoolean(TIME,true),bundle.getBoolean(DATE,true),
-                bundle.getBoolean(FULL_WIDTH_KEYBOARD,false),bundle.getBoolean(FULL_WIDTH_SYSTEM_BARS,false));
+        var options = new WorkspaceOptions.Builder();
+        options.swapMode = bundle.getInt(SWAP, 0);
+        options.entryGesture = bundle.getInt(ENTRY_GESTURE, WorkspaceOptions.STATUS_BAR_INWARD);
+        options.keepOnLock = bundle.getBoolean(KEEP_ON_LOCK, false);
+        options.scrollSideTasks = bundle.getBoolean(SCROLL_SIDE_TASKS, false);
+        options.showLunar = bundle.getBoolean(LUNAR, true);
+        options.landscapeVideo = bundle.getInt(LANDSCAPE_VIDEO, WorkspaceOptions.VIDEO_TURNED);
+        options.hideSideRecents = bundle.getBoolean(HIDE_RECENTS, false);
+        options.parkMainOnLaunch = bundle.getBoolean(PARK_MAIN, false);
+        options.themeMode = bundle.getInt(THEME,0);
+        options.followTopBarSide = bundle.getBoolean(FOLLOW_TOP_BAR_SIDE,true);
+        options.dragShareEnabled = bundle.getBoolean(DRAG_SHARE,true);
+        options.showTime = bundle.getBoolean(TIME,true);
+        options.showDate = bundle.getBoolean(DATE,true);
+        options.fullWidthKeyboard = bundle.getBoolean(FULL_WIDTH_KEYBOARD,false);
+        options.fullWidthSystemBars = bundle.getBoolean(FULL_WIDTH_SYSTEM_BARS,false);
+        return options.build();
     }
 }

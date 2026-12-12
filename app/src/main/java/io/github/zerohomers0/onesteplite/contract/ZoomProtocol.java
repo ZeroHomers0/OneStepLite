@@ -42,9 +42,5 @@ final class ZoomProtocol {
         return parts.length >= 3 ? parts[0] + " " + parts[1] + " " + parts[2] : "1 0 0";
     }
 
-    static boolean isAnimation(String command) {
-        return command != null && command.trim().startsWith(ANIM_PREFIX + " ");
-    }
-
     private ZoomProtocol() {}
 }

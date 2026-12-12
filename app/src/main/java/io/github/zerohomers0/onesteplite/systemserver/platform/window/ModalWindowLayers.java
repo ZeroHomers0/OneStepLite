@@ -16,7 +16,7 @@ final class ModalWindowLayers {
 
     void reconcile(Object display, Object transaction, boolean workspaceActive) {
         if (!workspaceActive) {
-            restoreHeld(display, transaction);
+            restoreHeld(display, transaction, null);
             return;
         }
         Object[] modal={null}, screenshot={null};
@@ -33,19 +33,7 @@ final class ModalWindowLayers {
         XposedHelpers.callMethod(display,"forAllWindows",scan,false);
         Object anchor=screenshot[0]==null?null:XposedHelpers.callMethod(screenshot[0],"getSurfaceControl");
         if (!valid(anchor)) anchor=null;
-        var iterator=held.entrySet().iterator();
-        while (iterator.hasNext()) {
-            var entry=iterator.next();Object window=entry.getKey();Layer layer=entry.getValue();
-            Object ownerDisplay=XposedHelpers.callMethod(window,"getDisplayContent");
-            if(ownerDisplay==null){iterator.remove();continue;}
-            if(ownerDisplay!=display)continue;
-            if (XposedHelpers.callMethod(window,"getSurfaceControl")!=layer.surface || !valid(layer.surface)) {
-                iterator.remove();continue;
-            }
-            remember(window,layer);
-            if (window==modal[0] && anchor!=null) continue;
-            restore(window,layer,transaction);iterator.remove();
-        }
+        restoreHeld(display, transaction, anchor == null ? null : modal[0]);
         if (modal[0]==null || anchor==null) return;
         Object surface=XposedHelpers.callMethod(modal[0],"getSurfaceControl");
         if (!valid(surface)) return;
@@ -56,7 +44,7 @@ final class ModalWindowLayers {
     }
 
     /** Inactive workspaces need no window scan; only leases from an earlier session remain. */
-    private void restoreHeld(Object display, Object transaction) {
+    private void restoreHeld(Object display, Object transaction, Object keep) {
         if (held.isEmpty()) return;
         var iterator=held.entrySet().iterator();
         while (iterator.hasNext()) {
@@ -68,6 +56,7 @@ final class ModalWindowLayers {
                 iterator.remove();continue;
             }
             remember(window,layer);
+            if (window == keep) continue;
             restore(window,layer,transaction);iterator.remove();
         }
     }

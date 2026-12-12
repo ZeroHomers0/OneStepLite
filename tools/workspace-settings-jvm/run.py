@@ -121,7 +121,7 @@ public class SettingsRegression {
   int notifications=c.resolver.notifications;
   check(!WorkspaceSettingsStore.write(c,bottom),"commit failure is reported");
   check(c.resolver.notifications==notifications,"failed write does not notify");
-  check(new WorkspaceOptions(0,0,99).entryGesture==0,"unknown entry stored value uses corner");
+  check(WorkspaceOptions.DEFAULT.withEntryGesture(99).entryGesture==0,"unknown entry stored value uses corner");
   check(WorkspaceSettingsStore.decode(new Bundle()).entryGesture==0,"old provider snapshot retains corner");
   try {WorkspaceSettingsStore.decode(null);throw new AssertionError("missing snapshot accepted");}
   catch(IllegalArgumentException expected){checks++;}
