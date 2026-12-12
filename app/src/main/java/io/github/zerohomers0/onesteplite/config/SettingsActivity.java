@@ -21,14 +21,37 @@ public final class SettingsActivity extends Activity {
     private static final int PICK_WORKSPACE_BACKGROUND = 41;
     private static final int CREATE_DIAGNOSTICS = 42;
     private static final int PICK_CONTACT_SMS = 44;
+    private static SettingsWrites edits;
+    private static java.lang.ref.WeakReference<SettingsActivity> visible = new java.lang.ref.WeakReference<>(null);
     private WorkspaceSettingsPage settings;
+
+    WorkspaceOptions options() {
+        if (edits == null) {
+            android.content.Context app = getApplicationContext();
+            edits = new SettingsWrites(WorkspaceSettingsStore.read(app),
+                    BackgroundExecutor.single("OneStepLite-preferences"), app.getMainExecutor(),
+                    snapshot -> WorkspaceSettingsStore.write(app, snapshot), SettingsActivity::restoreOptions);
+        }
+        return edits.current();
+    }
+
+    void saveOptions(WorkspaceOptions options) { edits.save(options); }
+
+    private static void restoreOptions(WorkspaceOptions saved) {
+        SettingsActivity page = visible.get();
+        if (page == null || page.isDestroyed() || page.isFinishing()) return;
+        page.releaseMessage("未能保存，已恢复上次设置");
+        if (page.renderedTheme != saved.themeMode) page.recreate();
+        else page.settings.refreshLayout();
+    }
+
+    private int renderedTheme;
     private TextView pageTitle;
     private Resources systemSettingsResources;
     private boolean updatingBackground;
     private boolean showingDiagnostics;
     private boolean checkingRelease;
     private String installedVersion = "";
-    private String latestRelease = "";
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -38,7 +61,6 @@ public final class SettingsActivity extends Activity {
             String version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             if (version != null) installedVersion = version;
         } catch (android.content.pm.PackageManager.NameNotFoundException ignored) { }
-        latestRelease = getPreferences(MODE_PRIVATE).getString("latest_release", "");
         try {
             systemSettingsResources = createPackageContext(Packages.SETTINGS, 0)
                     .createConfigurationContext(getResources().getConfiguration()).getResources();
@@ -46,7 +68,8 @@ public final class SettingsActivity extends Activity {
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        HyperOsStyle.theme(WorkspaceSettingsStore.read(this).themeMode);
+        renderedTheme = options().themeMode;
+        HyperOsStyle.theme(renderedTheme);
         boolean dark=HyperOsStyle.dark(this);
         int pageBackground = dark ? 0xff14151a : 0xfff2f2f2;
         page.setBackgroundColor(pageBackground);
@@ -73,8 +96,6 @@ public final class SettingsActivity extends Activity {
 
         settings = new WorkspaceSettingsPage(this, savedInstanceState);
         page.addView(settings, new LinearLayout.LayoutParams(-1, 0, 1f));
-        long age = System.currentTimeMillis() - getPreferences(MODE_PRIVATE).getLong("release_checked_at", 0L);
-        if (age < 0L || age >= 30 * 60_000L) checkRelease(false);
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::navigateBack);
 
@@ -108,7 +129,6 @@ public final class SettingsActivity extends Activity {
 
     String installedVersion() { return installedVersion; }
 
-    boolean hasReleaseUpdate() { return ReleaseUpdates.newer(latestRelease, installedVersion); }
 
     void openAboutLink(String url) {
         try {
@@ -119,13 +139,8 @@ public final class SettingsActivity extends Activity {
     }
 
     void checkForUpdate() {
-        if (hasReleaseUpdate()) openAboutLink(ReleaseUpdates.page(latestRelease));
-        else checkRelease(true);
-    }
-
-    private void checkRelease(boolean interactive) {
         if (checkingRelease) {
-            if (interactive) releaseMessage("正在检查更新");
+            releaseMessage("正在检查更新");
             return;
         }
         checkingRelease = true;
@@ -134,23 +149,19 @@ public final class SettingsActivity extends Activity {
             try { tag = ReleaseUpdates.fetchTag(); }
             catch (Exception unavailable) { tag = null; }
             String result = tag;
-            runOnUiThread(() -> completeReleaseCheck(result, interactive));
+            runOnUiThread(() -> completeReleaseCheck(result));
         });
     }
 
-    private void completeReleaseCheck(String tag, boolean interactive) {
+    private void completeReleaseCheck(String tag) {
         checkingRelease = false;
         if (isFinishing() || isDestroyed()) return;
         if (tag == null) {
-            if (interactive) releaseMessage("检查更新失败，请稍后重试");
+            releaseMessage("检查更新失败，请稍后重试");
             return;
         }
-        latestRelease = tag;
-        getPreferences(MODE_PRIVATE).edit().putString("latest_release", tag)
-                .putLong("release_checked_at", System.currentTimeMillis()).apply();
-        settings.refreshReleaseBadge();
-        if (!interactive || !settings.isAboutPage()) return;
-        if (hasReleaseUpdate()) openAboutLink(ReleaseUpdates.page(tag));
+        if (!settings.isAboutPage()) return;
+        if (ReleaseUpdates.newer(tag, installedVersion)) openAboutLink(ReleaseUpdates.page(tag));
         else releaseMessage("已是最新正式版");
     }
 
@@ -176,7 +187,7 @@ public final class SettingsActivity extends Activity {
             android.net.Uri selected=data.getData();
             if(selected==null && data.getClipData()!=null && data.getClipData().getItemCount()==1)
                 selected=data.getClipData().getItemAt(0).getUri();
-            settings.addContactAddress(selected);
+            settings.desktop.addContactAddress(selected);
             return;
         }
         if (data == null || data.getData() == null) return;
@@ -195,7 +206,8 @@ public final class SettingsActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if(settings!=null)settings.refreshContactShortcuts();
+        visible = new java.lang.ref.WeakReference<>(this);
+        if(settings!=null)settings.desktop.refreshContactShortcuts();
     }
 
     void showDiagnostics() {

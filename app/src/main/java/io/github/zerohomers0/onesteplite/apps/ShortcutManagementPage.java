@@ -15,7 +15,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /** Full settings page: cancel stale loads, serialize each selection's persistence without leaving. */
 final class ShortcutManagementPage extends FrameLayout {
