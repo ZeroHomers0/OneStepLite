@@ -236,6 +236,7 @@ final class WorkspaceResumeController {
         host.scene = WorkspaceHost.ACTIVE;
         if(host.lockExitPending){if(!host.retainedForLock)suspendSession("unlock-exit");return;}
         host.retainedOnExit = false;
+        host.emptyMainGesture.resumed(epoch, retained);
         host.topPresentationHost.configureTabletTools();
         host.publishDesktopSideTasks();
         host.cells.requestCompaction();
@@ -295,6 +296,9 @@ final class WorkspaceResumeController {
     boolean emptyMainHomeFocused() {
         if (host.scene != WorkspaceHost.ACTIVE || !host.screenOn || host.keyguardLocked || host.suspendRequested
                 || host.promotion != null || host.transferBusy || host.topTransition != null) return false;
+        // Restored embedded tasks can still be excluded from the launcher's card list.
+        // Leave overview to the native gesture instead of starting a second animation.
+        if (host.emptyMainGesture.restoredTasks(host.sceneEpoch) && host.exits.hasBoundTasks()) return false;
         try {
             if (host.slotRegistry.findMainTask() != null) return false;
             for (Object info : host.slotRegistry.rootInfos()) {

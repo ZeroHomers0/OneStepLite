@@ -12,15 +12,24 @@ final class NavigationPolicy {
     /** Only a gesture which began on the empty main Home may become overview. */
     static final class EmptyMainGesture {
         private long epoch, started;
-        private boolean pending;
-        private long overviewAt;
-        private boolean overviewRequested;
+        private boolean pending, beganOnHome;
+        private long followUpAt;
+        private boolean retainingFollowUp;
+        private long retainedEpoch = Long.MIN_VALUE;
+
+        void resumed(long sceneEpoch, boolean retained) {
+            pending = retainingFollowUp = false;
+            retainedEpoch = retained ? sceneEpoch : Long.MIN_VALUE;
+        }
+
+        boolean restoredTasks(long sceneEpoch) { return retainedEpoch == sceneEpoch; }
 
         void begin(long sceneEpoch, long now, boolean emptyHome) {
             epoch = sceneEpoch;
             started = now;
-            pending = emptyHome;
-            overviewRequested = false;
+            pending = true;
+            beganOnHome = emptyHome;
+            retainingFollowUp = false;
         }
 
         boolean consume(long sceneEpoch, long now) {
@@ -30,13 +39,18 @@ final class NavigationPolicy {
             return matches;
         }
 
-        void requested(long now) { overviewAt = now; overviewRequested = true; }
+        boolean beganOnHome() { return beganOnHome; }
 
-        boolean duplicateHome(long sceneEpoch, long now) {
-            return overviewRequested && epoch == sceneEpoch
-                    && now >= overviewAt && now - overviewAt <= 750L;
+        void retainFollowUp(long sceneEpoch, long now) {
+            epoch = sceneEpoch;
+            pending = false;
+            followUpAt = now;
+            retainingFollowUp = true;
         }
 
-        void clear() { pending = false; }
+        boolean duplicateHome(long sceneEpoch, long now) {
+            return retainingFollowUp && epoch == sceneEpoch
+                    && now >= followUpAt && now - followUpAt <= 750L;
+        }
     }
 }

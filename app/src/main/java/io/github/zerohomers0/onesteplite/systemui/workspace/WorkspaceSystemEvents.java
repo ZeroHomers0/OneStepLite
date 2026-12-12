@@ -162,25 +162,30 @@ final class WorkspaceSystemEvents {
         if (h != null) h.main.post(() -> {
             if (h.retainedForLock) return;
             if ("fs_gesture".equals(reason) || "gestureNav".equals(reason)) {
+                if (h.scene != WorkspaceHost.ACTIVE) return;
                 h.emptyMainGesture.begin(h.sceneEpoch, SystemClock.uptimeMillis(),
                         h.resumes.emptyMainHomeFocused());
                 return;
             }
             if ("recentapps".equals(reason)) {
-                h.emptyMainGesture.clear();
+                if (h.scene == WorkspaceHost.ACTIVE)
+                    h.emptyMainGesture.retainFollowUp(h.sceneEpoch, SystemClock.uptimeMillis());
                 return;
             }
             if ("homekey".equals(reason) && h.scene == WorkspaceHost.ACTIVE
                     && h.emptyMainGesture.duplicateHome(h.sceneEpoch, SystemClock.uptimeMillis())) {
-                WorkspaceHost.log("native overview follow-up Home retains empty workspace");
+                WorkspaceHost.log("native navigation follow-up Home retains workspace");
                 return;
             }
-            if ("homekey".equals(reason)
-                    && h.emptyMainGesture.consume(h.sceneEpoch, SystemClock.uptimeMillis())
-                    && h.resumes.emptyMainHomeFocused()) {
-                boolean requested = NativeRecents.show();
-                if (requested) h.emptyMainGesture.requested(SystemClock.uptimeMillis());
-                WorkspaceHost.log("empty-main upward gesture retains workspace; native overview=" + requested);
+            if ("homekey".equals(reason) && h.scene == WorkspaceHost.ACTIVE
+                    && h.emptyMainGesture.consume(h.sceneEpoch, SystemClock.uptimeMillis())) {
+                // App-origin swipes already have a native Home/Recents transition.
+                // A follow-up Home broadcast belongs to that same transition.
+                h.emptyMainGesture.retainFollowUp(h.sceneEpoch, SystemClock.uptimeMillis());
+                if (h.emptyMainGesture.beganOnHome() && h.resumes.emptyMainHomeFocused()) {
+                    boolean requested = NativeRecents.show();
+                    WorkspaceHost.log("empty-main upward gesture requests native overview=" + requested);
+                }
                 return;
             }
             if (NativeLandscapePolicy.shouldRestoreFromHome(

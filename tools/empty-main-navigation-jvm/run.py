@@ -40,6 +40,7 @@ class WorkspaceHost {
  static WorkspaceHost sInstance;static final int ACTIVE=0,SUSPENDED=2;int scene=ACTIVE,suspends,resumes;
  long sceneEpoch=7;boolean retainedForLock,landscapeSuspended,screenOn=true,keyguardLocked,suspendRequested,transferBusy;
  Object promotion,topTransition,currentMain;Handler main=new Handler();
+ WorkspaceHost exits=this;boolean bound;boolean hasBoundTasks(){return bound;}
  final NavigationPolicy.EmptyMainGesture emptyMainGesture=new NavigationPolicy.EmptyMainGesture();
  public static class Info{public boolean isVisible=true,isFocused=true,home=true;}
  List<Object>roots=new ArrayList<>(List.of(new Info()));boolean ambiguous;
@@ -64,11 +65,16 @@ public class EmptyMainRegression {
   SystemClock.now=625;send("homekey");check(q.shows==1&&h.suspends==0,"native overview follow-up Home cannot exit workspace or request twice");
   SystemClock.now=1400;send("homekey");check(q.shows==1&&h.suspends==1,"explicit later Home still exits after bounded overview window");
   h=fresh();send("homekey");check(h.suspends==1&&q.shows==1,"explicit Home without fs gesture unchanged");
-  h=fresh();h.currentMain=new Object();send("fs_gesture");h.currentMain=null;send("homekey");check(h.suspends==1&&q.shows==1,"app-origin Home never mistaken for empty-origin gesture");
-  h=fresh();send("fs_gesture");h.currentMain=new Object();send("homekey");check(h.suspends==1&&q.shows==1,"new main app cancels empty gesture context");
+  h=fresh();h.currentMain=new Object();send("fs_gesture");h.currentMain=null;send("homekey");check(h.suspends==0&&q.shows==1,"app-origin Home retains workspace without forcing overview");
+  send("homekey");check(h.suspends==0,"duplicate app-origin Home remains in workspace");
+  SystemClock.now=851;send("homekey");check(h.suspends==1,"later explicit Home exits");
+  h=fresh();send("fs_gesture");h.currentMain=new Object();send("homekey");check(h.suspends==0&&q.shows==1,"new main app cancels forced overview only");
   h=fresh();send("fs_gesture");SystemClock.now=2101;send("homekey");check(h.suspends==1&&q.shows==1,"expired gesture cannot open overview");
   h=fresh();send("fs_gesture");h.sceneEpoch++;send("homekey");check(h.suspends==1&&q.shows==1,"other workspace epoch rejects old gesture");
-  h=fresh();send("fs_gesture");send("recentapps");send("homekey");check(h.suspends==1&&q.shows==1,"native overview completion clears pending Home conversion");
+  h=fresh();send("fs_gesture");send("recentapps");send("homekey");check(h.suspends==0&&q.shows==1,"native overview completion consumes follow-up Home");
+  h=fresh();h.currentMain=new Object();send("gestureNav");send("recentapps");send("homekey");
+  check(h.suspends==0&&q.shows==1,"app-to-overview swipe does not suspend or toggle cards");
+  h=fresh();send("recentapps");h.sceneEpoch++;send("homekey");check(h.suspends==1,"overview suppression cannot cross scene epochs");
   for(int gate=0;gate<10;gate++){
    h=fresh();var i=(WorkspaceHost.Info)h.roots.get(0);
    if(gate==0)h.screenOn=false;if(gate==1)h.keyguardLocked=true;if(gate==2)h.suspendRequested=true;
@@ -83,7 +89,14 @@ public class EmptyMainRegression {
   h=fresh();send("gestureNav");send("homekey");
   check(h.suspends==0&&q.shows==2,"OEM gestureNav alias retains empty Home workspace and requests overview");
   h=fresh();h.currentMain=new Object();send("gestureNav");h.currentMain=null;send("homekey");
-  check(h.suspends==1&&q.shows==2,"OEM gesture alias retains app-origin Home exit policy");
+  check(h.suspends==0&&q.shows==2,"OEM gesture alias retains workspace after leaving an app");
+  h=fresh();h.bound=true;h.emptyMainGesture.resumed(h.sceneEpoch,true);
+  send("fs_gesture");send("homekey");
+  check(h.suspends==0&&q.shows==2,"restored live cells leave overview to the launcher without a second blur animation");
+  h.bound=false;send("gestureNav");send("homekey");
+  check(h.suspends==0&&q.shows==3,"last restored task removed allows normal empty Home overview");
+  h.bound=true;h.emptyMainGesture.resumed(++h.sceneEpoch,false);send("fs_gesture");send("homekey");
+  check(h.suspends==0&&q.shows==4,"fresh scene does not inherit retained-task guard");
   System.out.println("actual empty-main navigation/overview checks="+checks+" passed");
  }
 }'''
