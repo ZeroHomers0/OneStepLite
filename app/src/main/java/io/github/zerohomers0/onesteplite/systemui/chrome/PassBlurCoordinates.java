@@ -65,7 +65,7 @@ final class PassBlurCoordinates {
         if (display != owner || surface == null
                 || !Boolean.TRUE.equals(XposedHelpers.callMethod(surface, "isValid"))) return false;
         // Magnification can reapply while the display traversal still remembers the previous mode.
-        boolean physical = fullWidth && panel(owner) != null;
+        boolean physical = fullWidth && panel(owner) != null && !panelClosed(owner);
         float hintScale = physical ? 1f : scale;
         XposedHelpers.callMethod(transaction, "setMatrix", surface, hintScale, 0f, 0f, hintScale);
         XposedHelpers.callMethod(transaction, "setPosition", surface, physical ? 0f : x, physical ? 0f : y);

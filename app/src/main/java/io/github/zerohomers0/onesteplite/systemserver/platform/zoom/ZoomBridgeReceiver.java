@@ -40,12 +40,23 @@ final class ZoomBridgeReceiver extends BroadcastReceiver {
     private void handlePanelSampling(boolean closed) {
         ZoomTarget target=sZoomTarget;
         if(target==null || !android.os.Build.VERSION.INCREMENTAL.startsWith("OS4."))return;
-        target.handler.post(()->{synchronized(target.globalLock){
+        // Already dispatched on the bridge handler. Waiting for another traversal
+        // can leave the launcher's first blur pass using the outgoing panel's hint.
+        synchronized(target.globalLock){
             if(target!=sZoomTarget || target.display!=sDisplayContent || !sZoomed
                     || !InputWindowMagnificationHooks.fullWidthSystemBars())return;
+            boolean changed=sPassBlurCoordinates.panelClosed(target.display)!=closed;
             sPassBlurCoordinates.setPanelClosed(target.display,closed);
+            if(changed && sPassBlurCoordinates.panel(target.display)!=null){
+                try(android.view.SurfaceControl.Transaction tx=new android.view.SurfaceControl.Transaction()){
+                    if(sPassBlurCoordinates.stage(target.display,tx,sZoomScale,sZoomOffsetX,sZoomOffset,true))
+                        tx.apply();
+                }catch(RuntimeException | LinkageError unavailable){
+                    log("Panel sampling handoff deferred to traversal: "+unavailable);
+                }
+            }
             XposedHelpers.callMethod(target.display,"scheduleAnimation");
-        }});
+        }
     }
 
     private void handleLease(Intent intent){

@@ -89,6 +89,14 @@ public class PassBlurCoordinatesRegression {
   ok(lease.updatePanel(d,center,false),"control center owns the hint on entry");
   ok(!lease.updatePanel(d,null,departingPassBlurPanelShown(center))
       &&lease.stage(d,panel,.75f,38,83,true)&&panel.scale==1,"control center retains identity after losing focus while shown");
+  lease.setPanelClosed(d,true);
+  ok(lease.stage(d,panel,.747f,0,673,true)&&panel.scale==.747f&&panel.y==673
+      &&lease.panel(d)==center,"restore before last panel buffer retires");
+  ok(lease.stage(d,panel,.72f,35,610,true)&&panel.scale==.72f&&panel.x==35&&panel.y==610,
+      "zoom reapply cannot reinstate a closing panel hint");
+  lease.setPanelClosed(d,false);
+  ok(lease.stage(d,panel,.72f,35,610,true)&&panel.scale==1&&panel.x==0&&panel.y==0,
+      "interrupted close immediately returns to physical sampling");
   center.mHasSurface=false;
   ok(!passBlurPanelHasSurface(center,true),"stale panel focus cannot keep physical coordinates after surface removal");
   ok(lease.updatePanel(d,null,departingPassBlurPanelShown(center))

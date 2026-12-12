@@ -81,15 +81,16 @@ final class StatusBar {
                     "onShadeOrQsExpanded",Boolean.class,new XC_MethodHook() {
                         @Override protected void beforeHookedMethod(MethodHookParam p) {
                             boolean expanded=Boolean.TRUE.equals(p.args[0]);
-                            if(expanded!=nativePanelExpanded)cornerContext++;
+                            boolean changed=expanded!=nativePanelExpanded;
+                            if(changed)cornerContext++;
                             nativePanelExpanded=expanded;
                             try { nativeShadeContext = new WeakReference<>(
                                     XposedHelpers.getObjectField(p.thisObject, "mContext")); }
                             catch (Throwable ignored) { /* best effort: the platform may already have released this */ }
+                            if(changed)publishPanelSampling(!expanded && !Boolean.FALSE.equals(controlCenterSamplingClosed));
                         }
                         @Override protected void afterHookedMethod(MethodHookParam p) {
                             nativePanelChanged();
-                            if(nativePanelExpanded)publishPanelSampling(false);
                         }
                     });
         } catch(Throwable error) {
@@ -124,13 +125,14 @@ final class StatusBar {
         if(center==null)return;
         try {
             Object controller=XposedHelpers.callMethod(center,"getExpandController");
-            boolean closed=!Boolean.TRUE.equals(XposedHelpers.callMethod(center,"getExpanded"))
-                    && ((Number)XposedHelpers.callMethod(controller,"getExpansion")).floatValue()==0f
-                    && ((Number)XposedHelpers.callMethod(controller,"getBlurRatio")).floatValue()==0f
-                    && Boolean.FALSE.equals(XposedHelpers.callMethod(controller,"getVisible"));
+            // The last blur buffer is composed before the window visibility callback.
+            // Keep the stricter visibility gate for task swaps in nativePanel().
+            boolean closed=((Number)XposedHelpers.callMethod(controller,"getExpansion")).floatValue()==0f
+                    && ((Number)XposedHelpers.callMethod(controller,"getBlurRatio")).floatValue()==0f;
             Boolean previous=controlCenterSamplingClosed;
             controlCenterSamplingClosed=closed;
-            if(previous!=null && previous!=closed)publishPanelSampling(closed);
+            if(!nativePanelExpanded && (previous==null ? !closed : previous!=closed))
+                publishPanelSampling(closed);
         }catch(RuntimeException | LinkageError unavailable){ /* WM visibility remains the fallback. */ }
     }
 
@@ -140,7 +142,8 @@ final class StatusBar {
         if(!(context instanceof android.content.Context sender))return;
         try {
             sender.sendBroadcast(new android.content.Intent(Actions.PANEL_SAMPLING)
-                    .setPackage("android").putExtra("closed",closed));
+                    .setPackage("android").addFlags(android.content.Intent.FLAG_RECEIVER_FOREGROUND)
+                    .putExtra("closed",closed));
         }catch(RuntimeException unavailable){
             XposedBridge.log("OneStepLite: panel sampling signal unavailable: "+unavailable.getClass().getSimpleName());
         }

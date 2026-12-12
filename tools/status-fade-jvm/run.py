@@ -22,14 +22,19 @@ files = {
  public void end(){step(1);ended=true;for(var l:listeners)l.onAnimationEnd(this);}public void cancel(){cancelled=true;for(var l:listeners)l.onAnimationCancel(this);for(var l:listeners)l.onAnimationEnd(this);}
  public static ValueAnimator latest(){return all.get(all.size()-1);}
 }''',
-'android/os/Build.java': 'package android.os;public class Build {public static class VERSION {public static final String INCREMENTAL="test";}}',
+'android/os/Build.java': 'package android.os;public class Build {public static class VERSION {public static final String INCREMENTAL="OS4.test";}}',
 'android/content/Context.java': 'package android.content;public class Context {public void sendBroadcast(Intent intent){}}',
-'android/content/Intent.java': 'package android.content;public class Intent {public Intent(String action){}public Intent setPackage(String pkg){return this;}public Intent putExtra(String key,boolean value){return this;}}',
+'android/content/Intent.java': 'package android.content;public class Intent {public static final int FLAG_RECEIVER_FOREGROUND=1;public boolean closed;public Intent(String action){}public Intent addFlags(int flags){return this;}public Intent setPackage(String pkg){return this;}public Intent putExtra(String key,boolean value){closed=value;return this;}}',
 'android/os/Looper.java': 'package android.os;public class Looper {static final Looper main=new Looper();public static Looper myLooper(){return main;}}',
 'android/os/Message.java': 'package android.os;public class Message {public int what,arg1,arg2;public Object obj;}',
 'de/robv/android/xposed/XC_MethodHook.java': 'package de.robv.android.xposed;public class XC_MethodHook {public static class MethodHookParam {public Object[] args;public Object thisObject;public boolean hasThrowable(){return false;}} public class Unhook {public void unhook(){}} protected void beforeHookedMethod(MethodHookParam p) throws Throwable {} protected void afterHookedMethod(MethodHookParam p) throws Throwable {}}',
 'de/robv/android/xposed/XposedHelpers.java': '''package de.robv.android.xposed;public class XposedHelpers {
- public static Object findAndHookMethod(String n,ClassLoader c,String m,Object...a){return null;}
+ static XC_MethodHook shade;
+ public static Object findAndHookMethod(String n,ClassLoader c,String m,Object...a){
+  if(m.equals("onShadeOrQsExpanded"))shade=(XC_MethodHook)a[a.length-1];return null;}
+ public static void expand(Object controller,boolean expanded){
+  var p=new XC_MethodHook.MethodHookParam();p.thisObject=controller;p.args=new Object[]{expanded};
+  try{shade.beforeHookedMethod(p);shade.afterHookedMethod(p);}catch(Throwable t){throw new AssertionError(t);}}
  public static Class<?> findClass(String n,ClassLoader c){try{return Class.forName(n,true,c);}catch(Exception e){throw new RuntimeException(e);}}
  public static Object getObjectField(Object o,String n){try{return o.getClass().getField(n).get(o);}catch(Exception e){throw new RuntimeException(e);}}
  public static Object callMethod(Object o,String n,Object...a){try{for(var m:o.getClass().getMethods())if(m.getName().equals(n)&&m.getParameterCount()==a.length)return m.invoke(o,a);throw new NoSuchMethodException(n);}catch(Exception e){throw new RuntimeException(e);}}
@@ -60,7 +65,34 @@ public class StatusFadeRegression {
  public static class Center {public Expansion e=new Expansion();public boolean expanded=true;public int collapses,expands;public Object getExpandController(){return e;}public boolean getExpanded(){return expanded;}public void collapse(boolean animate){check(animate,"native collapse must animate");collapses++;expanded=false;}public void expand(boolean animate){check(animate,"native expand must animate");expands++;expanded=true;e.expansion=1;e.blur=1;e.visible=true;}}
  public static class Service {public int collapses,expands;public void collapsePanels(){collapses++;}public void expandNotificationsPanel(){expands++;}}
  public static class ShadeContext {public Service service=new Service();public Object getSystemService(String name){check(name.equals("statusbar"),"only native statusbar service");return service;}}
- public static void main(String[]args){
+ public static class ShadeController {public Object mContext;}
+ static void sampling() throws Exception {
+  var update=StatusBar.class.getDeclaredMethod("updateControlCenterSampling");update.setAccessible(true);
+  List<Boolean> signals=new ArrayList<>();
+  var context=new android.content.Context(){public void sendBroadcast(android.content.Intent i){signals.add(i.closed);}};
+  var center=new Center();
+  state("nativeShadeContext",new java.lang.ref.WeakReference<Object>(context));
+  state("nativeControlCenter",new java.lang.ref.WeakReference<Object>(center));
+  update.invoke(null);center.e.expansion=0;update.invoke(null);
+  check(signals.equals(List.of(false)),"residual blur keeps physical sampling");
+  center.e.blur=0;update.invoke(null);
+  check(center.e.visible&&signals.equals(List.of(false,true)),"restore before visibility retirement");
+  center.e.visible=false;update.invoke(null);
+  check(signals.size()==2,"visibility retirement does not repeat restore");
+  StatusBar.install(StatusFadeRegression.class.getClassLoader());
+  var shade=new ShadeController();shade.mContext=context;
+  de.robv.android.xposed.XposedHelpers.expand(shade,true);
+  center.e.blur=1;update.invoke(null);center.e.blur=0;update.invoke(null);
+  check(signals.equals(List.of(false,true,false)),"center cannot close an expanded shade");
+  de.robv.android.xposed.XposedHelpers.expand(shade,false);
+  de.robv.android.xposed.XposedHelpers.expand(shade,false);
+  check(signals.equals(List.of(false,true,false,true)),"shade publishes a single close before surface retirement");
+  state("controlCenterSamplingClosed",null);
+  state("nativeControlCenter",new java.lang.ref.WeakReference<Object>(null));
+  state("nativeShadeContext",new java.lang.ref.WeakReference<Object>(null));
+ }
+ public static void main(String[]args) throws Exception {
+  sampling();
   Handler handler=new Handler();List<String>errors=new ArrayList<>();StatusBar bar=new StatusBar(handler,message->{if(!message.startsWith("live status fade ")&&!message.startsWith("native status "))errors.add(message);});View view=new View();WindowInspector.views.add(view);Object originalParams=view.params;
   View foreign=new View();foreign.params.type=2038;View otherDisplay=new View();otherDisplay.display.id=2;WindowInspector.views.add(foreign);WindowInspector.views.add(otherDisplay);
   Object one=new Object(),two=new Object();int[]started={0};bar.hideFor(one,()->{});
