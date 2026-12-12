@@ -27,6 +27,7 @@ final class TopBar extends FrameLayout {
         default boolean canShareContent(){return false;}
         default boolean isActiveContentSource(String packageName){return false;}
         default boolean contentRailCovered(){return false;}
+        default android.graphics.drawable.Drawable shareOverlayBackground(int y){return null;}
         default String contentHoverKey(String packageName){return null;}
         default void onContentHover(String key){}
     }
@@ -108,6 +109,7 @@ final class TopBar extends FrameLayout {
         shareWorkspace.setActiveViewSource(pkg->this.listener.isActiveContentSource(pkg));
         shareWorkspace.setMainOnRight(mainOnRight);quickRail.setMainOnRight(mainOnRight);
         shareWorkspace.setCoveredSource(()->!isShown() || this.listener.contentRailCovered());
+        shareWorkspace.setOverlayBackground(y -> this.listener.shareOverlayBackground(y));
         shareWorkspace.setWindowHover(pkg->this.listener.contentHoverKey(pkg),key->this.listener.onContentHover(key));
     }
 
@@ -128,7 +130,7 @@ final class TopBar extends FrameLayout {
         if(appliedTheme==options.themeMode)return;
         appliedTheme=options.themeMode;
         header.updateColors();if(tabletHeader!=null)tabletHeader.updateColors();
-        shareWorkspace.refreshAppearance();clock.invalidate();invalidate();
+        clock.invalidate();invalidate();
     }
     void setMainOnRight(boolean right) {
         mainOnRight = right;

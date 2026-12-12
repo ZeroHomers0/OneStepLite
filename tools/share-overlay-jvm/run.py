@@ -55,6 +55,7 @@ void start(){if(!started){active++;started=true;}}void close(){if(started){activ
 'io/github/zerohomers0/onesteplite/ShareWorkspace.java':'''package io.github.zerohomers0.onesteplite;
 class ShareDelivery {enum Status { LAUNCHED }}
 class ShareWorkspace extends android.view.View {
+int backgroundY=-1;int overlayBackground(int y){return y;}void setBackground(int y){backgroundY=y;}
 static ShareWorkspace latest;static boolean accepts=true;static final java.util.List<Runnable> delayed=new java.util.ArrayList<>();boolean pending,mainRight;int closes,events;String target;Runnable settled,dragFinished;
 void setMainOnRight(boolean right){mainRight=right;}
 void setDragFinished(Runnable finished){dragFinished=finished;}static void runDelayed(){var copy=new java.util.ArrayList<>(delayed);delayed.clear();for(Runnable r:copy)r.run();}
@@ -75,7 +76,7 @@ public class ShareOverlayRegression {
 static int checks;static void check(boolean value,String message){checks++;if(!value)throw new AssertionError(message);}
 static DragEvent event(int action){return new DragEvent(action);}
 public static void main(String[] args){
-Context context=new Context();View owner=new View(context);boolean[] ready={true};Rect[] bounds={new Rect()};
+Context context=new Context();View owner=new ShareWorkspace(context,null,null,null,null,null,true);boolean[] ready={true};Rect[] bounds={new Rect()};
 ShareRailOverlay overlay=new ShareRailOverlay(owner,()->ready[0],(target,launch)->{},hint->{},()->bounds[0]);
 check(!overlay.isOpen(),"no overlay allocated while idle");
 ready[0]=false;check(!overlay.onDrag(event(1),null,owner)&&context.windows.adds==0,"inactive host never opens drag window");
@@ -84,6 +85,7 @@ bounds[0]=new Rect();bounds[0].empty=true;check(!overlay.onDrag(event(1),null,ow
 check(overlay.onDrag(event(1),null,owner)&&overlay.isOpen(),"first content drag mounts overlay");
 ShareWorkspace first=ShareWorkspace.latest;check(context.windows.adds==1&&first.events==1&&first.origin==owner,"root's drag-start initializes the mounted share session");
 check(context.windows.last.y==248&&context.windows.last.height==52,"share rail occupies only strip immediately above main");
+check(first.backgroundY==context.windows.last.y,"overlay samples wallpaper at its physical strip origin");
 check(context.windows.last.width==1080&&context.windows.last.type==2017,"strip uses physical display width and existing modal window type");
 check((context.windows.last.flags&WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)!=0
 &&(context.windows.last.flags&WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)!=0

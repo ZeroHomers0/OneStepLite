@@ -47,6 +47,7 @@ final class ShareWorkspace extends FrameLayout {
     private final View normalRail;
     private final Supplier<android.graphics.Rect> bounds;
     private final boolean shareOnly;
+    private java.util.function.IntFunction<android.graphics.drawable.Drawable> overlayBackground;
     private BooleanSupplier covered=()->false;
     private ShareRailOverlay overlay;
     private boolean deliveryPending,retainingDelivery;
@@ -127,7 +128,8 @@ final class ShareWorkspace extends FrameLayout {
             ((QuickAppRail)normalRail).setContentCell(dp(46),content::performClick,
                     offset->content.setTranslationX(-offset));
         }
-        shareFace=new FrameLayout(context);shareFace.setBackground(HyperOsStyle.shareRailBackground(context));
+        // Both cube faces expose the same stationary workspace wallpaper.
+        shareFace=new FrameLayout(context);
         shareFace.setClipChildren(false);shareFace.setClipToPadding(false);
         addView(shareFace,new LayoutParams(-1,-1));
         scroll = new HorizontalScrollView(context);
@@ -147,7 +149,14 @@ final class ShareWorkspace extends FrameLayout {
         if(shareOnly)setAlpha(0);
     }
 
-    void refreshAppearance(){shareFace.setBackground(HyperOsStyle.shareRailBackground(getContext()));}
+    void setOverlayBackground(java.util.function.IntFunction<android.graphics.drawable.Drawable> source) {
+        overlayBackground=source;
+    }
+
+    android.graphics.drawable.Drawable overlayBackground(int y) {
+        android.graphics.drawable.Drawable crop=overlayBackground==null ? null : overlayBackground.apply(y);
+        return crop==null ? HyperOsStyle.topBackground(getContext()) : crop;
+    }
 
     private boolean drag(DragEvent event, View plate) {
         if(!shareOnly && (covered.getAsBoolean() || overlay!=null && overlay.isOpen()))

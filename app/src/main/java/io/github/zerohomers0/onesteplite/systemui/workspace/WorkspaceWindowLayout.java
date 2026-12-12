@@ -208,6 +208,12 @@ final class WorkspaceWindowLayout {
             @Override public boolean contentRailCovered() {
                 return host.topFace || host.videoPane!=null && host.videoPane.embedded();
             }
+            @Override public android.graphics.drawable.Drawable shareOverlayBackground(int y) {
+                if (host.wallpaperBackdrop==null || host.wallpaperBackdrop.isRecycled()
+                        || host.screenW<=0 || host.screenH<=0) return null;
+                return new WallpaperCropDrawable(host.wallpaperBackdrop,host.screenW,host.screenH,0,y,
+                        HyperOsStyle.topWallpaperTint(host.ctx));
+            }
             @Override public java.util.Set<String> openedAppPackages() { return host.chrome.openedQuickAppPackages(); }
             @Override public void onSendMainToTop() {
                 if (host.promotion == null && !host.transferBusy) host.topPresentationHost.sendMainToTop();

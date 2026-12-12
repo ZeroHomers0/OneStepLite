@@ -71,6 +71,7 @@ final class ShareRailOverlay implements AutoCloseable {
                             |WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN|WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                     PixelFormat.TRANSLUCENT);
             params.gravity=Gravity.TOP|Gravity.START;params.y=Math.max(0,main.top-height);
+            if(owner instanceof ShareWorkspace source)rail.setBackground(source.overlayBackground(params.y));
             params.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
             params.setTitle(WindowIdentity.SHARE_RECEIVER_TITLE);params.setFitInsetsTypes(0);HostWindowPolicy.configure(params);
             windows.addView(plate,params);island=new ModalIslandLease(plate);island.start();return true;
